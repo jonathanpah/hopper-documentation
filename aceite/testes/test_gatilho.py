@@ -448,6 +448,9 @@ class Gatilho(CasoDeAceite):
             r = self.amb.verificar(entrada)
             self.assertNotEqual(r.returncode, 2, "R15")
             self.assertEqual(pedidos_na_saida(r.stdout), [], "R15")
+        # Asserção positiva (G04): o gatilho gravou a linha de cada entrada válida no registro de verificações.
+        self.assertGreaterEqual(len(self.linhas("gatilho")), len(b5["validas"]),
+                                "R15: o gatilho não gravou as linhas no registro de verificações")
         arquivo = self.amb.raiz / "dados-em-arquivo"
         arquivo.write_text("não é pasta\n", encoding="utf-8")
         c = self.amb.instala("s1")

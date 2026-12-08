@@ -8,6 +8,7 @@ from apoio import (CASOS, IDIOMA, PACOTE, PROGRAMA_REL, RAIZ, SKILL, TEXTO, AMBI
                    copiar_pasta, inventario, itens, json_de, le, registros_de, sha256, usuario)
 
 PACOTES = ("hopper-documentation-pt-br", "hopper-documentation-en")
+SCRIPTS_DO_ANEXO_C = ("hopper_documentation.py", "claude_code.py", "codex.py", "grok_build.py", "antigravity.py")
 SEM_ROOT = os.name == "posix" and os.geteuid() == 0
 
 
@@ -197,11 +198,12 @@ class Skill(unittest.TestCase):
 
 class Pacotes(unittest.TestCase):
     def test_R48_scripts_iguais_exceto_a_linha_language(self):
-        """T48: os 2 pacotes têm os mesmos arquivos em scripts/, iguais exceto a linha LANGUAGE do programa."""
+        """T48: os 2 pacotes têm os arquivos de scripts/ do Anexo C, iguais exceto a linha LANGUAGE do programa."""
         pastas = [RAIZ / p / PROGRAMA_REL.parent for p in PACOTES]
         nomes = [sorted(p.name for p in pasta.iterdir() if p.is_file()) for pasta in pastas]
         self.assertEqual(nomes[0], nomes[1], "R48")
-        self.assertIn(PROGRAMA_REL.name, nomes[0], "R48")
+        for pacote, lista in zip(PACOTES, nomes):
+            self.assertLessEqual(set(SCRIPTS_DO_ANEXO_C), set(lista), "R48: pacote incompleto " + pacote)
         for nome in nomes[0]:
             a, b = (le(pasta / nome).splitlines() for pasta in pastas)
             diferentes = [(x, y) for x, y in zip(a, b) if x != y]
