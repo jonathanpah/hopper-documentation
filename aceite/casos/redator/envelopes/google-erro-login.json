@@ -1,0 +1,10 @@
+{
+ "_fonte": "Provisório: forma da saída de 2.x e das provas 2 e 3; U1, item 6, troca pelo envelope real limpo (C29) antes da marca.",
+ "_motivo": "Not signed in",
+ "codigo_de_saida": 1,
+ "saida_padrao": {
+  "status": "error",
+  "error": "Not signed in. Run agy login."
+ },
+ "stderr": "Error: Not signed in. Run agy login."
+}

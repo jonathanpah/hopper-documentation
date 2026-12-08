@@ -1,0 +1,12 @@
+{
+ "_fonte": "Provisório: forma da saída de 2.x e das provas 2 e 3; U1, item 6, troca pelo envelope real limpo (C29) antes da marca.",
+ "_motivo": "Not logged in",
+ "codigo_de_saida": 1,
+ "eventos": [
+  {
+   "type": "error",
+   "message": "Not logged in. Run codex login."
+  }
+ ],
+ "stderr": "Error: Not logged in. Run codex login."
+}

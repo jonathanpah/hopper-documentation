@@ -1,0 +1,29 @@
+{
+ "_fonte": "Provisório: forma da saída de 2.x e das provas 2 e 3; U1, item 6, troca pelo envelope real limpo (C29) antes da marca.",
+ "eventos": [
+  {
+   "type": "thread.started",
+   "thread_id": "00000000-0000-4000-8000-0000000000aa"
+  },
+  {
+   "type": "turn.started",
+   "model": "{{MODELO}}"
+  },
+  {
+   "type": "item.completed",
+   "item": {
+    "id": "item_0",
+    "type": "agent_message",
+    "text": "{{TEXTO}}"
+   }
+  },
+  {
+   "type": "turn.completed",
+   "usage": {
+    "input_tokens": 10,
+    "cached_input_tokens": 0,
+    "output_tokens": "{{TOKENS}}"
+   }
+  }
+ ]
+}

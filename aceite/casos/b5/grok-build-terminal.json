@@ -1,0 +1,21 @@
+{
+ "sessionId": "{conversa}",
+ "session_id": "{conversa}",
+ "transcriptPath": "{casa}/.grok/agent-host/projects/projeto/agent-transcripts/{conversa}/{conversa}.jsonl",
+ "transcript_path": "{casa}/.grok/agent-host/projects/projeto/agent-transcripts/{conversa}/{conversa}.jsonl",
+ "hookEventName": "Stop",
+ "hook_event_name": "Stop",
+ "lastAssistantMessage": "Pronto.",
+ "last_assistant_message": "Pronto.",
+ "stopHookActive": false,
+ "stop_hook_active": false,
+ "permissionMode": "default",
+ "permission_mode": "default",
+ "promptId": "00000000-0000-4000-8000-000000000001",
+ "reason": "completed",
+ "cwd": "{projeto}",
+ "workspaceRoot": "{projeto}",
+ "timestamp": "2026-03-14T15:10:00.000Z",
+ "backgroundTasks": [],
+ "sessionCrons": []
+}

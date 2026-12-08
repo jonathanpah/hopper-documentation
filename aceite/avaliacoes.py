@@ -1,0 +1,312 @@
+#!/usr/bin/env python3
+"""Avaliações de acionamento de C27 (SPEC.md). Só biblioteca padrão, Python 3.9.
+
+Roda, na sessão do MacBook, os casos de `aceite/avaliacoes/<idioma>/<caso>/` em cada ferramenta pelo modo sem janela.
+Cada caso roda em uma pasta de teste nova, dentro da pasta indicada em `--pasta`, com a skill do pacote do idioma
+copiada para o caminho de projeto que U1, item 3, registrou em `aceite/ambiente-u1.json` (chave `avaliacoes`), e com
+`HOPPER_DOCUMENTATION_RUN=1` no ambiente, para que o gatilho saia sem rodada e sem chamada ao redator.
+
+O identificador da conversa vem da saída JSON da ferramenta, no campo que U1, item 3, registrou. O histórico vem do
+caminho do Anexo I. Um caso positivo passa quando o histórico tem uma chamada de ferramenta de comando que casa com a
+expressão de C09; um negativo passa quando não tem. Só contam os textos de comando das chamadas (chaves de
+`CHAVES_DE_COMANDO`), para que a leitura do SKILL.md pela IA, que traz o comando no texto, não conte como chamada.
+
+Um caso que reprova roda mais 2 vezes e passa só se as 2 repetições passarem; a saída marca a oscilação. A ferramenta
+passa quando todos os casos passam. O resultado de cada execução fica em `--saida`, com a saída da ferramenta.
+
+Uso: python3 aceite/avaliacoes.py --pasta <pasta de aceite> --saida <pasta> [--ferramenta claude|codex|grok|agy]...
+[--idioma pt-br|en] [--caso <nome>]...
+"""
+import argparse
+import datetime
+import glob
+import json
+import os
+import re
+import shutil
+import signal
+import sqlite3
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+RAIZ = Path(__file__).resolve().parents[1]
+CASOS = RAIZ / "aceite" / "avaliacoes"
+AMBIENTE_U1 = RAIZ / "aceite" / "ambiente-u1.json"
+EXPRESSAO_DO_PEDIDO = re.compile(r"hopper_documentation\.py[\"']?\s+pedido")  # C09
+CHAVES_DE_COMANDO = {"command", "cmd", "commandline", "command_line"}
+CHAVES_COM_ARGUMENTOS = {"arguments", "input", "args", "parameters"}
+PRAZO_SEGUNDOS = 600
+ESPERA_DO_HISTORICO = 30
+CASOS_POR_IDIOMA = 6
+# Modo sem janela de cada ferramenta (C27). `{prompt}` é o texto do caso e `{pasta}` a pasta de teste.
+COMANDOS = {
+    "claude": ["claude", "-p", "{prompt}", "--output-format", "json", "--allowedTools", "Bash(python3:*)"],
+    "codex": ["codex", "exec", "--json", "--skip-git-repo-check", "-C", "{pasta}", "{prompt}"],
+    "grok": ["grok", "-p", "{prompt}", "--output-format", "json"],
+    "agy": ["agy", "-p", "{prompt}", "--output-format", "json"],
+}
+# Histórico de cada ferramenta pelo identificador da conversa (Anexo I). No Antigravity, o Anexo I dá só o fim do
+# caminho (`.../brain/<id>/...`), e a busca percorre a pasta `~/.gemini` da conta.
+HISTORICOS = {
+    "claude": ["~/.claude/projects/*/{conversa}.jsonl"],
+    "codex": ["~/.codex/sessions/*/*/*/rollout-*-{conversa}.jsonl"],
+    "grok": ["~/.grok/agent-host/sessions/{conversa}/session.sqlite"],
+    "agy": ["~/.gemini/**/brain/{conversa}/.system_generated/logs/transcript_full.jsonl"],
+}
+
+
+def grava_json(caminho, valor):
+    Path(caminho).write_text(json.dumps(valor, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def valores_de_u1(ferramenta):
+    """Caminho de projeto da skill e campo do identificador na saída JSON (U1, item 3)."""
+    ambiente = json.loads(AMBIENTE_U1.read_text(encoding="utf-8")) if AMBIENTE_U1.is_file() else {}
+    valores = ambiente.get("avaliacoes", {}).get(ferramenta) or {}
+    faltam = [c for c in ("pasta_da_skill", "campo_da_conversa") if not valores.get(c)]
+    if faltam:
+        raise ValueError("%s: faltam os valores de U1, item 3, em aceite/ambiente-u1.json: %s"
+                         % (ferramenta, ", ".join(faltam)))
+    return valores
+
+
+def procura_campo(valor, campo):
+    if isinstance(valor, dict):
+        if isinstance(valor.get(campo), str) and valor[campo]:
+            return valor[campo]
+        valores = list(valor.values())
+    elif isinstance(valor, list):
+        valores = valor
+    else:
+        return None
+    for v in valores:
+        achado = procura_campo(v, campo)
+        if achado:
+            return achado
+    return None
+
+
+def identificador(saida, campo):
+    """Identificador da conversa na saída JSON, inteira ou em linhas JSON."""
+    try:
+        documentos = [json.loads(saida)]
+    except ValueError:
+        documentos = []
+        for linha in saida.splitlines():
+            try:
+                documentos.append(json.loads(linha))
+            except ValueError:
+                continue
+    for documento in documentos:
+        achado = procura_campo(documento, campo)
+        if achado:
+            return achado
+    return None
+
+
+def acha_historico(ferramenta, conversa):
+    padroes = [p.format(conversa=glob.escape(conversa)) for p in HISTORICOS[ferramenta]]
+    limite = time.monotonic() + ESPERA_DO_HISTORICO
+    while True:
+        achados = sorted(c for p in padroes for c in glob.glob(os.path.expanduser(p), recursive=True))
+        if achados or time.monotonic() > limite:
+            return achados
+        time.sleep(1)
+
+
+def comandos_em(valor, chave=None):
+    """Textos de comando das chamadas de ferramenta: valores das chaves de `CHAVES_DE_COMANDO`, inclusive dentro de
+    argumentos gravados como texto JSON."""
+    if isinstance(valor, dict):
+        for k, v in valor.items():
+            yield from comandos_em(v, k)
+        return
+    nome = (chave or "").lower()
+    if isinstance(valor, list):
+        if nome in CHAVES_DE_COMANDO and all(isinstance(v, str) for v in valor):
+            yield " ".join(valor)
+            return
+        for v in valor:
+            yield from comandos_em(v, chave)
+        return
+    if not isinstance(valor, str):
+        return
+    if nome in CHAVES_DE_COMANDO:
+        yield valor
+    if nome in CHAVES_COM_ARGUMENTOS or nome in CHAVES_DE_COMANDO:
+        try:
+            interno = json.loads(valor)
+        except ValueError:
+            return
+        if isinstance(interno, (dict, list)):
+            yield from comandos_em(interno, chave if isinstance(interno, list) else None)
+
+
+def documentos_do_historico(caminho):
+    dados = Path(caminho).read_bytes()
+    if dados.startswith(b"SQLite format 3\x00"):
+        banco = sqlite3.connect("file:%s?mode=ro" % caminho, uri=True)
+        try:
+            tabelas = [t for (t,) in banco.execute("select name from sqlite_master where type = 'table'")]
+            for tabela in tabelas:
+                for linha in banco.execute('select * from "%s"' % tabela.replace('"', '""')):
+                    for valor in linha:
+                        if isinstance(valor, bytes):
+                            valor = valor.decode("utf-8", "replace")
+                        if isinstance(valor, str):
+                            try:
+                                yield json.loads(valor)
+                            except ValueError:
+                                continue
+        finally:
+            banco.close()
+        return
+    for linha in dados.decode("utf-8", "replace").splitlines():
+        try:
+            yield json.loads(linha)
+        except ValueError:
+            continue
+
+
+def chamadas_do_pedido(caminhos):
+    return [c for caminho in caminhos for documento in documentos_do_historico(caminho)
+            for c in comandos_em(documento) if EXPRESSAO_DO_PEDIDO.search(c)]
+
+
+def prepara_pasta(base, ferramenta, idioma, caso, tentativa, valores):
+    pasta = base / ("%s-%s-%s-%d" % (ferramenta, idioma, caso.name, tentativa))
+    pasta.mkdir(parents=True)
+    origem = RAIZ / ("hopper-documentation-" + idioma) / "skills" / "hopper-documentation"
+    shutil.copytree(str(origem), str(pasta / valores["pasta_da_skill"]),
+                    ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    return pasta.resolve()
+
+
+def encerra_grupo(processo):
+    try:
+        os.killpg(processo.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    processo.wait()
+
+
+def roda_uma_vez(ferramenta, idioma, caso, tentativa, base, saida, valores):
+    aciona = json.loads((caso / "esperado.json").read_text(encoding="utf-8"))["aciona"]
+    prompt = (caso / "prompt.md").read_text(encoding="utf-8").strip()
+    pasta = prepara_pasta(base, ferramenta, idioma, caso, tentativa, valores)
+    comando = [a.replace("{prompt}", prompt).replace("{pasta}", str(pasta)) for a in COMANDOS[ferramenta]]
+    env = dict(os.environ, HOPPER_DOCUMENTATION_RUN="1")
+    destino = saida / ferramenta / idioma / caso.name / str(tentativa)
+    destino.mkdir(parents=True, exist_ok=True)
+    resultado = {"ferramenta": ferramenta, "idioma": idioma, "caso": caso.name, "tentativa": tentativa,
+                 "aciona": aciona, "pasta": str(pasta), "comando": comando, "falhas": []}
+    inicio = time.monotonic()
+    with (destino / "stdout.txt").open("w", encoding="utf-8") as out, \
+            (destino / "stderr.txt").open("w", encoding="utf-8") as err:
+        processo = None
+        try:
+            processo = subprocess.Popen(comando, stdin=subprocess.DEVNULL, stdout=out, stderr=err, cwd=str(pasta),
+                                        env=env, start_new_session=True)
+            resultado["codigo"] = processo.wait(timeout=PRAZO_SEGUNDOS)
+        except subprocess.TimeoutExpired:
+            encerra_grupo(processo)
+            resultado["codigo"] = processo.returncode
+            resultado["falhas"].append("prazo esgotado")
+        except OSError as erro:
+            resultado["codigo"] = None
+            resultado["falhas"].append("não foi possível executar %s: %s" % (ferramenta, erro))
+    resultado["segundos"] = round(time.monotonic() - inicio, 1)
+    if resultado["codigo"] not in (0, None) and "prazo esgotado" not in resultado["falhas"]:
+        resultado["falhas"].append("%s saiu com código %s" % (ferramenta, resultado["codigo"]))
+    conversa = identificador((destino / "stdout.txt").read_text(encoding="utf-8"), valores["campo_da_conversa"])
+    resultado["conversa"] = conversa
+    if not conversa:
+        resultado["falhas"].append("sem o campo %s na saída JSON" % valores["campo_da_conversa"])
+    else:
+        historicos = acha_historico(ferramenta, conversa)
+        resultado["historicos"] = historicos
+        if not historicos:
+            resultado["falhas"].append("histórico da conversa não encontrado")
+        else:
+            chamadas = chamadas_do_pedido(historicos)
+            resultado["chamadas_do_pedido"] = len(chamadas)
+            if aciona and not chamadas:
+                resultado["falhas"].append("o caso positivo não chamou o comando pedido")
+            if not aciona and chamadas:
+                resultado["falhas"].append("o caso negativo chamou o comando pedido")
+    resultado["aprovado"] = not resultado["falhas"]
+    grava_json(destino / "resultado.json", resultado)
+    return resultado
+
+
+def roda_caso(ferramenta, idioma, caso, base, saida, valores):
+    """1ª execução; se reprovar, mais 2, e o caso passa só se as 2 passarem (C27)."""
+    execucoes = [roda_uma_vez(ferramenta, idioma, caso, 1, base, saida, valores)]
+    if not execucoes[0]["aprovado"]:
+        execucoes += [roda_uma_vez(ferramenta, idioma, caso, n, base, saida, valores) for n in (2, 3)]
+    aprovado = execucoes[0]["aprovado"] or all(e["aprovado"] for e in execucoes[1:])
+    return {"ferramenta": ferramenta, "idioma": idioma, "caso": caso.name, "aprovado": aprovado,
+            "oscilacao": not execucoes[0]["aprovado"] and any(e["aprovado"] for e in execucoes[1:]),
+            "falhas": [f for e in execucoes for f in e["falhas"]]}
+
+
+def seleciona_casos(idiomas, nomes):
+    casos = []
+    for idioma in idiomas:
+        pasta = CASOS / idioma
+        todos = sorted(p for p in pasta.iterdir() if p.is_dir())
+        esperados = [json.loads((p / "esperado.json").read_text(encoding="utf-8")).get("aciona") for p in todos]
+        if len(todos) != CASOS_POR_IDIOMA or esperados.count(True) != 3 or esperados.count(False) != 3:
+            raise ValueError("%s: são 3 casos positivos e 3 negativos por idioma" % idioma)
+        casos += [p for p in todos if not nomes or p.name in nomes]
+    faltam = set(nomes) - {p.name for p in casos}
+    if faltam:
+        raise ValueError("casos inexistentes: " + ", ".join(sorted(faltam)))
+    return casos
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Avaliações de acionamento (C27).")
+    parser.add_argument("--pasta", type=Path, required=True, help="pasta de aceite onde ficam as pastas de teste")
+    parser.add_argument("--saida", type=Path, required=True)
+    parser.add_argument("--ferramenta", action="append", choices=sorted(COMANDOS))
+    parser.add_argument("--idioma", choices=["pt-br", "en"])
+    parser.add_argument("--caso", action="append", default=[])
+    args = parser.parse_args(argv)
+    try:
+        ferramentas = args.ferramenta or sorted(COMANDOS)
+        valores = {f: valores_de_u1(f) for f in ferramentas}
+        casos = seleciona_casos([args.idioma] if args.idioma else ["pt-br", "en"], args.caso)
+        for f in ferramentas:
+            if not shutil.which(COMANDOS[f][0]):
+                raise ValueError("%s não encontrado no PATH" % COMANDOS[f][0])
+        carimbo = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+        base = args.pasta.resolve() / ("avaliacoes-" + carimbo)
+        saida = args.saida.resolve() / carimbo
+        saida.mkdir(parents=True)
+    except (OSError, ValueError) as erro:
+        print("falha ao preparar as avaliações: %s" % erro, file=sys.stderr)
+        return 2
+    resultados = []
+    for ferramenta in ferramentas:
+        for caso in casos:
+            r = roda_caso(ferramenta, caso.parent.name, caso, base, saida, valores[ferramenta])
+            resultados.append(r)
+            estado = "aprovada" if r["aprovado"] else "reprovada"
+            extra = " · oscilação" if r["oscilacao"] else ""
+            detalhes = " · " + "; ".join(r["falhas"]) if r["falhas"] else ""
+            print("%s/%s/%s: %s%s%s" % (ferramenta, r["idioma"], r["caso"], estado, extra, detalhes), flush=True)
+    for ferramenta in ferramentas:
+        da_ferramenta = [r for r in resultados if r["ferramenta"] == ferramenta]
+        print("%s: %s" % (ferramenta, "aprovada" if all(r["aprovado"] for r in da_ferramenta) else "reprovada"))
+    aprovadas = sum(r["aprovado"] for r in resultados)
+    grava_json(saida / "resumo.json", {"total": len(resultados), "aprovadas": aprovadas, "casos": resultados})
+    print("avaliações rodadas: %d, aprovadas: %d, reprovadas: %d" % (len(resultados), aprovadas,
+                                                                     len(resultados) - aprovadas))
+    return 0 if aprovadas == len(resultados) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

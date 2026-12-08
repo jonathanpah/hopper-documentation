@@ -1,0 +1,11 @@
+{
+ "_fonte": "Provisório: forma da saída de 2.x e das provas 2 e 3; U1, item 6, troca pelo envelope real limpo (C29) antes da marca.",
+ "_motivo": "Not authenticated",
+ "codigo_de_saida": 1,
+ "saida_padrao": {
+  "type": "result",
+  "is_error": true,
+  "result": "Not authenticated. Run grok login."
+ },
+ "stderr": "error: Not authenticated. Run grok login."
+}

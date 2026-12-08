@@ -378,7 +378,7 @@ class Conferencia:
         r = self.roteiro
         fixos = r["textos_fixos"][self.idioma]
         # No documento 2, a senha da mensagem 2 aparece oculta; o roteiro guarda o texto como gravado.
-        textos = [t.replace("{oculto}", fixos["oculto"]) for t in r["mensagens_no_documento_2"]]
+        textos = [t.replace("[oculto]", fixos["oculto"]) for t in r["mensagens_no_documento_2"]]
         pastas = self.pastas_de_conversa()
         if self.conversa:
             pastas = [p for p in pastas if p.name.endswith("-" + self.conversa)]

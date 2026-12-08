@@ -1,0 +1,18 @@
+{
+ "_descricao": "Entradas do gatilho do caso B5 (SPEC.md, Anexo B). Os marcadores {conversa}, {historico}, {projeto}, {casa} e {dados} são trocados pelos testes. Em redator.json, a pasta do projeto fica dentro da pasta de dados, e o histórico do caso usa a mesma pasta no cwd dos registros.",
+ "validas": [
+  "claude-code.json",
+  "codex.json",
+  "grok-build-terminal.json",
+  "grok-build-editor.json",
+  "antigravity.json"
+ ],
+ "invalidas": {
+  "vazia.json": "entrada não reconhecida",
+  "texto.txt": "entrada não reconhecida",
+  "sem-campos.json": "entrada não reconhecida",
+  "claude-sem-historico.json": "histórico não encontrado",
+  "editor-historico-nulo.json": "histórico desligado na ferramenta",
+  "redator.json": "ignorada"
+ }
+}

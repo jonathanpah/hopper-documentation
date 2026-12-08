@@ -1,0 +1,11 @@
+{
+ "_fonte": "Provisório: forma da saída de 2.x e das provas 2 e 3; U1, item 6, troca pelo envelope real limpo (C29) antes da marca.",
+ "_motivo": "Not logged in",
+ "codigo_de_saida": 1,
+ "saida_padrao": {
+  "type": "result",
+  "subtype": "error_during_execution",
+  "is_error": true,
+  "result": "Not logged in · Please run /login"
+ }
+}

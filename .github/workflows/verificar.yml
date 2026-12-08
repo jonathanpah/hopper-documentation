@@ -1,0 +1,95 @@
+# Verificação do GitHub (decisão C17 da SPEC.md). Roda em todo envio de commits a qualquer branch e em todo PR.
+# Critério congelado de U2 (C18): este arquivo entra no manifesto aceite/MANIFESTO.sha256.
+name: verificar
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  criterios-congelados:
+    name: critérios congelados (C18)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Conferir o manifesto e a marca
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --tags --force origin >/dev/null 2>&1 || true
+          if [ ! -f aceite/MANIFESTO.sha256 ]; then echo "CRITÉRIO ALTERADO: sem aceite/MANIFESTO.sha256"; exit 1; fi
+          git ls-files aceite .github/workflows/verificar.yml SPEC.md | LC_ALL=C sort | sed '/^aceite\/MANIFESTO\.sha256$/d' > /tmp/criterios-versionados.txt
+          sed -E 's/^[0-9a-fA-F]{64} [ *]//' aceite/MANIFESTO.sha256 | LC_ALL=C sort > /tmp/criterios-manifesto.txt
+          if ! diff -u /tmp/criterios-manifesto.txt /tmp/criterios-versionados.txt; then echo "CRITÉRIO ALTERADO: a lista de caminhos difere do manifesto"; exit 1; fi
+          if ! sha256sum --check --strict --quiet aceite/MANIFESTO.sha256; then echo "CRITÉRIO ALTERADO: um critério congelado não confere com o manifesto"; exit 1; fi
+          # Vale a marca mais nova: criterios-v3.0.0 ou criterios-v3.0.0-<n>, criada com o "sim" de Jonathan (C18).
+          marca=$(git tag --list 'criterios-v3.0.0' 'criterios-v3.0.0-*' | sort -t- -k3,3n | tail -n 1)
+          if [ -z "$marca" ]; then echo "CRITÉRIO ALTERADO: a marca criterios-v3.0.0 não existe"; exit 1; fi
+          if ! git diff --quiet "$marca" -- aceite/MANIFESTO.sha256; then echo "CRITÉRIO ALTERADO: o manifesto difere do manifesto da marca $marca"; exit 1; fi
+          echo "critérios congelados conferem com a marca $marca"
+
+  testes:
+    name: testes (${{ matrix.os }}, Python ${{ matrix.python }}, ${{ matrix.pacote }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-latest]
+        python: ["3.9", "3.13"]
+        pacote: [hopper-documentation-pt-br, hopper-documentation-en]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Testes de aceite
+        env:
+          HOPPER_DOCUMENTATION_PACOTE: ${{ matrix.pacote }}
+          TZ: UTC
+        shell: bash
+        run: |
+          set -o pipefail
+          cd aceite/testes && python3 -m unittest discover -s . -p 'test_*.py' -v 2>&1 | tee ../../aceite.log
+      - name: Testes do executor
+        if: always()
+        env:
+          HOPPER_DOCUMENTATION_PACOTE: ${{ matrix.pacote }}
+          TZ: UTC
+        shell: bash
+        run: |
+          set -o pipefail
+          if ls tests/test_*.py >/dev/null 2>&1; then python3 -m unittest discover -s tests -v 2>&1 | tee executor.log; else echo "sem testes do executor ainda"; fi
+      - name: Lista de reprovações com o ID do requisito
+        if: always()
+        shell: bash
+        run: |
+          cat aceite.log executor.log 2>/dev/null | grep -E '^(FAIL|ERROR): test_' | sed -E 's/^(FAIL|ERROR): (test_[A-Za-z0-9]+)[^ ]* .*/\1 \2/' | sort | uniq -c || true
+
+  pacotes-e-conferidor:
+    name: pacotes, conferidor e inventário
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Conferidor com os casos dele (Anexo F)
+        env:
+          TZ: UTC
+        shell: bash
+        run: cd aceite/testes && python3 -m unittest test_conferidor -v
+      - name: Conferência dos pacotes (scripts/build.py)
+        if: always()
+        shell: bash
+        run: |
+          if [ -f scripts/build.py ]; then python3 scripts/build.py; else echo "scripts/build.py não existe"; exit 1; fi
+      - name: Inventário e dados reais (T54 e T55)
+        if: always()
+        shell: bash
+        run: cd aceite/testes && python3 -m unittest test_repositorio -v
