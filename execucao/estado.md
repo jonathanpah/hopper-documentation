@@ -10,7 +10,7 @@ Registro durável da execução da spec (`SPEC.md`, decisão C21). Só dados sin
 
 | Unidade | Situação | Observação |
 | --- | --- | --- |
-| U1 | em andamento | A sessão do MacBook espera a aprovação de Jonathan no app desde 2026-12-08 02:36 UTC. Nenhum item de U1 rodou. Uma sessão anterior abriu em outra pasta do Google Drive, e o resíduo dela será conferido na nova sessão. |
+| U1 | em andamento | Sessão do MacBook ativa na pasta de aceite desde 2026-12-08 22:53 UTC. Regras provadas (deny recusado pela regra), sem resíduo das sessões abertas em pastas erradas, itens 1 a 4 feitos no MacBook e no Linux `jpah`, sonda provada nas superfícies de terminal, redatores anthropic e openai aprovados. Faltam as partes com janela, o redator xai (listas da prova 2 na Lixeira do Mac), o google (revisão por G15 em prova) e a recaptura isolada de S1 a S3. Registro no Mac em `u1/RESULTADO-U1.md` da pasta de aceite. |
 | U2 | em andamento | Rascunhos independentes de U1 prontos: testes de aceite T01 a T57, conferidor e casos, roteiro, avaliações, verificação do GitHub e `volume.py`. Faltam os valores e os casos de U1 (S3 a S5, volume de S1 e S2, envelopes reais), o manifesto, a marca, a prova de C18 e a revisão de C22. |
 | U3 | não iniciada | Depende de U2. |
 | U4 | não iniciada | Depende de U3. |
