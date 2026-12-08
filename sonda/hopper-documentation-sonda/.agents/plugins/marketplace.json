@@ -1,0 +1,20 @@
+{
+  "name": "hopper-documentation-sonda",
+  "interface": {
+    "displayName": "hopper-documentation-sonda"
+  },
+  "plugins": [
+    {
+      "name": "hopper-documentation-sonda",
+      "source": {
+        "source": "local",
+        "path": "./"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

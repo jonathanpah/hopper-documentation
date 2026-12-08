@@ -1,0 +1,13 @@
+{
+  "name": "hopper-documentation-sonda",
+  "version": "0.1.0",
+  "description": "Sonda temporária da prova do ambiente (U1) da hopper-documentation 3.0.0.",
+  "license": "MIT",
+  "skills": "./skills/",
+  "hooks": "./hooks/codex.json",
+  "interface": {
+    "displayName": "hopper-documentation-sonda",
+    "shortDescription": "Sonda temporária de U1",
+    "category": "Productivity"
+  }
+}
