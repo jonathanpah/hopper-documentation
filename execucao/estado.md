@@ -10,8 +10,8 @@ Registro durável da execução da spec (`SPEC.md`, decisão C21). Só dados sin
 
 | Unidade | Situação | Observação |
 | --- | --- | --- |
-| U1 | em andamento | Sessão do MacBook ativa na pasta de aceite desde 2026-12-08 22:53 UTC. Itens 1 a 7 feitos: regras provadas, terminal e janelas nas 6 superfícies, redatores dos 4 fabricantes (o xai pela chamada de 90 mil caracteres), C27 sem janela e históricos de S1 a S6 recebidos pelo canal de C29 (lotes 0 a 2). Falta a retomada (item 8) e a limpeza da sonda (item 9), que a sessão do MacBook está fazendo. Registro no Mac em `u1/RESULTADO-U1.md` da pasta de aceite. |
-| U2 | em andamento | Testes de aceite T01 a T57, conferidor, roteiro, avaliações, verificação do GitHub e `volume.py` prontos, com os casos de U1 (S3 a S5, volume de S1 e S2, envelopes reais) e `aceite/ambiente-u1.json`. Faltam a rodada no programa nulo, o manifesto, a marca, a prova de C18 e a revisão de C22. |
+| U1 | concluída | Itens 1 a 9 feitos em 2026-12-09, com a sessão do MacBook na pasta de aceite. Regras provadas, sonda nas 6 superfícies, redatores dos 4 fabricantes (8 chamadas reais), C27 sem janela, históricos de S1 a S6 recebidos pelo canal de C29, retomada por sessão nova e limpeza da sonda, com 3 diferenças de SHA-256 sem conteúdo da sonda (`verificacoes.md`). Registro no Mac em `u1/RESULTADO-U1.md` da pasta de aceite. |
+| U2 | em andamento | Testes de aceite T01 a T57, conferidor, roteiro, avaliações, verificação do GitHub e `volume.py` prontos, com os casos de U1 (S3 a S5, volume de S1 e S2, envelopes reais) e `aceite/ambiente-u1.json`. Rodada no programa nulo feita em 2026-12-09 (81 de 89 testes reprovam na asserção em cada pacote, 0 erro). Faltam o manifesto, a marca, a prova de C18 e a revisão de C22. |
 | U3 | não iniciada | Depende de U2. |
 | U4 | não iniciada | Depende de U3. |
 | U5 | não iniciada | Depende de U4. |
@@ -23,7 +23,7 @@ Registro durável da execução da spec (`SPEC.md`, decisão C21). Só dados sin
 
 ## Próximo passo
 
-Enviar à branch os 2 commits locais de U2, que o modo automático bloqueou. Fechar U1 com a retomada (item 8) e a limpeza da sonda (item 9), e apagar `sonda/`. Depois, rodar os testes no programa nulo, gerar o manifesto e criar a marca `criterios-v3.0.0`.
+Enviar à branch os commits locais de U1 e U2, que o modo automático bloqueou. Depois, gerar `aceite/MANIFESTO.sha256`, criar a marca `criterios-v3.0.0`, fazer a prova de C18 na branch `prova-criterios-c18` e a revisão de C22.
 
 ## Pendências para a U10
 

@@ -1,7 +1,0 @@
-{
-  "name": "hopper-documentation-sonda",
-  "description": "Sonda temporária da prova do ambiente (U1) da hopper-documentation 3.0.0.",
-  "version": "0.1.0",
-  "license": "MIT",
-  "hooks": "./hooks/grok-build-editor.json"
-}

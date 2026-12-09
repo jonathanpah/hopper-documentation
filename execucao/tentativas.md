@@ -6,11 +6,13 @@ Limites da decisão C20: até 3 tentativas por falha, até 10 por unidade (em U1
 
 | Fabricante | Chamadas | Última atualização |
 | --- | --- | --- |
-| Anthropic | 0 | 2026-12-08 |
-| OpenAI | 0 | 2026-12-08 |
-| xAI | 0 | 2026-12-08 |
-| Google | 0 | 2026-12-08 |
-| Total | 0 de 60 | 2026-12-08 |
+| Anthropic | 1 | 2026-12-09 |
+| OpenAI | 1 | 2026-12-09 |
+| xAI | 2 | 2026-12-09 |
+| Google | 4 | 2026-12-09 |
+| Total | 8 de 60 | 2026-12-09 |
+
+U1, item 6, pelo registro de chamadas do redator de U1 na pasta de aceite. Anthropic e OpenAI: 1 chamada de 600 mil caracteres cada, no MacBook, que passou. xAI: 2 no MacBook, de 600 mil e de 90 mil caracteres, que não passaram (decisão do Anexo D de 2026-12-09). Google: 3 no MacBook e 1 no Linux `jpah`. A de 600 mil caracteres pela entrada padrão saiu com código 2 antes de chamar o modelo, no MacBook e no Linux, e passaram 1 de 600 mil e 1 de 180 mil caracteres por `stream-json` no MacBook. As 2 chamadas que não chegaram ao modelo entram na conta. Os 8 ensaios sem chamada (`--ensaio`) e as conversas das capturas B1 e de C27 não são chamadas aos redatores.
 
 ## Tentativas por unidade
 

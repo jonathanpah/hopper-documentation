@@ -1,1 +1,0 @@
-{"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "python3 \"${PLUGIN_ROOT}/skills/hopper-documentation-sonda/scripts/hopper_documentation.py\" gatilho", "timeout": 10}]}]}}

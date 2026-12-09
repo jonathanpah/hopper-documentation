@@ -1,1 +1,0 @@
-{"hopper-documentation-sonda": {"Stop": [{"type": "command", "command": "python3 skills/hopper-documentation-sonda/scripts/hopper_documentation.py gatilho", "timeout": 10}]}}
