@@ -258,11 +258,65 @@ class CopiaEEscrita(unittest.TestCase):
                           texto.count("Mensagem nova.")), (1, 1, 1))
         copia = [l for l in amb.linhas("rodadas.jsonl") if l.get("etapa") == "copia"][-1]
         self.assertEqual(copia["resultado"], N.T["res_concluida"])
+        self.assertIn(N.T["aviso_ponto_exato"], copia["observacoes"])
+
+    def test_interrupcao_no_meio_da_copia_guarda_a_hora_da_ancora(self):
+        """R20 e F2: a hora exata da âncora fica no estado antes da gravação do documento 2. Depois de uma interrupção
+        no meio da cópia, a âncora reescrita não volta ao documento 2."""
+        amb = Ambiente(self)
+        (amb.dados / "config.json").write_text(json.dumps({"limite_tokens": 1000}), encoding="utf-8")
+        amb.verificar(amb.entrada())
+        amb.acrescentar(self.usuario("u9", "2026-03-14T15:04:20.000Z", "Primeira do minuto."),
+                        self.usuario("w9", "2026-03-14T15:04:40.000Z", "Segunda do minuto."))
+        amb.acrescentar_pedido()
+        amb.verificar(amb.entrada(), HOPPER_DOCUMENTATION_INTERROMPER_EM="meio-da-copia")
+        doc2 = amb.projeto / N.PASTA_DOC / N.T["conversas"] / ("2026-03-14-" + CODIGO) / N.T["d2"]
+        texto = doc2.read_text(encoding="utf-8")
+        self.assertEqual((texto.count("Primeira do minuto."), texto.count("Segunda do minuto.")), (1, 0))
+        historico = amb.historico.read_text(encoding="utf-8").replace('"uuid": "u9"', '"uuid": "x9"')
+        amb.historico.write_text(historico, encoding="utf-8")
+        nova = "Mensagem nova. " * 200
+        amb.acrescentar(self.usuario("u10", "2026-03-14T15:06:00.000Z", nova))
+        amb.verificar(amb.entrada())
+        texto = doc2.read_text(encoding="utf-8")
+        self.assertEqual((texto.count("Primeira do minuto."), texto.count("Segunda do minuto."),
+                          texto.count(nova.strip())), (1, 1, 1))
+        copia = [l for l in amb.linhas("rodadas.jsonl") if l.get("etapa") == "copia"][-1]
+        self.assertIn(N.T["aviso_ponto_exato"], copia["observacoes"])
+
+    def test_ancora_sem_hora_no_estado_segue_pelo_minuto_sem_repetir_o_primeiro_registro(self):
+        """R20 e F2: sem a hora da âncora no estado, como num documento da versão 2.x, a cópia segue pelo minuto do
+        cabeçalho, e o 1º registro da última mensagem, que está no comentário do documento 2, não volta."""
+        amb = Ambiente(self)
+        (amb.dados / "config.json").write_text(json.dumps({"limite_tokens": 1000}), encoding="utf-8")
+        amb.verificar(amb.entrada())
+        assistente = [{"type": "assistant", "uuid": u, "timestamp": h,
+                       "message": {"role": "assistant", "content": [{"type": "text", "text": t}]}}
+                      for u, h, t in (("a9", "2026-03-14T15:05:10.000Z", "Parte um."),
+                                      ("b9", "2026-03-14T15:05:20.000Z", "Parte dois."))]
+        amb.acrescentar(self.usuario("u9", "2026-03-14T15:05:00.000Z", "Pergunta. " * 300), *assistente)
+        amb.verificar(amb.entrada())
+        doc2 = amb.projeto / N.PASTA_DOC / N.T["conversas"] / ("2026-03-14-" + CODIGO) / N.T["d2"]
+        self.assertIn("<!-- registros: a9 b9 -->", doc2.read_text(encoding="utf-8"))
+        estado = amb.dados / "conversas" / ("claude-code-%s.json" % CONVERSA)
+        valor = json.loads(estado.read_text(encoding="utf-8"))
+        valor.pop("horas_das_ancoras")
+        estado.write_text(json.dumps(valor), encoding="utf-8")
+        linhas = [l for l in amb.historico.read_text(encoding="utf-8").splitlines() if '"uuid": "b9"' not in l]
+        amb.historico.write_text("\n".join(linhas) + "\n", encoding="utf-8")
+        # O histórico menor que a posição gravada é lido de novo desde o início (caso de borda de R09).
+        amb.verificar(amb.entrada())
+        nova = "Mensagem nova. " * 200
+        amb.acrescentar(self.usuario("u10", "2026-03-14T15:06:00.000Z", nova))
+        amb.verificar(amb.entrada())
+        texto = doc2.read_text(encoding="utf-8")
+        self.assertEqual((texto.count("Parte um."), texto.count("Parte dois."), texto.count(nova.strip())), (1, 1, 1))
+        copia = [l for l in amb.linhas("rodadas.jsonl") if l.get("etapa") == "copia"][-1]
         self.assertIn(N.T["aviso_ponto"], copia["observacoes"])
 
-    def test_mensagem_maior_que_a_parte_vai_cortada_e_o_documento_7_soma_as_partes(self):
-        """R32 e R43: a mensagem maior que o espaço da entrada vai cortada ao redator, com aviso, e fica inteira no
-        documento 2; a linha do redator do documento 7 mostra os modelos de todas as partes da rodada."""
+    def test_mensagem_maior_que_a_parte_vai_inteira_e_o_documento_7_soma_as_partes(self):
+        """R32 e R43: a mensagem maior que o limite da parte vai inteira ao redator quando cabe na entrada; a linha
+        do redator do documento 7 mostra os modelos de todas as partes da rodada."""
         amb = Ambiente(self)
         (amb.dados / "config.json").write_text(json.dumps({"limite_tokens": 1000}), encoding="utf-8")
         grande = "Texto longo. " * 150
@@ -272,19 +326,49 @@ class CopiaEEscrita(unittest.TestCase):
         chamadas = amb.chamadas_feitas()
         self.assertGreater(len(chamadas), 1)
         aviso = N.T["cortada"].split("{n}")[0]
-        cortadas = [c for c in chamadas if aviso in c["entrada"]]
-        self.assertEqual(len(cortadas), 1)
-        self.assertNotIn(grande.strip(), cortadas[0]["entrada"])
+        self.assertEqual([c for c in chamadas if aviso in c["entrada"]], [])
+        self.assertEqual(len([c for c in chamadas if grande.strip() in c["entrada"]]), 1)
         pasta = amb.projeto / N.PASTA_DOC / N.T["conversas"] / ("2026-03-14-" + CODIGO)
-        self.assertIn(grande.strip(), (pasta / N.T["d2"]).read_text(encoding="utf-8"))
         escrita = [l for l in amb.linhas("rodadas.jsonl") if l.get("etapa") == "escrita"][-1]
         self.assertEqual(escrita["resultado"], N.T["res_concluida"])
-        self.assertIn(N.T["obs_cortada"].format(mensagem="M7-" + CODIGO), escrita["observacoes"])
+        self.assertEqual(escrita["observacoes"], [])
         redator = [l for l in (pasta / N.T["d7"]).read_text(encoding="utf-8").splitlines()
                    if l.startswith("- " + N.T["redator"] + ": ")]
         self.assertEqual(len(redator), 1)
         self.assertIn("outro-modelo", redator[0])
         self.assertIn("claude-sonnet-5-5", redator[0])
+
+    def test_mensagem_maior_que_a_entrada_vai_cortada_ate_o_orcamento(self):
+        """R43: a mensagem maior que o espaço da entrada vai cortada, com aviso, e a entrada fica no orçamento de 600
+        mil caracteres; o documento 2 guarda a mensagem inteira."""
+        amb = Ambiente(self)
+        (amb.dados / "config.json").write_text(json.dumps({"limite_tokens": 1000}), encoding="utf-8")
+        grande = "Texto longo. " * 54000
+        amb.acrescentar(self.usuario("u9", "2026-03-14T15:05:00.000Z", grande))
+        amb.verificar(amb.entrada())
+        chamadas = amb.chamadas_feitas()
+        aviso = N.T["cortada"].split("{n}")[0]
+        cortadas = [c for c in chamadas if aviso in c["entrada"]]
+        self.assertEqual(len(cortadas), 1)
+        self.assertLessEqual(max(len(c["entrada"]) for c in chamadas), N.ORCAMENTOS["anthropic"])
+        self.assertGreater(len(cortadas[0]["entrada"]), N.ORCAMENTOS["anthropic"] - 3000)
+        pasta = amb.projeto / N.PASTA_DOC / N.T["conversas"] / ("2026-03-14-" + CODIGO)
+        self.assertIn(grande.strip(), (pasta / N.T["d2"]).read_text(encoding="utf-8"))
+        escrita = [l for l in amb.linhas("rodadas.jsonl") if l.get("etapa") == "escrita"][-1]
+        self.assertEqual(escrita["resultado"], N.T["res_concluida"])
+        self.assertIn(N.T["obs_cortada"].format(mensagem="M7-" + CODIGO), escrita["observacoes"])
+
+    def test_documentos_grandes_demais_falham_sem_chamar_o_redator(self):
+        """R43 e R44: quando as partes fixas não deixam espaço para o trecho, a escrita falha com o motivo e o
+        redator não é chamado; a cópia fica feita."""
+        amb = Ambiente(self)
+        (amb.dados / "config.json").write_text(json.dumps({"limite_tokens": 1000}), encoding="utf-8")
+        amb.verificar(amb.entrada(), HOPPER_DOCUMENTATION_ORCAMENTO="2000")
+        self.assertEqual(amb.chamadas_feitas(), [])
+        escrita = [l for l in amb.linhas("rodadas.jsonl") if l.get("etapa") == "escrita"][-1]
+        self.assertEqual((escrita["resultado"], escrita["motivo"]), (N.T["res_falhou"], N.T["motivo_documentos_grandes"]))
+        pasta = amb.projeto / N.PASTA_DOC / N.T["conversas"] / ("2026-03-14-" + CODIGO)
+        self.assertTrue((pasta / N.T["d2"]).is_file())
 
 
 class PedidoEConfig(unittest.TestCase):

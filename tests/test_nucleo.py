@@ -152,6 +152,22 @@ class Itens(unittest.TestCase):
                            "- %s: M1-abcd1234 a M2-abcd1234" % N.T["intervalo"]])
         self.assertEqual(N.texto_sem_controle(bloco), ["Usar 2 cores:", "- azul no painel;", "- cinza no fundo."])
 
+    def test_lista_ao_redator_e_decisao_repetida_usam_o_texto_inteiro(self):
+        """R29 e R42: a decisão vigente vai ao redator com as linhas de lista do texto e sem os campos de controle; a
+        mesma decisão devolvida de novo, com maiúsculas e pontuação diferentes, reaproveita o identificador."""
+        with tempfile.TemporaryDirectory() as pasta:
+            docs = N.documentos_da_pasta(pasta)
+            texto = "Usar 2 cores:\n- azul no painel;\n- cinza no fundo."
+            docs["D"].write_text("# x\n\n" + N.texto_do_item("D1-abcd1234", "D", texto, ["M1-abcd1234"],
+                                                               N.T["situacoes"]["D"][0], "M1-abcd1234 a M2-abcd1234"),
+                                 encoding="utf-8")
+            lista = N.lista_para_o_redator(docs["D"], "D", "abcd1234")
+            self.assertEqual(lista, "### D1-abcd1234\n" + texto)
+            resposta = {"itens_novos": [
+                {"ref": "N1", "tipo": "D", "texto": "usar 2 cores:\n- Azul no painel;\n- cinza no fundo"},
+                {"ref": "N2", "tipo": "D", "texto": "Usar 3 cores."}]}
+            self.assertEqual(N.reservar_itens(pasta, "abcd1234", resposta), {"N1": "D1-abcd1234", "N2": "D2-abcd1234"})
+
     def test_mensagem_maior_que_o_espaco_vai_cortada_com_aviso(self):
         """R43: o corte cabe no espaço exato e diz quantos caracteres ficaram de fora."""
         texto = "x" * 5000

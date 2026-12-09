@@ -135,6 +135,8 @@ TEXTOS = {
                          "e o histórico não tem hora por registro",
         "aviso_ponto": ("âncora não encontrada: o registro da última mensagem copiada não existe mais no histórico; a "
                         "cópia seguiu pela data e hora, com precisão de minuto"),
+        "aviso_ponto_exato": ("âncora não encontrada: o registro da última mensagem copiada não existe mais no histórico; "
+                              "a cópia seguiu pela hora exata desse registro"),
         "motivo_executavel": "{nome} não encontrado", "motivo_config": "config.json inválido em {campo}; vale o padrão",
         "colisao": "colisão do código {curto}; esta conversa usa {codigo}",
         "mudanca_nao_aplicada": "mudança não aplicada: {ids}",
@@ -209,6 +211,8 @@ TEXTOS = {
                           "the history has no time per record"),
         "aviso_ponto": ("anchor not found: the record of the last copied message no longer exists in the history; the copy "
                         "continued by date and time, with minute precision"),
+        "aviso_ponto_exato": ("anchor not found: the record of the last copied message no longer exists in the history; "
+                              "the copy continued by the exact time of that record"),
         "motivo_executavel": "{nome} not found", "motivo_config": "invalid config.json in {campo}; the default applies",
         "colisao": "code collision for {curto}; this conversation uses {codigo}",
         "mudanca_nao_aplicada": "change not applied: {ids}",
@@ -1132,20 +1136,29 @@ def copiar(ctx):
         if posicao is not None:
             novos = registros[posicao + 1:]
         else:
-            limite = ler_data(ctx.estado.get("hora_da_ancora")) if ctx.estado.get("ancora") == ancora else None
-            limite = limite or ler_data(gravadas[-1]["hora"])
+            # A hora exata da âncora fica no estado desde antes da gravação do documento 2, para valer também
+            # depois de uma interrupção no meio da cópia. Sem ela (documento da versão 2.x), vale o minuto do cabeçalho.
+            horas = ctx.estado.get("horas_das_ancoras")
+            exata = ler_data(horas.get(ancora)) if isinstance(horas, dict) else None
+            limite = exata or ler_data(gravadas[-1]["hora"])
             if limite is None or not any(r.get("_hora") for r in registros):
                 raise Falha(T["motivo_ancora"])
             copiados = {m["primeiro"] for m in gravadas} | {m["ultimo"] for m in gravadas}
             novos = [r for r in registros if r.get("_hora") and r.get("_id") not in copiados
                      and (ler_data(r["_hora"]) or limite) > limite]
-            observacoes.append(T["aviso_ponto"])
+            observacoes.append(T["aviso_ponto_exato"] if exata else T["aviso_ponto"])
     novas = ctx.adaptador.mensagens_da_copia(novos, ctx)
     if not novas:
         registrar_rodada(ctx, "copia", "res_nada_novo", observacoes=observacoes)
         ctx.limpar_observacoes()
         interromper("depois-da-copia")
         return
+    hora_do_registro = {r.get("_id"): r.get("_hora") for r in registros}
+    horas = {m["ultimo"]: hora_do_registro.get(m["ultimo"]) for m in novas if hora_do_registro.get(m["ultimo"])}
+    anteriores = ctx.estado.get("horas_das_ancoras") if isinstance(ctx.estado.get("horas_das_ancoras"), dict) else {}
+    if gravadas and (hora_do_registro.get(gravadas[-1]["ultimo"]) or anteriores.get(gravadas[-1]["ultimo"])):
+        horas[gravadas[-1]["ultimo"]] = hora_do_registro.get(gravadas[-1]["ultimo"]) or anteriores[gravadas[-1]["ultimo"]]
+    ctx.estado = gravar_estado(ctx.conversa, {"horas_das_ancoras": horas})
     with trava_da_pasta(ctx.pasta_doc):
         try:
             garantir_documentos_compartilhados(ctx.pasta_doc)
@@ -1169,9 +1182,6 @@ def copiar(ctx):
             gravar_atomico(doc2.caminho, texto)
         except OSError:
             raise FalhaSemIndice(T["motivo_gravacao"])
-    ancora = novas[-1].get("ultimo")
-    hora = next((r.get("_hora") for r in reversed(novos) if r.get("_id") == ancora), "")
-    ctx.estado = gravar_estado(ctx.conversa, {"ancora": ancora, "hora_da_ancora": hora})
     registrar_rodada(ctx, "copia", "res_concluida", intervalo=intervalo_de(ctx.codigo, primeiro, n), observacoes=observacoes)
     ctx.limpar_observacoes()
     interromper("depois-da-copia")
@@ -1809,9 +1819,10 @@ def escrever(ctx):
             vazia = entrada_do_redator(ctx, pasta, intervalo_de(ctx.codigo, restantes[0]["n"], restantes[-1]["n"]), "")
             sobra = len(ctx.adaptador.entrada_completa(vazia, T["instrucao"].format(ferramenta=ctx.ferramenta),
                                                          ESQUEMA_RODADA))
-            maximo = min(limite_da_parte, orcamento - sobra - 2000)
-            if maximo < 200:
+            espaco = orcamento - sobra - 2000
+            if espaco < 200:
                 raise Falha(T["motivo_documentos_grandes"])
+            maximo = min(limite_da_parte, espaco)
             parte, tamanho = [], 0
             for m in restantes:
                 bloco = len(bloco_de_mensagem_gravada(m)) + (2 if parte else 0)
@@ -1822,8 +1833,9 @@ def escrever(ctx):
             a, b = parte[0]["n"], parte[-1]["n"]
             intervalo = intervalo_de(ctx.codigo, a, b)
             trecho = "\n\n".join(bloco_de_mensagem_gravada(m) for m in parte)
-            if len(trecho) > maximo:
-                trecho = cortar_para_o_redator(trecho, maximo)
+            # Só a 1ª mensagem de uma parte passa do limite da parte, e ela vai inteira enquanto cabe na entrada.
+            if len(trecho) > espaco:
+                trecho = cortar_para_o_redator(trecho, espaco)
                 observacoes.append(T["obs_cortada"].format(mensagem=f"M{a}-{ctx.codigo}"))
             entrada = entrada_do_redator(ctx, pasta, intervalo, trecho)
             itens_existentes = {i["id"] for i in todos_os_itens(ctx.pasta_doc)}
