@@ -29,7 +29,14 @@ envelope de controle com a chave `resposta` (caminho relativo a `aceite/casos/re
 
 Os envelopes de cada fabricante ficam em `aceite/casos/redator/envelopes/`, com o formato que U1, item 6, registrou.
 Nos textos do envelope, `{{OBJETO}}` vira o objeto da resposta, `{{TEXTO}}` o objeto em JSON, `{{MODELO}}` o modelo
-informado, `{{TOKENS}}` os tokens de saída e `{{TENTATIVAS}}` as tentativas de ferramenta.
+informado, `{{TOKENS}}` os tokens de saída e `{{TENTATIVAS}}` as tentativas de ferramenta. Um envelope com a chave
+`eventos` sai como 1 evento JSON por linha; um com `saida_padrao` sai como 1 texto ou 1 objeto JSON.
+
+O `agy` simulado lê a entrada como o `agy` real que U1, item 6, mediu (revisão de 2026-12-08 em
+`execucao/decisoes.md`): com `--input-format stream-json`, cada linha da entrada padrão é um evento, e o texto vale
+pelo `content` das mensagens de papel `user`; sem essa opção, a entrada padrão é ignorada e o texto é o valor de
+`-p`. Um valor de `-p` que começa com `-` encerra com código 2, como o `agy` 1.5.26. O registro da chamada guarda o
+texto em `stdin` e, quando ele difere da entrada padrão, a entrada padrão em `stdin_bruto`.
 
 O Codex simulado também responde ao app-server (`codex app-server --listen stdio://`), com o histórico de
 `$HOPPER_DOCUMENTATION_SIMULADO_HISTORICO`, no protocolo do caso B1 do openai 2.1.0. A chave `opcoes` desse arquivo
@@ -234,10 +241,45 @@ def _envelope(fabricante, controle, modelo_pedido):
     return _troca(envelope, campos), texto
 
 
+def _texto_do_conteudo(conteudo):
+    if isinstance(conteudo, str):
+        return conteudo
+    if isinstance(conteudo, list):
+        return "".join(b.get("text", "") if isinstance(b, dict) else str(b) for b in conteudo)
+    return ""
+
+
+def _entrada_do_agy(argv, bruto):
+    """Texto que o agy real recebe: o content das mensagens user em stream-json, senão o valor de -p."""
+    if _opcao(argv, "--input-format") == "stream-json":
+        textos = []
+        for linha in bruto.splitlines():
+            if not linha.strip():
+                continue
+            try:
+                evento = json.loads(linha)
+            except ValueError:
+                print("Error: invalid stream-json input line", file=sys.stderr, flush=True)
+                raise SystemExit(2)
+            mensagem = evento.get("message") if isinstance(evento, dict) else None
+            if isinstance(mensagem, dict) and mensagem.get("role") == "user":
+                textos.append(_texto_do_conteudo(mensagem.get("content")))
+        return "\n".join(textos)
+    prompt = _opcao(argv, "-p", "--prompt")
+    if prompt is not None and prompt.startswith("-"):
+        print('Error: -p took "%s" as its prompt, so the intended prompt was left as an argument and ignored.'
+              % prompt, file=sys.stderr, flush=True)
+        raise SystemExit(2)
+    return prompt or ""
+
+
 def _redator(ferramenta, argv):
-    entrada = sys.stdin.read()
+    bruto = sys.stdin.read()
+    entrada = _entrada_do_agy(argv, bruto) if ferramenta == "agy" else bruto
     n = _contador("chamadas")
     chamada = dict(_metadados(ferramenta, argv), stdin=entrada)
+    if entrada != bruto:
+        chamada["stdin_bruto"] = bruto
     esquema = _opcao(argv, "--json-schema", "--output-schema")
     if esquema is not None:
         try:
@@ -259,7 +301,8 @@ def _redator(ferramenta, argv):
         destino = _opcao(argv, "-o", "--output-last-message")
         if destino and codigo == 0:
             Path(destino).write_text(texto, encoding="utf-8")
-        for evento in envelope.get("eventos", []):
+    if envelope.get("eventos") is not None:
+        for evento in envelope["eventos"]:
             print(json.dumps(evento, ensure_ascii=False), flush=True)
     elif envelope.get("saida_padrao") is not None:
         saida = envelope["saida_padrao"]

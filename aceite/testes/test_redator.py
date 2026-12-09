@@ -355,11 +355,16 @@ class Redator(CasoDeAceite):
             if FIM_DO_GROK[IDIOMA]:
                 self.assertTrue(stdin.rstrip().endswith(FIM_DO_GROK[IDIOMA]), requisito + ": frase final")
         elif f == "google":
-            self.assertEqual(argv[0], "-p", requisito)
-            for nome, valor in (("--model", modelo), ("--output-format", "json")):
+            # Revisão de 2026-12-08 (U1, item 6; execucao/decisoes.md): -p vazio, entrada em stream-json.
+            self.assertEqual(argv[:2], ["-p", ""], requisito + ": -p vazio")
+            for nome, valor in (("--model", modelo), ("--input-format", "stream-json"),
+                                ("--output-format", "stream-json")):
                 self.assertEqual(opcao(argv, nome), valor, requisito + ": " + nome)
             for nome in ("--json-schema", "--sandbox"):
                 self.assertIn(nome, argv, requisito)
+            eventos = [json.loads(l) for l in chamada.get("stdin_bruto", "").splitlines() if l.strip()]
+            self.assertEqual(eventos, [{"event": "user", "message": {"role": "user", "content": chamada["stdin"]}}],
+                             requisito + ": a entrada vai como 1 evento user de stream-json")
             regras = Path(opcao(argv, "--settings") or ".")
             self.assertIn(amb.dados, regras.parents, requisito + ": regras fora da pasta de dados")
             self.assertNotIn(temporaria, regras.parents, requisito + ": regras dentro da pasta temporária")
@@ -573,7 +578,8 @@ class Redator(CasoDeAceite):
                 linha = [l for l in self.documento(c.d(7)).splitlines() if l.startswith("- %s: " % TEXTO["redator"])]
                 self.assertEqual(len(linha), 1, "R32: linha Redator")
                 escrita = self.ultima_escrita(amb, c, "R32")
-                if f == "google":
+                if f == "openai":
+                    # Revisão de 2026-12-08: os eventos de `codex exec --json` não trazem o modelo.
                     self.assertEqual(linha[0], "- %s: %s" % (TEXTO["redator"],
                                                              TEXTO["redator_sem_modelo"].format(modelo=MODELOS[f])))
                     self.assertEqual(escrita.get("modelos"), {MODELOS[f]: TEXTO["nao_informado"]}, "R32")
