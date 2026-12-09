@@ -159,6 +159,11 @@ class Gatilho(CasoDeAceite):
     @unittest.skipIf(SEM_ROOT, "o usuário root grava em pasta sem permissão de gravação")
     def test_R06_pasta_de_dados_sem_gravacao(self):
         """T06, caso de borda: o gatilho sai com 0 e saída vazia, sem iniciar a verificação."""
+        # Controle (G04): em outro ambiente, com a pasta de dados gravável, o mesmo gatilho grava a linha no
+        # registro de verificações. Sem o controle, o teste passaria no programa nulo.
+        controle = self.novo_ambiente()
+        controle.gatilho(controle.instala("s1").entrada())
+        self.assertTrue(self.linhas("gatilho", controle), "R06: controle sem a linha do gatilho no registro")
         c = self.amb.instala("s1")
         self.amb.dados.chmod(0o500)
         self.addCleanup(self.amb.dados.chmod, 0o700)

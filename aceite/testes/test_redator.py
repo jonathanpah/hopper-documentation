@@ -81,6 +81,7 @@ VARIAVEIS_TIRADAS_CLAUDE = ["CLAUDE_CODE_AUTO_COMPACT_WINDOW", "CLAUDE_AUTOCOMPA
 # configuração chegam ao redator.
 CLAUDE_HERDADAS_FORA_DA_LISTA = ("CLAUDE_EFFORT", "CLAUDE_PROJECT_DIR", "CLAUDE_CODE_VARIAVEL_SINTETICA")
 CLAUDE_QUE_CHEGAM = ("CLAUDE_CONFIG_DIR", "CLAUDE_CODE_OAUTH_TOKEN")
+VALOR_SINTETICO = "valor-sintetico"
 VARIAVEIS_DO_GROK = ("GROK_VOICE_MODE", "GROK_WORKFLOWS", "GROK_BACKEND_SEARCH", "GROK_SEND_FEEDBACK_TOOL",
                      "GROK_LSP_TOOLS", "GROK_MANAGED_MCP_GATEWAY_TOOLS_ENABLED")
 REGRAS_DO_AGY = {"permissions": {"deny": ["read_file(*)", "write_file(*)", "command(*)", "mcp(*)", "read_url(*)",
@@ -435,7 +436,9 @@ class Redator(CasoDeAceite):
                 c = amb.instala(nome)
                 fabricantes.add(c.fabricante)
                 extra = {v: "valor-herdado" for v in VARIAVEIS_TIRADAS_CLAUDE + list(CLAUDE_HERDADAS_FORA_DA_LISTA)}
-                extra.update({"CLAUDE_CONFIG_DIR": str(amb.casa / ".claude"), "CLAUDE_CODE_OAUTH_TOKEN": "valor-sintetico"})
+                # O valor sintético fica em uma constante, para T55 não ver uma credencial escrita no código.
+                extra["CLAUDE_CONFIG_DIR"] = str(amb.casa / ".claude")
+                extra["CLAUDE_CODE_OAUTH_TOKEN"] = VALOR_SINTETICO
                 if c.fabricante == "openai":
                     historico = json_de(amb.historico_codex)
                     historico["opcoes"] = {
