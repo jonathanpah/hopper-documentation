@@ -10,7 +10,7 @@
 - [Frozen acceptance tests / Testes de aceite congelados](aceite/testes/), [checker / conferidor](aceite/conferir.py), [acceptance script / roteiro de aceite](aceite/roteiro.json), [trigger evaluations / avaliações de acionamento](aceite/avaliacoes.py), [expected volume of a history / volume esperado de um histórico](aceite/volume.py), [U1 environment / ambiente de U1](aceite/ambiente-u1.json), [synthetic cases / casos sintéticos](aceite/casos/) and [checksums / somas de conferência](aceite/MANIFESTO.sha256).
 - [GitHub check / Verificação do GitHub](.github/workflows/verificar.yml).
 - [Bug report](.github/ISSUE_TEMPLATE/bug-report.yml), [change proposal](.github/ISSUE_TEMPLATE/change-proposal.yml) and [pull request template](.github/pull_request_template.md): shared GitHub templates / modelos do GitHub.
-- [Contributing](CONTRIBUTING.md), [Security Policy](SECURITY.md), [Code of Conduct](CODE_OF_CONDUCT.md) and [MIT License](LICENSE). Em português: [como contribuir](hopper-documentation-pt-br/CONTRIBUTING.md), [política de segurança](hopper-documentation-pt-br/SECURITY.md) e [código de conduta](hopper-documentation-pt-br/CODE_OF_CONDUCT.md).
+- [Contributing](CONTRIBUTING.md), [Security Policy](SECURITY.md), [Code of Conduct](CODE_OF_CONDUCT.md) and [MIT License](LICENSE). No pacote em português ficam [como contribuir](hopper-documentation-pt-br/CONTRIBUTING.md), [política de segurança](hopper-documentation-pt-br/SECURITY.md) e [código de conduta](hopper-documentation-pt-br/CODE_OF_CONDUCT.md).
 
 The tests use synthetic data only. Real histories and evidence stay out of the repository. The index of the documentation the plugin writes lives in each documented project, apart from this technical index.
 

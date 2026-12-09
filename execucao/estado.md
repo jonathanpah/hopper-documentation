@@ -17,13 +17,13 @@ Registro durável da execução da spec (`SPEC.md`, decisão C21). Só dados sin
 | U5 | concluída | Adaptador do Codex, com as correções da revisão de C22 (`revisoes/U5.md`). Testes do executor: 50 de 50 nos 2 pacotes. Testes de aceite: nenhum subteste de S2 reprova (`verificacoes.md`). Os 12 riscos com o Codex real ficam para U9. |
 | U6 | concluída | Adaptador do Grok Build, terminal e editor, com as correções das 2 passadas da revisão de C22 (`revisoes/U6.md`). Testes do executor: 71 de 71 nos 2 pacotes. Testes de aceite: fora de S5, só reprova R47 em S4, pelo defeito D4 do critério (pergunta 3 de `perguntas.md`), e R50, R54 e R55, de U8 (`verificacoes.md`). Os riscos com o Grok Build real ficam para U9. |
 | U7 | concluída | Adaptador do Antigravity, com as correções das 2 passadas da revisão de C22 (`revisoes/U7.md`). Testes do executor: 87 de 87 nos 2 pacotes. Testes de aceite: todos os subtestes de s5 passam; reprovam só R47 em S4 (D4, pergunta 3 de `perguntas.md`) e R50, R54 e R55, de U8 (`verificacoes.md`). Os riscos com o Antigravity real ficam para U9. |
-| U8 | não iniciada | Depende de U5, U6 e U7. |
+| U8 | concluída | Pacotes pt-br e en com os 4 manifestos e os catálogos, documentação nos 2 idiomas, `scripts/build.py` e `tests/test_build.py`, com as correções das 2 passadas da revisão de C22 (`revisoes/U8.md`). Testes do executor: 102 de 102 nos 2 pacotes. Testes de aceite (marca `criterios-v3.0.0-3`): 91 de 93 nos 2 pacotes, sem reprovação, com 2 pulados por rodar como root (`verificacoes.md`). |
 | U9 | não iniciada | Depende de U8. |
 | U10 | não iniciada | Depende de U9. Merge e marca `v3.0.0` pedem novo "sim". |
 
 ## Próximo passo
 
-Fazer U8 (repositório, pacotes e documentação). Com a autorização da pergunta 3, D4 foi corrigido em `aceite/testes/apoio.py`, e a sessão do MacBook envia a marca `criterios-v3.0.0-3` para o commit da correção.
+Fazer U9 (instalação e aceite) pela sessão do MacBook, com a autorização da seção 15, item 2. Além do Anexo H e do Anexo F, U9 anota o nome que `agy plugin list` mostra para o plugin e confere a atualização no Codex e no `agy` pela decisão de U1 (`decisoes.md`).
 
 ## Pendências para a U10
 
@@ -32,7 +32,7 @@ Fazer U8 (repositório, pacotes e documentação). Com a autorização da pergun
 - Marca `criterios-v3.0.0-1`: autorizada por Jonathan em 2026-12-09 10:00 UTC (pergunta 1) e enviada pela sessão do MacBook (objeto 783bbad38e8d006251f2f599c9044db3b0ef7884, commit 8b61a29aa82df08271e442755c7f93184882c4ce). Vale para U5 a U10, e a descrição do PR deve citá-la junto com `criterios-v3.0.0`.
 - A sessão do executor na nuvem não envia marcas (HTTP 403 em 2026-12-09; o envio à branch de trabalho passa). A marca `criterios-v3.0.0` saiu pela sessão do MacBook, com a autorização escrita de Jonathan. A marca `v3.0.0` pode seguir o mesmo caminho, com o "sim" próprio dela.
 - Marca `criterios-v3.0.0-2`: autorizada por Jonathan em 2026-12-09 10:37 UTC (pergunta 2), para a descrição da skill, e enviada pela sessão do MacBook (objeto 1c6590effd55d4d9402a46f43d6c3ab987f36307, commit 9570eb39e930ca650c1e8195034bc8079f5560b8). Vale a partir de U6, e a descrição do PR deve citá-la junto com as outras 2.
-- Marca `criterios-v3.0.0-3`: autorizada por Jonathan em 2026-12-09 12:51 UTC (pergunta 3), para a data da pasta da conversa em T47 (D4). Vale a partir de U8, e a descrição do PR deve citá-la junto com as outras 3. O objeto e o commit entram aqui depois do envio.
+- Marca `criterios-v3.0.0-3`: autorizada por Jonathan em 2026-12-09 12:51 UTC (pergunta 3), para a data da pasta da conversa em T47 (D4). Enviada pela sessão do MacBook (objeto 544b956b0c60cdee7c53b24073e9e762c6874c0c, commit cdf56e2af95dad528a34836154ec40bf8906ab2f). Vale a partir de U8, e a descrição do PR deve citá-la junto com as outras 3.
 - R42: o texto de R42 não limita a reutilização do identificador à conversa, e os testes congelados T36 e T45 exigem a reutilização só dentro dela. A entrega segue os testes (G03, decisão de U5 em `decisoes.md`). Na U10, Jonathan decide se o texto de R42 muda.
 
 ## Bloqueios

@@ -2,8 +2,8 @@
 """Confere os 2 pacotes do hopper-documentation (SPEC.md, Anexo C, R48 e R50).
 
 Confere que os 2 pacotes têm os arquivos do inventário, inclusive os 3 que só o pacote em português tem, que os
-arquivos de `scripts/` são iguais nos 2 pacotes exceto a linha `LANGUAGE`, que os 4 manifestos de cada pacote têm o nome `hopper-documentation` e a versão `3.0.0` e que os
-arquivos JSON do repositório são válidos. Sai com código 0 quando tudo confere e com código 1 quando algo falha, com a
+arquivos de `scripts/` são iguais nos 2 pacotes exceto a linha `LANGUAGE`, que os 4 manifestos de cada pacote têm o
+nome `hopper-documentation` e a versão `3.0.0` e que os arquivos JSON do repositório são válidos. Sai com código 0 quando tudo confere e com código 1 quando algo falha, com a
 lista do que falhou. Só biblioteca padrão, Python 3.9 ou mais novo.
 """
 import json

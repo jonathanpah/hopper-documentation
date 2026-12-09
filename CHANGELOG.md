@@ -11,7 +11,7 @@
 - O modelo do mesmo fabricante da ferramenta escreve os documentos 3 a 7, com esforço `high`. Os modelos são `claude-sonnet-5-5`, `gpt-6-luna`, `grok-4.6` e `gemini-4-hydrogen-high`. A linha "Redator" do handoff diz qual modelo escreveu e avisa quando a ferramenta informa outro modelo.
 - 1 pasta de dados comum, em `~/.local/state/hopper-documentation/`, com `config.json` (`limite_tokens`, `limites_por_pasta` e `executaveis`) e os registros de verificações e rodadas. O comando `config` mostra a data do último gatilho de cada ferramenta.
 - As pastas da versão 2.x continuam com os mesmos arquivos e a mesma numeração. Uma conversa do Codex documentada em `docs-by-hopper-documentation-openai/` ganha uma pasta nova em `docs-by-hopper-documentation/`.
-- `scripts/build.py` confere o inventário, os programas iguais, os manifestos e os arquivos JSON dos 2 pacotes. Os critérios de aceite ficam congelados em `aceite/`, e a verificação do GitHub roda os testes nos 2 pacotes, em Linux e macOS, com Python 3.9 e 3.13.
+- `scripts/build.py` confere o inventário, os programas iguais e os manifestos dos 2 pacotes e todos os arquivos JSON do repositório. Os critérios de aceite ficam congelados em `aceite/`, e a verificação do GitHub roda os testes nos 2 pacotes, em Linux e macOS, com Python 3.9 e 3.13.
 - Removidos o programa, os gatilhos, a documentação e os testes da versão 0.1.1.
 
 ### English
@@ -23,7 +23,7 @@
 - The model from the same vendor as the tool writes documents 3 to 7, with `high` effort. The models are `claude-sonnet-5-5`, `gpt-6-luna`, `grok-4.6` and `gemini-4-hydrogen-high`. The handoff's "Writer" line says which model wrote it and warns when the tool reports another model.
 - 1 shared data folder, in `~/.local/state/hopper-documentation/`, with `config.json` (`limite_tokens`, `limites_por_pasta` and `executaveis`) and the check and run logs. The `config` command shows the date of each tool's last hook.
 - Version 2.x folders keep the same files and numbering. A Codex conversation documented in `docs-by-hopper-documentation-openai/` gets a new folder in `docs-by-hopper-documentation/`.
-- `scripts/build.py` checks both packages: inventory, identical programs, manifests and JSON files. The acceptance criteria are frozen in `aceite/`, and the GitHub check runs the tests on both packages, on Linux and macOS, with Python 3.9 and 3.13.
+- `scripts/build.py` checks the inventory, the identical programs and the manifests of both packages, and every JSON file in the repository. The acceptance criteria are frozen in `aceite/`, and the GitHub check runs the tests on both packages, on Linux and macOS, with Python 3.9 and 3.13.
 - Removed the version 0.1.1 program, hooks, documentation and tests.
 
 ## 2.x

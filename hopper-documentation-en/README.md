@@ -80,15 +80,15 @@ If a session of the tool was already open, open a new session. Then run the `con
 python3 "$PACKAGE/skills/hopper-documentation/scripts/hopper_documentation.py" config
 ```
 
-**Update.** Clone the new version as above, switch the `atual` link and update in each tool. In Claude Code and Grok Build, `claude plugin marketplace update hopper-documentation` and `claude plugin update hopper-documentation@hopper-documentation`. In Codex and Antigravity, remove and install again with the commands above. In Codex, check afterwards in `/hooks` that the hook is still approved.
+**Update.** Clone the new version as above, switch the `atual` link and update in each tool. In Claude Code and Grok Build, `claude plugin marketplace update hopper-documentation` and `claude plugin update hopper-documentation@hopper-documentation`. In Codex, remove the plugin and the marketplace with `codex plugin remove hopper-documentation@hopper-documentation` and `codex plugin marketplace remove hopper-documentation`, then install again with the 2 commands in the table. Afterwards, open `/hooks` and approve the hook again if it shows as not approved. In Antigravity, remove it as below and install again with the 2 commands in the table.
 
-**Remove.** In Claude Code and Grok Build, `claude plugin uninstall hopper-documentation@hopper-documentation`. In Codex, `codex plugin remove hopper-documentation@hopper-documentation`. In Antigravity, `agy plugin uninstall hopper-documentation`. The documents written in the projects and the data folder remain.
+**Remove.** In Claude Code and Grok Build, `claude plugin uninstall hopper-documentation@hopper-documentation`. In Codex, `codex plugin remove hopper-documentation@hopper-documentation`. In Antigravity, `agy plugin uninstall` with the name that `agy plugin list` shows. The documents written in the projects and the data folder remain.
 
-**Coming from version 2.x.** First uninstall the 2.x versions. In Claude Code, use `--keep-data`, because without it Claude Code deletes the plugin's data folder. The commands are `claude plugin uninstall --keep-data hopper-documentation-anth@hopper-documentation-anth` and `claude plugin marketplace remove hopper-documentation-anth`. In Codex, `codex plugin remove hopper-documentation-openai@hopper-documentation-openai`, which keeps the data folder, and remove the `hopper-documentation-openai` marketplace. The version 2.x documentation folders stay as they are.
+**Coming from version 2.x.** First uninstall the 2.x versions. In Claude Code, use `--keep-data`, because without it Claude Code deletes the plugin's data folder. The commands are `claude plugin uninstall --keep-data hopper-documentation-anth@hopper-documentation-anth` and `claude plugin marketplace remove hopper-documentation-anth`. In Codex, `codex plugin remove hopper-documentation-openai@hopper-documentation-openai`, which keeps the data folder, and `codex plugin marketplace remove hopper-documentation-openai`. The version 2.x documentation folders stay as they are.
 
 ## Configuration
 
-The data folder is `~/.local/state/hopper-documentation/`, or `$XDG_STATE_HOME/hopper-documentation/` when that variable is set. The `HOPPER_DOCUMENTATION_DADOS` variable, when set, picks another folder and takes precedence over both. The `config.json` file in that folder accepts 3 fields, all optional.
+The data folder is `~/.local/state/hopper-documentation/`, or `$XDG_STATE_HOME/hopper-documentation/` when that variable is set. The `HOPPER_DOCUMENTATION_DADOS` variable, when set, picks another folder and takes precedence over both. It must also be set in the environment where the tool runs the hook. When the hook runs without it, as can happen in an app opened outside the terminal, the hooks write to the default folder, and the `config` command shows `never` as the tool's last hook. The `config.json` file in that folder accepts 3 fields, all optional.
 
 ```json
 {

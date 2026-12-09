@@ -80,15 +80,15 @@ Se uma sessão da ferramenta já estava aberta, abra uma sessão nova. Depois, r
 python3 "$PACOTE/skills/hopper-documentation/scripts/hopper_documentation.py" config
 ```
 
-**Atualizar.** Clone a versão nova como acima, troque o link `atual` e atualize em cada ferramenta. No Claude Code e no Grok Build, `claude plugin marketplace update hopper-documentation` e `claude plugin update hopper-documentation@hopper-documentation`. No Codex e no Antigravity, remova e instale de novo com os comandos acima. No Codex, confira depois em `/hooks` que o gatilho continua aprovado.
+**Atualizar.** Clone a versão nova como acima, troque o link `atual` e atualize em cada ferramenta. No Claude Code e no Grok Build, `claude plugin marketplace update hopper-documentation` e `claude plugin update hopper-documentation@hopper-documentation`. No Codex, remova o plugin e o catálogo com `codex plugin remove hopper-documentation@hopper-documentation` e `codex plugin marketplace remove hopper-documentation` e instale de novo com os 2 comandos da tabela. Depois, abra `/hooks` e aprove o gatilho de novo se ele aparecer sem aprovação. No Antigravity, remova como abaixo e instale de novo com os 2 comandos da tabela.
 
-**Remover.** No Claude Code e no Grok Build, `claude plugin uninstall hopper-documentation@hopper-documentation`. No Codex, `codex plugin remove hopper-documentation@hopper-documentation`. No Antigravity, `agy plugin uninstall hopper-documentation`. Os documentos gravados nos projetos e a pasta de dados ficam.
+**Remover.** No Claude Code e no Grok Build, `claude plugin uninstall hopper-documentation@hopper-documentation`. No Codex, `codex plugin remove hopper-documentation@hopper-documentation`. No Antigravity, `agy plugin uninstall` com o nome que `agy plugin list` mostra. Os documentos gravados nos projetos e a pasta de dados ficam.
 
-**Vindo da versão 2.x.** Desinstale antes as versões 2.x. No Claude Code, use `--keep-data`, porque sem ele o Claude Code apaga a pasta de dados do plugin. Os comandos são `claude plugin uninstall --keep-data hopper-documentation-anth@hopper-documentation-anth` e `claude plugin marketplace remove hopper-documentation-anth`. No Codex, `codex plugin remove hopper-documentation-openai@hopper-documentation-openai`, que mantém a pasta de dados, e remova o catálogo `hopper-documentation-openai`. As pastas de documentação da versão 2.x ficam como estão.
+**Vindo da versão 2.x.** Desinstale antes as versões 2.x. No Claude Code, use `--keep-data`, porque sem ele o Claude Code apaga a pasta de dados do plugin. Os comandos são `claude plugin uninstall --keep-data hopper-documentation-anth@hopper-documentation-anth` e `claude plugin marketplace remove hopper-documentation-anth`. No Codex, `codex plugin remove hopper-documentation-openai@hopper-documentation-openai`, que mantém a pasta de dados, e `codex plugin marketplace remove hopper-documentation-openai`. As pastas de documentação da versão 2.x ficam como estão.
 
 ## Configuração
 
-A pasta de dados fica em `~/.local/state/hopper-documentation/`, ou em `$XDG_STATE_HOME/hopper-documentation/` quando essa variável existe. A variável `HOPPER_DOCUMENTATION_DADOS`, quando existe, escolhe outra pasta e vale antes das 2. O arquivo `config.json` dessa pasta aceita 3 campos, todos opcionais.
+A pasta de dados fica em `~/.local/state/hopper-documentation/`, ou em `$XDG_STATE_HOME/hopper-documentation/` quando essa variável existe. A variável `HOPPER_DOCUMENTATION_DADOS`, quando existe, escolhe outra pasta e vale antes das 2. Ela precisa existir também no ambiente em que a ferramenta roda o gatilho. Quando o gatilho roda sem ela, como pode acontecer em um app aberto fora do terminal, os gatilhos gravam na pasta padrão, e o comando `config` mostra `nunca` no último gatilho da ferramenta. O arquivo `config.json` dessa pasta aceita 3 campos, todos opcionais.
 
 ```json
 {
