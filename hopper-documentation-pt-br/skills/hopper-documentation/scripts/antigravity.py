@@ -30,9 +30,9 @@ def configurar(nucleo):
 # Leitura: volume, pedidos e formato (C06, C09, C13, R09, R14, R17).
 # ---------------------------------------------------------------------------------------------------------------------
 def formato_reconhecido(registro):
-    """C13: o 1º registro novo é um objeto com `type` em texto e `step_index` inteiro."""
-    return (isinstance(registro, dict) and isinstance(registro.get("type"), str)
-            and isinstance(registro.get("step_index"), int))
+    """C13: o 1º registro novo é um objeto com `type` em texto. O `step_index` não entra na conferência, porque um
+    registro sem ele no início da parte nova travaria a conversa para sempre, e a cópia já o aceita (`L<n>`)."""
+    return isinstance(registro, dict) and isinstance(registro.get("type"), str)
 
 
 def contar(registro, c):
@@ -79,29 +79,29 @@ def recusado(registro):
 
 
 def pedidos_da_parte(registros):
-    """Pedidos de C09 nas chamadas de comando das linhas PLANNER_RESPONSE. As chamadas de uma linha não contam quando
-    algum resultado que vem logo depois dela, antes da próxima linha de outro tipo, traz a recusa do usuário."""
+    """Pedidos de C09 nas chamadas de comando das linhas PLANNER_RESPONSE. Os resultados (linhas GENERIC) seguem a
+    ordem das chamadas da linha anterior, como no caso B1 de S5 (passo 3, com 3 chamadas e 3 resultados): o resultado
+    de ordem k é o da chamada k, e os que sobram ficam com a última. A chamada cujo resultado traz a recusa do usuário
+    não conta. A ligação pela ordem é inferida; U9 confere com o Antigravity real."""
     pedidos, atuais = [], []
 
-    def fecha(recusa):
-        if not recusa:
-            pedidos.extend(atuais)
+    def fecha():
+        pedidos.extend(codigo for codigo in atuais if codigo is not None)
         atuais.clear()
 
-    recusa = False
+    resultados = 0
     for registro in registros:
         tipo = registro.get("type")
         if tipo == "GENERIC":
-            recusa = recusa or recusado(registro)
+            if atuais and recusado(registro):
+                atuais[min(resultados, len(atuais) - 1)] = None
+            resultados += 1
             continue
-        fecha(recusa)
-        recusa = False
+        fecha()
+        resultados = 0
         if tipo == "PLANNER_RESPONSE":
-            for chamada in chamadas(registro):
-                codigo = N.codigo_do_pedido(comando_da_chamada(chamada))
-                if codigo is not None:
-                    atuais.append(codigo)
-    fecha(recusa)
+            atuais.extend(N.codigo_do_pedido(comando_da_chamada(chamada)) for chamada in chamadas(registro))
+    fecha()
     return pedidos
 
 
@@ -187,9 +187,10 @@ def mensagens_da_copia(registros, ctx):
         linha = r["linha"]
         tipo = linha.get("type")
         if tipo == "USER_INPUT":
-            fecha()
             texto = texto_do_usuario(linha)
             if texto:
+                # Um USER_INPUT que fica vazio sem as marcas não parte a mensagem da IA (Anexo B).
+                fecha()
                 mensagens.append({"autor": N.T["autores"]["usuario"], "texto": N.ocultar(texto), "hora": r["_hora"],
                                   "primeiro": r["_id"], "ultimo": r["_id"]})
         elif tipo == "PLANNER_RESPONSE":
@@ -223,15 +224,28 @@ def ambiente_do_redator(ambiente):
 
 
 def entrada_completa(entrada, instrucao, esquema):
-    """1 evento `user` de stream-json, com a instrução no início do texto (Anexo D). O orçamento conta o evento inteiro,
-    o que deixa o texto um pouco abaixo dos 180 mil caracteres provados."""
+    """1 evento `user` de stream-json, com a instrução no início do texto (Anexo D)."""
     texto = f"<instrucao>{instrucao}</instrucao>\n\n{entrada}"
     return json.dumps({"event": "user", "message": {"role": "user", "content": texto}}, ensure_ascii=False) + "\n"
 
 
+def tamanho_da_entrada(entrada):
+    """Orçamento do google (revisão de U1, item 6): conta o evento inteiro como vai ao `agy`, em bytes UTF-8. U1 provou
+    que 184.049 bytes chegam inteiros e viu o corte perto de 191 KB; 180 mil bytes ficam dentro do provado."""
+    return len(entrada.encode("utf-8"))
+
+
+def tamanho_no_texto(texto):
+    """Quanto um trecho ocupa dentro do evento: com o escape do JSON (quebra de linha, aspas e barra invertida viram 2
+    caracteres) e em bytes UTF-8."""
+    return len(json.dumps(texto, ensure_ascii=False)[1:-1].encode("utf-8"))
+
+
 def eventos_da_saida(saida):
+    """1 evento JSON por linha. Só a quebra de linha separa os eventos: `splitlines` também quebraria em U+2028 e outros
+    caracteres que o JSON deixa crus dentro de um texto."""
     eventos = []
-    for linha in saida.splitlines():
+    for linha in saida.split("\n"):
         try:
             valor = json.loads(linha)
         except ValueError:
@@ -276,4 +290,6 @@ def interpretar_saida(codigo, saida, erro, arquivos, modelo):
         tokens = int(uso.get("output_tokens"))
     except (TypeError, ValueError):
         tokens = N.T["nao_informado"]
-    return resposta, {informado or modelo: tokens if informado else N.T["nao_informado"]}, ""
+    # Sem o evento `init`, o modelo pedido fica sem modelo informado (Anexo D); com ele, vale o modelo informado, com os
+    # tokens ou com "não informado" quando `usage` não os traz.
+    return resposta, {informado: tokens} if informado else {modelo: N.T["nao_informado"]}, ""

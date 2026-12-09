@@ -176,6 +176,35 @@ class Itens(unittest.TestCase):
         mantidos = len(cortado) - len(cortado.lstrip("x"))
         self.assertTrue(cortado.endswith("\n" + N.T["cortada"].format(n=5000 - mantidos)))
 
+    def test_corte_pela_medida_do_adaptador(self):
+        """R43 com o orçamento do google: o corte cabe no espaço pela medida do adaptador, que conta o escape do
+        JSON."""
+        texto = 'x"\n' * 3000
+        medida = lambda t: len(json.dumps(t, ensure_ascii=False)[1:-1])
+        cortado = N.cortar_na_medida(texto, 1000, medida)
+        self.assertLessEqual(medida(cortado), 1000)
+        self.assertGreater(medida(cortado), 980)
+        self.assertIn(N.T["cortada"].split("{n}")[0], cortado)
+        self.assertEqual(N.cortar_na_medida("x" * 5000, 1000, len), N.cortar_para_o_redator("x" * 5000, 1000))
+
+    def test_linha_do_redator_com_modelo_informado_sem_tokens(self):
+        """R32 e Anexo E: o modelo informado sem os tokens de saída entra na linha "Redator" e marca outro modelo; só
+        o modelo pedido sem tokens usa o texto fixo de modelo não informado."""
+        class Ctx:
+            fabricante = "google"
+        pedido, sem = N.MODELOS["google"], N.T["nao_informado"]
+
+        def linha(*modelos):
+            return "; ".join(N.T["linha_redator"].format(modelo=m, esforco=N.ESFORCO) for m in modelos)
+        self.assertEqual(N.linha_do_redator(Ctx, {pedido: sem}), N.T["redator_sem_modelo"].format(modelo=pedido))
+        self.assertFalse(N.outro_modelo(Ctx, {pedido: sem}))
+        self.assertEqual(N.linha_do_redator(Ctx, {"outro": sem}), linha("outro") + " " + N.T["outro_modelo"])
+        self.assertTrue(N.outro_modelo(Ctx, {"outro": sem}))
+        self.assertEqual(N.linha_do_redator(Ctx, {pedido: 50, "outro": sem}),
+                         linha(pedido, "outro") + " " + N.T["outro_modelo"])
+        self.assertEqual(N.linha_do_redator(Ctx, {pedido: 50}), linha(pedido))
+        self.assertFalse(N.outro_modelo(Ctx, {pedido: 50, "outro": 0}))
+
 
 class Configuracao(unittest.TestCase):
     def setUp(self):

@@ -578,7 +578,8 @@ def entrada_completa(entrada, instrucao, esquema):
 
 def envelope_da_saida(saida):
     """O envelope JSON de `--output-format json`: a última linha que é objeto JSON, senão a saída inteira."""
-    for linha in reversed(saida.strip().splitlines()):
+    # Só a quebra de linha separa as linhas: `splitlines` também quebraria em U+2028 dentro de um texto do JSON.
+    for linha in reversed(saida.strip().split("\n")):
         try:
             valor = json.loads(linha)
         except ValueError:

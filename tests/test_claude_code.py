@@ -110,6 +110,15 @@ class Redator(unittest.TestCase):
         self.assertEqual(resposta, objeto)
         self.assertEqual(modelos, {N.MODELOS["anthropic"]: 100})
 
+    def test_u2028_no_texto_nao_parte_a_saida(self):
+        """R30: U+2028 cru dentro de um texto do JSON não parte a saída, mesmo com outra linha antes dela, e a resposta
+        válida vale."""
+        objeto = {"nada_relevante": True, "t": "x\u2028y"}
+        codigo, saida = self.envelope("anthropic.json", **{"{{OBJETO}}": objeto, "{{TOKENS}}": 100})
+        saida = "aviso\n" + saida.replace("{{MODELO}}", N.MODELOS["anthropic"]).replace("\\u2028", "\u2028")
+        self.assertIn("\u2028", saida)
+        self.assertEqual(CLAUDE.interpretar_saida(codigo, saida, "", "", N.MODELOS["anthropic"])[0], objeto)
+
     def test_erro_de_login(self):
         """R44: sem login, a falha traz o texto do erro da ferramenta."""
         codigo, saida = self.envelope("anthropic-erro-login.json")

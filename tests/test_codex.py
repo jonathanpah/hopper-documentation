@@ -149,12 +149,14 @@ class Redator(unittest.TestCase):
         eventos = [{"type": "thread.started"}, {"type": "turn.started"},
                    {"type": "item.started", "item": {"id": "item_0", "type": "command_execution"}},
                    {"type": "item.completed", "item": {"id": "item_0", "type": "command_execution"}},
-                   {"type": "item.completed", "item": {"id": "item_1", "type": "web_search"}},
+                   {"type": "item.completed", "item": {"id": "item_1", "type": "web_search", "query": "a\u2028b"}},
                    {"type": "item.completed", "item": {"id": "item_2", "type": "agent_message", "text": "{}"}},
                    {"type": "turn.completed", "usage": {}}]
         with tempfile.TemporaryDirectory() as arquivos:
             (Path(arquivos) / "resposta.json").write_text(json.dumps({"nada_relevante": True}), encoding="utf-8")
-            saida = "\n".join(json.dumps(e) for e in eventos)
+            # U+2028 cru dentro de um texto do JSON não parte o evento.
+            saida = "\n".join(json.dumps(e, ensure_ascii=False) for e in eventos)
+            self.assertIn("\u2028", saida)
             resposta, modelos, tentativas = CODEX.interpretar_saida(0, saida, "", arquivos, "gpt-6-luna")
             self.assertEqual((resposta, modelos, tentativas),
                              ({"nada_relevante": True}, {"gpt-6-luna": N.T["nao_informado"]}, 2))

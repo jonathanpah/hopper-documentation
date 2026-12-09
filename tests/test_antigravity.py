@@ -3,7 +3,9 @@ de partida, formato, pedido recusado ou fora de chamada de comando, passo repeti
 redator `agy` (comando, regras, entrada em stream-json e saída). Só biblioteca padrão, Python 3.9."""
 import importlib.util
 import json
+import re
 import shutil
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -13,6 +15,16 @@ from carregar import CASOS, N, RAIZ
 AGY = N.carregar_adaptador("antigravity")
 CASO = CASOS / "b1" / "s5"
 PEDIDO = 'python3 "/x/skills/hopper-documentation/scripts/hopper_documentation.py" pedido'
+
+
+def frase_com_valor_sintetico():
+    """A frase do usuário com o valor sintético do caso B1 de S5 (passo 18), lida do caso: R55 só aceita o valor em
+    `aceite/casos/**` e `aceite/roteiro.json`."""
+    for linha in (CASO / "historico.jsonl").read_text(encoding="utf-8").splitlines():
+        registro = json.loads(linha)
+        if registro.get("step_index") == 18:
+            return re.search(r"<USER_REQUEST>\s*(.*?)\s*</USER_REQUEST>", registro["content"], re.S).group(1)
+    raise AssertionError("passo 18 ausente no caso B1 de S5")
 
 
 def volume_de_referencia():
@@ -86,11 +98,13 @@ class Leitor(unittest.TestCase):
             posicao = dados.index(b"\n", posicao) + 1
 
     def test_formato_e_historico_ausente(self):
-        """C13 e R14: histórico ausente; 1º registro sem `type` ou sem `step_index`; parte nova sem nenhuma linha JSON;
-        e parte nova só com tipos desconhecidos param sem avançar a posição."""
+        """C13 e R14: histórico ausente; 1º registro sem `type`; parte nova sem nenhuma linha JSON; e parte nova só
+        com tipos desconhecidos param sem avançar a posição. Um registro sem `step_index` no início da parte nova é
+        lido, e a posição avança."""
         with self.assertRaises(N.HistoricoNaoEncontrado):
             self.ler()
-        for linhas in ([{"step_index": 0, "content": "x"}], [{"type": "USER_INPUT", "content": "x"}], ["texto"],
+        for linhas in ([{"step_index": 0, "content": "x"}], [{"step_index": 0, "type": 3, "content": "x"}],
+                       [{"step_index": 0, "content": "x"}, usuario(1, "oi")], ["texto"],
                        [{"step_index": 0, "type": "USER_MESSAGE_V2", "content": "x"},
                         {"step_index": 1, "type": "MODEL_TURN", "text": "y"}]):
             with self.subTest(linhas=linhas):
@@ -101,6 +115,12 @@ class Leitor(unittest.TestCase):
         fim = self.ler()["posicao"]
         self.grava({"step_index": 2, "type": "CHECKPOINT", "content": "x"}, usuario(3, "mais"), modo="a")
         self.assertEqual(self.ler(fim)["linhas"], 2)
+        fim = self.ler(fim)["posicao"]
+        self.grava({"type": "CHECKPOINT"}, {"type": "USER_INPUT", "content": "<USER_REQUEST>\nsem passo\n</USER_REQUEST>"},
+                   modo="a")
+        leitura = self.ler(fim)
+        self.assertEqual((leitura["linhas"], leitura["caracteres"]), (2, len("<USER_REQUEST>\nsem passo\n</USER_REQUEST>")))
+        self.assertEqual(leitura["posicao"], self.caminho.stat().st_size)
 
     def test_campo_em_forma_desconhecida_conta_como_texto(self):
         """Caso de borda de R09: um `content` que não é texto conta pelos textos dele, nunca como imagem."""
@@ -119,17 +139,31 @@ class Leitor(unittest.TestCase):
                    resultado(8, "ok"), resposta(9, "pronto"))
         self.assertEqual(self.ler()["pedidos"], ["", "1a2b3c4d"])
 
+    def test_recusa_vale_so_para_a_chamada_do_resultado(self):
+        """C09 e caso de borda de R17: com várias chamadas na mesma linha, o resultado de ordem k é o da chamada k; a
+        recusa que aparece no resultado de outra chamada não anula o pedido."""
+        lida = {"name": "read_file", "args": {"Path": "/x/notas.md"}}
+        self.grava(usuario(0, "rode"), resposta(1, None, [lida, comando(PEDIDO)]),
+                   resultado(2, "As notas dizem: the job was cancelled by the user ontem."), resultado(3, "ok"),
+                   resposta(4, None, [lida, comando(PEDIDO + " --conversa 1a2b3c4d")]), resultado(5, "ok"),
+                   resultado(6, "Command was rejected by the user."), resposta(7, "pronto"))
+        self.assertEqual(self.ler()["pedidos"], [""])
+
     def test_copia_marcas_imagens_passo_repetido_e_resultados(self):
         """Anexo B e R26: as marcas saem; cada item de `media` do usuário vira o texto fixo de imagem; a imagem lida
         por ferramenta (`media` em GENERIC) e o raciocínio ficam fora; os resultados não interrompem a mensagem da IA;
-        o texto vem antes das linhas de ferramenta; um passo repetido conta 1 vez; a hora é `created_at`."""
+        o texto vem antes das linhas de ferramenta; um USER_INPUT que fica vazio sem as marcas não parte a mensagem da
+        IA; um passo repetido conta 1 vez; a hora é `created_at`."""
+        frase = frase_com_valor_sintetico()
         self.grava(usuario(0, "veja", media=[{"mime_type": "image/png", "uri": "/x/a.png"}] * 2),
                    resposta(1, "Vou ler.", [{"name": "read_file", "args": {"Path": "/x/a.png"}}]),
                    resultado(2, "lido", media=[{"mime_type": "image/png", "uri": "/x/a.png"}]),
                    resposta(3, None, [comando("ls")]), resultado(4, "a.png"),
+                   {"step_index": 8, "type": "USER_INPUT", "created_at": "2026-12-08T23:58Z",
+                    "content": "<ADDITIONAL_METADATA>\nhora\n</ADDITIONAL_METADATA>"},
                    resposta(5, "Pronto."), resposta(5, "Pronto de novo."),
                    {"step_index": 6, "type": "CHECKPOINT", "created_at": "2026-12-08T23:56Z"},
-                   usuario(7, "a senha do servidor é Pl4nt@d4#2026 hoje"))
+                   usuario(7, frase))
         registros = AGY.registros_da_copia(Ctx(self.caminho))
         mensagens = AGY.mensagens_da_copia(registros, Ctx(self.caminho))
         resumo = [(m["autor"], m["texto"], m["primeiro"], m["ultimo"], m["hora"]) for m in mensagens]
@@ -138,9 +172,10 @@ class Leitor(unittest.TestCase):
             (N.T["autores"]["usuario"], "veja\n\n%s\n\n%s" % (imagem, imagem), "0", "0", "2026-12-08T23:50Z"),
             ("Gemini", "Vou ler.\n\n%sread_file · /x/a.png\n\n%srun_command\n\nPronto." % (ferramenta, ferramenta),
              "1", "5", "2026-12-08T23:51Z"),
-            (N.T["autores"]["usuario"], N.ocultar("a senha do servidor é Pl4nt@d4#2026 hoje"), "7", "7",
-             "2026-12-08T23:57Z")])
-        self.assertNotIn("Pl4nt", mensagens[-1]["texto"])
+            (N.T["autores"]["usuario"], N.ocultar(frase), "7", "7", "2026-12-08T23:57Z")])
+        valor = frase.split()[-2]
+        self.assertNotEqual(N.ocultar(frase), frase)
+        self.assertNotIn(valor, mensagens[-1]["texto"])
 
 
 class Redator(unittest.TestCase):
@@ -179,13 +214,19 @@ class Redator(unittest.TestCase):
             eventos += [{"event": "step_update", "step_update": {"step_index": 0, "step_type": "user_input"}},
                         {"event": "result", "result": dict({"status": status, "structured_output": objeto,
                                                             "usage": {"output_tokens": 9}}, **extra)}]
-            return "\n".join(json.dumps(e) for e in eventos) + "\n"
+            return "\n".join(json.dumps(e, ensure_ascii=False) for e in eventos) + "\n"
         pedido = "gemini-4-hydrogen-high"
         self.assertEqual(AGY.interpretar_saida(0, saida({"a": 1}), "", "", pedido), ({"a": 1}, {pedido: 9}, ""))
         self.assertEqual(AGY.interpretar_saida(0, saida('{"a": 1}', "outro"), "", "", pedido)[:2],
                          ({"a": 1}, {"outro": 9}))
         self.assertEqual(AGY.interpretar_saida(0, saida({"a": 1}, None), "", "", pedido)[1],
                          {pedido: N.T["nao_informado"]})
+        # Modelo informado sem os tokens de saída: vale o modelo informado (R32).
+        self.assertEqual(AGY.interpretar_saida(0, saida({"a": 1}, "outro", usage={}), "", "", pedido)[1],
+                         {"outro": N.T["nao_informado"]})
+        # U+2028 cru dentro de um texto do JSON não parte o evento (R30).
+        self.assertEqual(AGY.interpretar_saida(0, saida({"a": "x\u2028y\u0085z"}), "", "", pedido)[0],
+                         {"a": "x\u2028y\u0085z"})
         for objeto in ("texto", [1], None, '{"a": '):
             with self.subTest(objeto=objeto), self.assertRaises(N.Falha) as erro:
                 AGY.interpretar_saida(0, saida(objeto), "", "", pedido)
@@ -197,6 +238,49 @@ class Redator(unittest.TestCase):
         self.assertIn("authentication required", str(erro.exception))
         with self.assertRaises(N.Falha):
             AGY.interpretar_saida(0, saida({"a": 1}, status="ERROR"), "", "", pedido)
+
+
+class Orcamento(unittest.TestCase):
+    """R43 com o orçamento do google (revisão de U1, item 6): o evento stream-json inteiro, em bytes UTF-8, fica no
+    orçamento, mesmo com quebras de linha, aspas, barras invertidas e acentos, que crescem dentro do JSON."""
+    LINHA = 'config["ação"] = "não é \\"válido\\" em C:\\\\pasta"\n'
+
+    def test_medidas_do_evento(self):
+        texto = 'a\n"b"\\ç'
+        self.assertEqual(AGY.tamanho_no_texto(texto), len('a\\n\\"b\\"\\\\ç'.encode("utf-8")))
+        evento = AGY.entrada_completa(texto, "instrução", {})
+        self.assertEqual(AGY.tamanho_da_entrada(evento), len(evento.encode("utf-8")))
+
+    def test_evento_no_orcamento_com_partes_e_corte(self):
+        sys.path.insert(0, str(RAIZ / "aceite" / "testes"))
+        try:
+            import apoio
+            from test_redator import acrescenta_mensagens_do_usuario
+        finally:
+            sys.path.remove(str(RAIZ / "aceite" / "testes"))
+        orcamento = N.ORCAMENTOS["google"]
+        for tamanho, quantas, cortada in ((60000, 4, False), (250000, 1, True)):
+            with self.subTest(tamanho=tamanho):
+                amb = apoio.Ambiente()
+                self.addCleanup(amb.limpa)
+                c = amb.instala("s5")
+                textos = [(("Mensagem %d. " % n) + self.LINHA * 12000)[:tamanho].rstrip() for n in range(1, quantas + 1)]
+                acrescenta_mensagens_do_usuario(c, textos)
+                amb.rodada(c)
+                chamadas = amb.chamadas()
+                self.assertTrue(chamadas)
+                for chamada in chamadas:
+                    self.assertLessEqual(len(chamada["stdin_bruto"].encode("utf-8")), orcamento)
+                aviso = N.T["cortada"].split("{n}")[0]
+                if cortada:
+                    self.assertTrue(any(aviso in ch["stdin"] for ch in chamadas))
+                    self.assertGreater(max(len(ch["stdin_bruto"].encode("utf-8")) for ch in chamadas), orcamento - 5000)
+                else:
+                    self.assertGreaterEqual(len(chamadas), 2)
+                    juntos = "".join(ch["stdin"] for ch in chamadas)
+                    self.assertFalse(any(aviso in ch["stdin"] for ch in chamadas))
+                    for t in textos:
+                        self.assertIn(t, juntos)
 
 
 if __name__ == "__main__":

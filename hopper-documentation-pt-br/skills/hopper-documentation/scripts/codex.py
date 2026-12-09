@@ -614,8 +614,10 @@ def entrada_completa(entrada, instrucao, esquema):
 
 
 def eventos_da_saida(saida):
+    """1 evento JSON por linha. Só a quebra de linha separa os eventos: `splitlines` também quebraria em U+2028 e outros
+    caracteres que o JSON deixa crus dentro de um texto."""
     eventos = []
-    for linha in saida.splitlines():
+    for linha in saida.split("\n"):
         try:
             valor = json.loads(linha)
         except ValueError:

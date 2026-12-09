@@ -1472,6 +1472,22 @@ def cortar_para_o_redator(texto, maximo):
         manter = novo
 
 
+def cortar_na_medida(texto, maximo, medida):
+    """Corta como `cortar_para_o_redator`, com o maior corte que cabe em `maximo` pela medida do adaptador."""
+    cortado = cortar_para_o_redator(texto, maximo)
+    if medida(cortado) <= maximo:
+        return cortado
+    baixo, alto, melhor = 1, maximo - 1, None
+    while baixo <= alto:
+        meio = (baixo + alto) // 2
+        tentativa = cortar_para_o_redator(texto, meio)
+        if medida(tentativa) <= maximo:
+            melhor, baixo = tentativa, meio + 1
+        else:
+            alto = meio - 1
+    return melhor if melhor is not None else cortar_para_o_redator(texto, 1)
+
+
 def bloco_de_mensagem_gravada(m):
     return f"## M{m['n']}-{m['codigo']} · {m['hora']} · {m['autor']}\n\n{m['texto']}"
 
@@ -1606,19 +1622,21 @@ def linha_do_redator(ctx, modelos):
     pedido = MODELOS[ctx.fabricante]
     if not modelos:
         return T["linha_redator"].format(modelo=pedido, esforco=ESFORCO)
-    if any(isinstance(v, str) for v in modelos.values()):
+    if set(modelos) == {pedido} and isinstance(modelos[pedido], str):
         return T["redator_sem_modelo"].format(modelo=pedido)
-    usados = sorted(((m, v) for m, v in modelos.items() if v > 0), key=lambda x: (-x[1], x[0])) or \
-        [(m, 0) for m in sorted(modelos)]
-    texto = "; ".join(T["linha_redator"].format(modelo=m, esforco=ESFORCO) for m, _ in usados)
-    if any(m != pedido for m, _ in usados):
+    # Um modelo informado sem os tokens de saída ("não informado") entra na lista depois dos que têm tokens (R32).
+    contados = sorted(((m, v) for m, v in modelos.items() if not isinstance(v, str) and v > 0),
+                      key=lambda x: (-x[1], x[0]))
+    usados = [m for m, _ in contados] + sorted(m for m, v in modelos.items() if isinstance(v, str)) or sorted(modelos)
+    texto = "; ".join(T["linha_redator"].format(modelo=m, esforco=ESFORCO) for m in usados)
+    if any(m != pedido for m in usados):
         texto += " " + T["outro_modelo"]
     return texto
 
 
 def outro_modelo(ctx, modelos):
     pedido = MODELOS[ctx.fabricante]
-    return any(m != pedido and not isinstance(v, str) and v > 0 for m, v in modelos.items())
+    return any(m != pedido and (isinstance(v, str) or v > 0) for m, v in modelos.items())
 
 
 def gravar_documento_7(ctx, pasta, ultima, resposta, mapa, modelos):
@@ -1862,6 +1880,10 @@ def escrever(ctx):
             registrar_rodada(ctx, "escrita", "res_nada_novo", intervalo=f"M{coberto}-{ctx.codigo}" if coberto else "")
         return
     orcamento = inteiro_do_ambiente("HOPPER_DOCUMENTATION_ORCAMENTO", ORCAMENTOS[ctx.fabricante])
+    # O orçamento conta a entrada como ela vai ao redator. O adaptador que muda a forma da entrada, como o evento JSON
+    # do Antigravity, diz quanto ela e cada trecho ocupam; nos outros, conta o número de caracteres.
+    medida_da_entrada = getattr(ctx.adaptador, "tamanho_da_entrada", len)
+    medida = getattr(ctx.adaptador, "tamanho_no_texto", len)
     limite_da_parte = inteiro_do_ambiente("HOPPER_DOCUMENTATION_LIMITE_DA_PARTE", LIMITE_DA_PARTE)
     modelos_total, observacoes = {}, []
     executavel_usado, tentativas, resumo = "", "", ""
@@ -1869,15 +1891,15 @@ def escrever(ctx):
     while restantes:
         with trava_da_pasta(ctx.pasta_doc):
             vazia = entrada_do_redator(ctx, pasta, intervalo_de(ctx.codigo, restantes[0]["n"], restantes[-1]["n"]), "")
-            sobra = len(ctx.adaptador.entrada_completa(vazia, T["instrucao"].format(ferramenta=ctx.ferramenta),
-                                                         ESQUEMA_RODADA))
+            sobra = medida_da_entrada(ctx.adaptador.entrada_completa(
+                vazia, T["instrucao"].format(ferramenta=ctx.ferramenta), ESQUEMA_RODADA))
             espaco = orcamento - sobra - 2000
             if espaco < 200:
                 raise Falha(T["motivo_documentos_grandes"])
             maximo = min(limite_da_parte, espaco)
             parte, tamanho = [], 0
             for m in restantes:
-                bloco = len(bloco_de_mensagem_gravada(m)) + (2 if parte else 0)
+                bloco = medida(bloco_de_mensagem_gravada(m)) + (medida("\n\n") if parte else 0)
                 if parte and tamanho + bloco > maximo:
                     break
                 parte.append(m)
@@ -1886,8 +1908,8 @@ def escrever(ctx):
             intervalo = intervalo_de(ctx.codigo, a, b)
             trecho = "\n\n".join(bloco_de_mensagem_gravada(m) for m in parte)
             # Só a 1ª mensagem de uma parte passa do limite da parte, e ela vai inteira enquanto cabe na entrada.
-            if len(trecho) > espaco:
-                trecho = cortar_para_o_redator(trecho, espaco)
+            if medida(trecho) > espaco:
+                trecho = cortar_na_medida(trecho, espaco, medida)
                 observacoes.append(T["obs_cortada"].format(mensagem=f"M{a}-{ctx.codigo}"))
             entrada = entrada_do_redator(ctx, pasta, intervalo, trecho)
             itens_existentes = {i["id"] for i in todos_os_itens(ctx.pasta_doc)}

@@ -387,6 +387,10 @@ class Redator(unittest.TestCase):
         for texto in ('Aqui está {"a": 1}', '{"a": 1}\nPronto.', "[1]", "", '{"a": '):
             with self.assertRaises(N.Falha):
                 GROK.interpretar_saida(0, envelope(texto), "", "", "grok-4.6")
+        # U+2028 cru dentro de um texto do JSON não parte o envelope, mesmo com outra linha antes dele.
+        cru = "aviso\n" + json.dumps({"type": "result", "result": '{"a": "x\u2028y"}',
+                                      "modelUsage": {"grok-4.6": {"outputTokens": 7}}}, ensure_ascii=False)
+        self.assertEqual(GROK.interpretar_saida(0, cru, "", "", "grok-4.6")[0], {"a": "x\u2028y"})
         sem_uso = json.dumps({"type": "result", "result": '{"a": 1}'})
         self.assertEqual(GROK.interpretar_saida(0, sem_uso, "", "", "grok-4.6")[1], {"grok-4.6": N.T["nao_informado"]})
         erro = json.dumps({"type": "error", "message": "Not signed in."})
