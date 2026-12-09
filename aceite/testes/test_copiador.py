@@ -100,6 +100,7 @@ class Copiador(CasoDeAceite):
         amb = self.novo_ambiente()
         c = amb.instala("s3")
         self.sucesso(amb.rodada(c), "R20")
+        self.d2(c, "R20")
         antes = c.d(2).read_bytes()
         con = sqlite3.connect(str(c.historico))
         try:
