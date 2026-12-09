@@ -15,7 +15,7 @@ Registro durável da execução da spec (`SPEC.md`, decisão C21). Só dados sin
 | U3 | concluída | Commit 4e27d5a, com as correções das 2 passadas da revisão de C22 nos commits seguintes (`revisoes/U3-U4.md`). Testes do executor: 42 de 42 nos 2 pacotes. Testes de aceite com S1: todos passam (`verificacoes.md`). |
 | U4 | concluída | Mesmos commits e revisão de U3. Avaliações de C27 em 2026-12-09: Codex e `agy` aprovados. Na 2ª execução do Claude Code, depois da correção de D3, 11 de 12; `en/yes-continue-tomorrow` reprovou nas 3 tentativas. Com a autorização da pergunta 2, a descrição da skill ganhou o trecho de sessão nova (commit 9570eb3, marca `criterios-v3.0.0-2`), e a 3ª execução do Claude Code aprovou os 12 casos na 1ª tentativa (`verificacoes.md`). |
 | U5 | concluída | Adaptador do Codex, com as correções da revisão de C22 (`revisoes/U5.md`). Testes do executor: 50 de 50 nos 2 pacotes. Testes de aceite: nenhum subteste de S2 reprova (`verificacoes.md`). Os 12 riscos com o Codex real ficam para U9. |
-| U6 | não iniciada | Depende de U4. |
+| U6 | concluída | Adaptador do Grok Build, terminal e editor, com as correções das 2 passadas da revisão de C22 (`revisoes/U6.md`). Testes do executor: 71 de 71 nos 2 pacotes. Testes de aceite: fora de S5, só reprova R47 em S4, pelo defeito D4 do critério (pergunta 3 de `perguntas.md`), e R50, R54 e R55, de U8 (`verificacoes.md`). Os riscos com o Grok Build real ficam para U9. |
 | U7 | não iniciada | Depende de U4. |
 | U8 | não iniciada | Depende de U5, U6 e U7. |
 | U9 | não iniciada | Depende de U8. |
@@ -23,7 +23,7 @@ Registro durável da execução da spec (`SPEC.md`, decisão C21). Só dados sin
 
 ## Próximo passo
 
-Fechar U5 e U6 e seguir para U7. A pergunta 2 de `perguntas.md` foi respondida e aplicada, com a marca `criterios-v3.0.0-2` e as 12 avaliações do Claude Code aprovadas.
+Fechar U7 e seguir para U8. A pergunta 3 de `perguntas.md` (D4, T47) espera a resposta de Jonathan; com o "sim", o critério é corrigido e a sessão do MacBook envia a marca `criterios-v3.0.0-3`.
 
 ## Pendências para a U10
 

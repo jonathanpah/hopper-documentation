@@ -2182,7 +2182,7 @@ def processar(ident, adaptador, config, linha):
         linha["volume_pendente"] = estado.get("pendente", 0)
         return
     except HistoricoOcupado:
-        linha["resultado"], linha["motivo"] = V_ERRO, T["motivo_ocupado"]
+        linha["resultado"], linha["motivo"] = V_ERRO, juntar_motivos(linha["motivo"], T["motivo_ocupado"])
         linha["volume_pendente"] = estado.get("pendente", 0)
         return
     projeto = estado.get("projeto") or leitura.get("projeto") or ident["projeto"]

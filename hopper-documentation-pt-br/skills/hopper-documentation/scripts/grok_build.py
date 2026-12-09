@@ -35,8 +35,6 @@ VARIAVEIS_DESLIGADAS = ("GROK_VOICE_MODE", "GROK_WORKFLOWS", "GROK_BACKEND_SEARC
                         "GROK_LSP_TOOLS", "GROK_MANAGED_MCP_GATEWAY_TOOLS_ENABLED")
 CAMPO_DO_TEXTO = "result"
 FIM_DO_OBJETO = re.compile(r"[\s}\]]*")
-# Valores comprimidos no SQLite (gzip, zstd, lz4, xz): formato que o leitor não conhece (C13).
-COMPRIMIDOS = (b"\x1f\x8b", b"\x28\xb5\x2f\xfd", b"\x04\x22\x4d\x18", b"\xfd7zXZ\x00")
 # Recusa do usuário no resultado de uma chamada (C09). O texto real do Grok Build não foi capturado; U9 confere.
 RECUSA = re.compile(r"\b(?:rejected|declined|denied|aborted)\b.{0,40}\buser\b|\buser\b.{0,40}\b(?:rejected|declined|denied|aborted)\b",
                     re.I | re.S)
@@ -206,8 +204,6 @@ def linhas_sqlite(caminho, desde=0):
                                           (desde,)):
             ultimo = max(ultimo, rowid)
             novas += 1
-            if isinstance(valor, bytes) and valor.startswith(COMPRIMIDOS):
-                raise N.FormatoNaoReconhecido()
             if isinstance(valor, bytes):
                 try:
                     valor = valor.decode("utf-8")
@@ -234,6 +230,16 @@ def linhas_sqlite(caminho, desde=0):
     if objetos and not mensagens:
         raise N.FormatoNaoReconhecido()
     return mensagens, ultimo, desde
+
+
+def ultimo_rowid(caminho):
+    banco = abrir_sqlite(caminho)
+    try:
+        return banco.execute("SELECT max(rowid) FROM cursorDiskKV").fetchone()[0] or 0
+    except sqlite3.Error as erro:
+        raise erro_do_sqlite(erro)
+    finally:
+        banco.close()
 
 
 def tem_mensagem(banco):
@@ -471,17 +477,26 @@ def ler_editor(ident, posicao, estado):
     if leitor.sem_json():
         raise N.FormatoNaoReconhecido()
     caminho = banco_do_editor(ident["conversa"])
+    ocupado = False
     if os.path.isfile(caminho):
-        if banco is None and jsonl > 0:
-            # O banco apareceu depois de verificações que contaram pelo JSONL: esta conta pelo JSONL, e o banco começa
-            # do fim, para não somar de novo o que já entrou no volume.
-            _, banco, _, _ = volume_do_sqlite(caminho, 0)
-        else:
-            _, banco, _, c = volume_do_sqlite(caminho, banco if banco is not None else 0)
+        try:
+            if banco is None and jsonl > 0:
+                # O banco apareceu depois de verificações que contaram pelo JSONL: esta conta pelo JSONL, e o banco
+                # começa do fim, para não somar de novo o que já entrou no volume.
+                banco = ultimo_rowid(caminho)
+            else:
+                _, banco, _, c = volume_do_sqlite(caminho, banco if banco is not None else 0)
+        except N.HistoricoOcupado:
+            # O banco serve só para o volume (C13). Travado, o volume dele fica para a verificação seguinte, que lê
+            # desde a mesma posição; o pedido e a posição do JSONL seguem, e o fato vai para o motivo.
+            ocupado = True
+            if banco is not None:
+                c = N.Contagem()
     return {"posicao": {"jsonl": leitor.posicao, "banco": banco}, "linhas": leitor.linhas,
             "caracteres": c.caracteres, "imagens": c.imagens, "pedidos": pedidos, "projeto": "",
             "hora_desde": leitor.inicio, "hora_ate": leitor.posicao,
-            "motivo": leitura_tardia(usuarios, leitor.inicio != jsonl)}
+            "motivo": N.juntar_motivos(leitura_tardia(usuarios, leitor.inicio != jsonl),
+                                       N.T["motivo_ocupado"] if ocupado else "")}
 
 
 def registros_do_editor(ctx):

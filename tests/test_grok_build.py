@@ -122,17 +122,18 @@ class Terminal(unittest.TestCase):
         self.assertEqual((refeito["hora_desde"], refeito["linhas"], refeito["motivo"]), (0, 3, ""))
 
     def test_mensagens_que_mudaram_de_forma_nao_avancam_em_silencio(self):
-        """C13 e R14: um banco só com valores binários, sem nenhuma mensagem, ou com um valor comprimido na parte
-        nova, tem formato não reconhecido; blobs binários novos em um banco com mensagens continuam fora da conta."""
+        """C13 e R14: um banco só com valores binários, sem nenhuma mensagem, tem formato não reconhecido; blobs
+        binários novos em um banco com mensagens continuam fora da conta, inclusive o hash de 32 bytes que começa como
+        gzip (`1f 8b`), como as linhas `agentHost:*` do editor (2ª passada da revisão de U6)."""
         banco(self.caminho, b"\x0a\x20" + b"x" * 40, b"\x0a\x21" + b"y" * 40)
         with self.assertRaises(N.FormatoNaoReconhecido):
             GROK.ler(self.ident(), 0, {})
         self.caminho.unlink()
         banco(self.caminho, usuario("<user_query>\nA\n</user_query>"), b"\x0a\x20blob")
         self.assertEqual(GROK.ler(self.ident(), 1, {})["linhas"], 0)
-        banco(self.caminho, b"\x1f\x8b\x08\x00comprimido")
-        with self.assertRaises(N.FormatoNaoReconhecido):
-            GROK.ler(self.ident(), 2, {})
+        banco(self.caminho, b"\x1f\x8b" + bytes(range(30)), usuario("<user_query>\nB\n</user_query>"))
+        leitura = GROK.ler(self.ident(), 2, {})
+        self.assertEqual((leitura["linhas"], leitura["posicao"]), (1, 4))
 
     def test_banco_travado_nao_e_formato(self):
         """C13: o banco travado por outro processo não é formato desconhecido; a verificação grava `erro` com o
@@ -150,6 +151,25 @@ class Terminal(unittest.TestCase):
             GROK.ler(self.ident(), 0, {})
         with self.assertRaises(N.HistoricoOcupado):
             GROK.registros_da_copia(Ctx("grok-build-terminal", self.caminho))
+        ctx = Ctx("grok-build-terminal", self.caminho)
+        ctx.adaptador = GROK
+        with self.assertRaises(N.Falha) as erro:
+            N.copiar(ctx)
+        self.assertEqual(str(erro.exception), N.T["motivo_ocupado"])
+
+    def test_verificacao_com_banco_travado_grava_erro_e_junta_os_motivos(self):
+        """Anexo E: a verificação com o banco travado grava `erro`, junta o motivo da trava aos de configuração e não
+        muda o estado (2ª passada da revisão de U6, achado 4)."""
+        class Travado:
+            def ler(self, ident, posicao, estado):
+                raise N.HistoricoOcupado("database is locked")
+        linha = {"motivo": "motivo de configuração", "data": N.iso(N.agora())}
+        ident = {"conversa": "7a6b5c4d-0000-4000-8000-0000000000aa", "historico": "", "projeto": str(self.pasta),
+                 "superficie": "grok-build-terminal", "cwd": ""}
+        N.processar(ident, Travado(), {}, linha)
+        self.assertEqual((linha["resultado"], linha["motivo"]),
+                         (N.V_ERRO, "motivo de configuração; " + N.T["motivo_ocupado"]))
+        self.assertEqual(N.ler_estado(ident["conversa"]).get("posicao"), None)
 
     def test_bloco_desconhecido_conta_como_texto(self):
         """R09, caso de borda: um bloco de tipo que o leitor não conhece conta os textos dele como texto, nunca 0."""
@@ -234,6 +254,40 @@ class Editor(unittest.TestCase):
         terceira = GROK.ler(self.ident(), segunda["posicao"], {})
         self.assertEqual((terceira["caracteres"], terceira["posicao"]["banco"]), (4, 3))
 
+    def test_banco_travado_com_jsonl_legivel(self):
+        """C13 e R17: no editor, o banco serve só para o volume. Travado, o pedido e a posição do JSONL seguem, o
+        volume do banco fica para a verificação seguinte, e o motivo registra a trava (2ª passada, achado 3)."""
+        self.grava({"role": "user", "message": {"content": [{"type": "text", "text": "Oi"}]}})
+        self.banco.parent.mkdir(parents=True)
+        banco(self.banco, usuario("12345"))
+        primeira = GROK.ler(self.ident(), 0, {})
+        self.grava({"role": "assistant", "message": {"content": [{"type": "tool_use", "name": "Shell",
+                                                                    "input": {"command": PEDIDO}}]}}, modo="a")
+        banco(self.banco, assistente({"type": "text", "text": "678"}))
+        trava = sqlite3.connect(str(self.banco), isolation_level=None)
+        trava.execute("PRAGMA locking_mode=EXCLUSIVE")
+        trava.execute("BEGIN EXCLUSIVE")
+        travada = GROK.ler(self.ident(), primeira["posicao"], {})
+        self.assertEqual((travada["pedidos"], travada["linhas"], travada["caracteres"], travada["posicao"]["banco"]),
+                         ([""], 1, 0, primeira["posicao"]["banco"]))
+        self.assertEqual(travada["posicao"]["jsonl"], self.jsonl.stat().st_size)
+        self.assertIn(N.T["motivo_ocupado"], travada["motivo"])
+        trava.close()
+        seguinte = GROK.ler(self.ident(), travada["posicao"], {})
+        self.assertEqual((seguinte["linhas"], seguinte["caracteres"], seguinte["motivo"]), (0, 3, ""))
+
+    def test_conteudo_em_texto_e_leitura_que_recomeca(self):
+        """B6 e R28: o conteúdo em texto conta como texto, com as imagens de `<image_files>`; o JSONL reescrito, lido do
+        início com mais de 1 mensagem do usuário, não marca a leitura tardia."""
+        texto = "Veja\n<image_files>\nAnexos:\n1. /x/a.png\nFim.\n</image_files>"
+        self.grava({"role": "user", "message": {"content": texto}}, {"role": "user", "message": {"content": "Mais"}})
+        leitura = GROK.ler(self.ident(), 0, {})
+        self.assertEqual((leitura["caracteres"], leitura["imagens"]), (len(texto) + 4, 1))
+        tardia = GROK.ler(self.ident(), 0, {})
+        self.assertEqual(tardia["motivo"], N.T["motivo_leitura_tardia"])
+        refeita = GROK.ler(self.ident(), self.jsonl.stat().st_size + 50, {})
+        self.assertEqual((refeita["hora_desde"], refeita["motivo"]), (0, ""))
+
     def test_imagem_so_com_marca_e_fim_de_turno_com_outro_erro(self):
         """Anexo B: `[Image]` sem `<image_files>` vira o texto fixo de imagem anexada; `turn_ended` com outro erro não
         vira mensagem e fecha a mensagem do Grok; a interrupção pelo usuário vira 1 mensagem Evento (R24)."""
@@ -296,6 +350,13 @@ class Hora(unittest.TestCase):
         todas = Ctx("grok-build-editor", jsonl, {"horas_lidas": [[fim2 + 100, "2026-01-01T10:00:00+00:00"]]})
         GROK.registros_da_copia(todas)
         self.assertEqual(todas.observacoes, [], "R28: fato anotado com todas as linhas lidas")
+        sqlite = banco(pasta / "session.sqlite", usuario("<user_query>\nA\n</user_query>"),
+                       assistente({"type": "text", "text": "B"}))
+        terminal = Ctx("grok-build-terminal", sqlite, {"horas_lidas": [[1, "2026-01-01T10:00:00+00:00"]]})
+        horas = [r["_hora_lida"] for r in GROK.registros_da_copia(terminal)]
+        self.assertEqual(horas[0], "2026-01-01T10:00:00+00:00")
+        self.assertTrue(horas[1].startswith(N.iso(N.agora())[:10]))
+        self.assertEqual(terminal.observacoes, [N.T["motivo_hora_da_copia"]], "R28: terminal sem registro do fato")
 
 
 class Redator(unittest.TestCase):
