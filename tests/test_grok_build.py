@@ -393,6 +393,8 @@ class Redator(unittest.TestCase):
         self.assertEqual(GROK.interpretar_saida(0, cru, "", "", "grok-4.6")[0], {"a": "x\u2028y"})
         sem_uso = json.dumps({"type": "result", "result": '{"a": 1}'})
         self.assertEqual(GROK.interpretar_saida(0, sem_uso, "", "", "grok-4.6")[1], {"grok-4.6": N.T["nao_informado"]})
+        sem_tokens = json.dumps({"type": "result", "result": '{"a": 1}', "modelUsage": {"grok-4.6": {}}})
+        self.assertEqual(GROK.interpretar_saida(0, sem_tokens, "", "", "grok-4.6")[1], {"grok-4.6": None})
         erro = json.dumps({"type": "error", "message": "Not signed in."})
         for codigo in (0, 1):
             with self.assertRaises(N.Falha) as falha:

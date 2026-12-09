@@ -223,7 +223,8 @@ class Redator(unittest.TestCase):
                          {pedido: N.T["nao_informado"]})
         # Modelo informado sem os tokens de saída: vale o modelo informado (R32).
         self.assertEqual(AGY.interpretar_saida(0, saida({"a": 1}, "outro", usage={}), "", "", pedido)[1],
-                         {"outro": N.T["nao_informado"]})
+                         {"outro": None})
+        self.assertEqual(AGY.interpretar_saida(0, saida({"a": 1}, usage={}), "", "", pedido)[1], {pedido: None})
         # U+2028 cru dentro de um texto do JSON não parte o evento (R30).
         self.assertEqual(AGY.interpretar_saida(0, saida({"a": "x\u2028y\u0085z"}), "", "", pedido)[0],
                          {"a": "x\u2028y\u0085z"})
@@ -281,6 +282,37 @@ class Orcamento(unittest.TestCase):
                     self.assertFalse(any(aviso in ch["stdin"] for ch in chamadas))
                     for t in textos:
                         self.assertIn(t, juntos)
+
+    def test_nova_tentativa_no_orcamento(self):
+        """R43: a nova tentativa, com os problemas da resposta anterior no fim da entrada, também fica no orçamento
+        em bytes, mesmo quando a 1ª entrada chega ao teto e os problemas trazem emoji ou caracteres de controle."""
+        sys.path.insert(0, str(RAIZ / "aceite" / "testes"))
+        try:
+            import apoio
+            from test_redator import acrescenta_mensagens_do_usuario
+        finally:
+            sys.path.remove(str(RAIZ / "aceite" / "testes"))
+        orcamento = N.ORCAMENTOS["google"]
+        chaves = ("objetivo", "pautas_e_estado", "proximo_passo", "decisoes_e_autorizacoes", "restricoes",
+                  "descobertas", "pendencias", "lacunas", "como_retomar")
+        for situacao in ("\U0001F600" * 600, "\x01" * 1500, '"ção" ' * 300):
+            with self.subTest(situacao=situacao[:2]):
+                amb = apoio.Ambiente()
+                self.addCleanup(amb.limpa)
+                c = amb.instala("s5")
+                acrescenta_mensagens_do_usuario(c, ["Mensagem grande. " + "texto comum de prosa " * 15000])
+                item = {"ref": "N1", "tipo": "D", "texto": "x", "origem": ["N1"], "situacao": situacao,
+                        "recomendacao": "", "depende_de": ""}
+                corrigivel = amb.resposta_objeto({
+                    "nada_relevante": True, "resumo": "r", "conversa_simplificada": "**Assunto: r.**\n\nr",
+                    "itens_novos": [item], "mudancas": [], "handoff": {k: "x" for k in chaves}})
+                amb.rodada(c, respostas=[amb.neutra(), corrigivel, amb.neutra()])
+                chamadas = amb.chamadas()
+                self.assertGreaterEqual(len(chamadas), 3)
+                problemas = N.T["nova_tentativa"].split("{problemas}")[0]
+                self.assertTrue(any(problemas in ch["stdin"] for ch in chamadas))
+                for chamada in chamadas:
+                    self.assertLessEqual(len(chamada["stdin_bruto"].encode("utf-8")), orcamento)
 
 
 if __name__ == "__main__":

@@ -37,6 +37,7 @@ ESFORCO = "high"
 LIMITE_PADRAO = 150000
 TOKENS_POR_IMAGEM = 5000
 LIMITE_DA_PARTE = 300000
+FOLGA_DA_ENTRADA = 2000
 LIMITE_DO_ALVO = 120
 TAMANHO_DO_REGISTRO = 5 * 1024 * 1024
 MODELOS = {"anthropic": "claude-sonnet-5-5", "openai": "gpt-6-luna", "xai": "grok-4.6",
@@ -1477,7 +1478,9 @@ def cortar_na_medida(texto, maximo, medida):
     cortado = cortar_para_o_redator(texto, maximo)
     if medida(cortado) <= maximo:
         return cortado
-    baixo, alto, melhor = 1, maximo - 1, None
+    # Abaixo do tamanho do aviso, `cortar_para_o_redator` não corta; a busca começa nele.
+    minimo = len("\n" + T["cortada"].format(n=len(texto)))
+    baixo, alto, melhor = minimo, maximo - 1, None
     while baixo <= alto:
         meio = (baixo + alto) // 2
         tentativa = cortar_para_o_redator(texto, meio)
@@ -1485,7 +1488,19 @@ def cortar_na_medida(texto, maximo, medida):
             melhor, baixo = tentativa, meio + 1
         else:
             alto = meio - 1
-    return melhor if melhor is not None else cortar_para_o_redator(texto, 1)
+    return melhor if melhor is not None else cortar_para_o_redator(texto, minimo)
+
+
+def prefixo_na_medida(texto, maximo, medida):
+    """O maior começo de `texto` que cabe em `maximo` pela medida do adaptador."""
+    baixo, alto = 0, len(texto)
+    while baixo < alto:
+        meio = (baixo + alto + 1) // 2
+        if medida(texto[:meio]) <= maximo:
+            baixo = meio
+        else:
+            alto = meio - 1
+    return texto[:baixo]
 
 
 def bloco_de_mensagem_gravada(m):
@@ -1618,25 +1633,31 @@ def aplicar_mudancas(pasta_doc, resposta, mapa):
     return inexistentes
 
 
+def modelos_da_linha(modelos):
+    """Modelos que a linha "Redator" lista (R32). Os valores são os tokens de saída, `None` para o modelo informado sem
+    os tokens e o texto "não informado" para o modelo pedido quando a ferramenta não informa o modelo. Vêm primeiro
+    os que têm tokens, do maior para o menor, e depois os sem tokens; com todos em 0, vêm todos."""
+    contados = sorted(((m, v) for m, v in modelos.items() if isinstance(v, int) and v > 0), key=lambda x: (-x[1], x[0]))
+    sem_tokens = sorted(m for m, v in modelos.items() if not isinstance(v, int))
+    return [m for m, _ in contados] + sem_tokens or sorted(modelos)
+
+
 def linha_do_redator(ctx, modelos):
     pedido = MODELOS[ctx.fabricante]
     if not modelos:
         return T["linha_redator"].format(modelo=pedido, esforco=ESFORCO)
     if set(modelos) == {pedido} and isinstance(modelos[pedido], str):
         return T["redator_sem_modelo"].format(modelo=pedido)
-    # Um modelo informado sem os tokens de saída ("não informado") entra na lista depois dos que têm tokens (R32).
-    contados = sorted(((m, v) for m, v in modelos.items() if not isinstance(v, str) and v > 0),
-                      key=lambda x: (-x[1], x[0]))
-    usados = [m for m, _ in contados] + sorted(m for m, v in modelos.items() if isinstance(v, str)) or sorted(modelos)
+    usados = modelos_da_linha(modelos)
     texto = "; ".join(T["linha_redator"].format(modelo=m, esforco=ESFORCO) for m in usados)
-    if any(m != pedido for m in usados):
+    if outro_modelo(ctx, modelos):
         texto += " " + T["outro_modelo"]
     return texto
 
 
 def outro_modelo(ctx, modelos):
     pedido = MODELOS[ctx.fabricante]
-    return any(m != pedido and (isinstance(v, str) or v > 0) for m, v in modelos.items())
+    return any(m != pedido for m in modelos_da_linha(modelos or {}))
 
 
 def gravar_documento_7(ctx, pasta, ultima, resposta, mapa, modelos):
@@ -1790,17 +1811,26 @@ def chamar_redator_validado(ctx, entrada, mensagens_validas, itens_existentes, m
                 raise
             registrar_rodada(ctx, "escrita", "res_andamento", motivo=str(erro), intervalo=intervalo,
                              modelos=info["modelos"], executavel=info["executavel"])
-            problemas = " ".join(str(erro).split())[:1500]
+            # Os problemas cabem na folga da entrada pela medida do adaptador, como o resto da entrada (R43).
+            medida = getattr(ctx.adaptador, "tamanho_no_texto", len)
+            fixo = medida(T["nova_tentativa"].format(problemas="") + "\n")
+            problemas = prefixo_na_medida(" ".join(str(erro).split())[:1500], FOLGA_DA_ENTRADA - fixo, medida)
             atual = entrada + T["nova_tentativa"].format(problemas=problemas) + "\n"
     raise Falha(T["motivo_esquema"])
 
 
 def somar_modelos(total, modelos):
+    """Soma os tokens por modelo das partes (R32). Tokens conhecidos prevalecem sobre `None`, e um modelo informado
+    prevalece sobre o modelo pedido não informado, em qualquer ordem das partes."""
     for m, v in (modelos or {}).items():
-        if isinstance(v, str) or isinstance(total.get(m), str):
+        atual = total.get(m)
+        if isinstance(v, int):
+            total[m] = atual + v if isinstance(atual, int) else v
+        elif v is None:
+            if m not in total or isinstance(atual, str):
+                total[m] = None
+        elif m not in total:
             total[m] = v
-        else:
-            total[m] = total.get(m, 0) + v
     return total
 
 
@@ -1893,7 +1923,7 @@ def escrever(ctx):
             vazia = entrada_do_redator(ctx, pasta, intervalo_de(ctx.codigo, restantes[0]["n"], restantes[-1]["n"]), "")
             sobra = medida_da_entrada(ctx.adaptador.entrada_completa(
                 vazia, T["instrucao"].format(ferramenta=ctx.ferramenta), ESQUEMA_RODADA))
-            espaco = orcamento - sobra - 2000
+            espaco = orcamento - sobra - FOLGA_DA_ENTRADA
             if espaco < 200:
                 raise Falha(T["motivo_documentos_grandes"])
             maximo = min(limite_da_parte, espaco)

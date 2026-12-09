@@ -329,5 +329,5 @@ def interpretar_saida(codigo, saida, erro, arquivos, modelo):
             try:
                 modelos[nome] = int(tokens)
             except (TypeError, ValueError):
-                modelos[nome] = N.T["nao_informado"]
+                modelos[nome] = None
     return envelope["structured_output"], modelos, ""

@@ -109,6 +109,11 @@ class Redator(unittest.TestCase):
         resposta, modelos, tentativas = CLAUDE.interpretar_saida(codigo, saida, "", "", N.MODELOS["anthropic"])
         self.assertEqual(resposta, objeto)
         self.assertEqual(modelos, {N.MODELOS["anthropic"]: 100})
+        # Modelo informado em `modelUsage` sem `outputTokens`: tokens `None`, não o texto de modelo não informado.
+        envelope = json.loads(saida)
+        envelope["modelUsage"] = {N.MODELOS["anthropic"]: {"inputTokens": 3}}
+        self.assertEqual(CLAUDE.interpretar_saida(codigo, json.dumps(envelope), "", "", N.MODELOS["anthropic"])[1],
+                         {N.MODELOS["anthropic"]: None})
 
     def test_u2028_no_texto_nao_parte_a_saida(self):
         """R30: U+2028 cru dentro de um texto do JSON não parte a saída, mesmo com outra linha antes dela, e a resposta

@@ -198,12 +198,48 @@ class Itens(unittest.TestCase):
             return "; ".join(N.T["linha_redator"].format(modelo=m, esforco=N.ESFORCO) for m in modelos)
         self.assertEqual(N.linha_do_redator(Ctx, {pedido: sem}), N.T["redator_sem_modelo"].format(modelo=pedido))
         self.assertFalse(N.outro_modelo(Ctx, {pedido: sem}))
-        self.assertEqual(N.linha_do_redator(Ctx, {"outro": sem}), linha("outro") + " " + N.T["outro_modelo"])
-        self.assertTrue(N.outro_modelo(Ctx, {"outro": sem}))
-        self.assertEqual(N.linha_do_redator(Ctx, {pedido: 50, "outro": sem}),
+        # O modelo pedido informado sem tokens não usa o texto de modelo não informado.
+        self.assertEqual(N.linha_do_redator(Ctx, {pedido: None}), linha(pedido))
+        self.assertFalse(N.outro_modelo(Ctx, {pedido: None}))
+        self.assertEqual(N.linha_do_redator(Ctx, {"outro": None}), linha("outro") + " " + N.T["outro_modelo"])
+        self.assertTrue(N.outro_modelo(Ctx, {"outro": None}))
+        self.assertEqual(N.linha_do_redator(Ctx, {pedido: 50, "outro": None}),
                          linha(pedido, "outro") + " " + N.T["outro_modelo"])
         self.assertEqual(N.linha_do_redator(Ctx, {pedido: 50}), linha(pedido))
         self.assertFalse(N.outro_modelo(Ctx, {pedido: 50, "outro": 0}))
+        # A linha e o registro concordam também com todos os modelos em 0 token.
+        for modelos in ({"outro": 0}, {pedido: 0, "outro": 0}, {pedido: 0}):
+            with self.subTest(modelos=modelos):
+                self.assertEqual(N.outro_modelo(Ctx, modelos), N.T["outro_modelo"] in N.linha_do_redator(Ctx, modelos))
+
+    def test_soma_dos_modelos_das_partes(self):
+        """R32: tokens conhecidos de uma parte não se perdem por outra parte sem tokens, em qualquer ordem."""
+        sem = N.T["nao_informado"]
+        for partes, esperado in ((({"m": 100}, {"m": None}), {"m": 100}),
+                                 (({"m": 100}, {"m": 20}), {"m": 120}),
+                                 (({"m": None}, {"m": 20}), {"m": 20}),
+                                 (({"m": sem}, {"m": 20}), {"m": 20}),
+                                 (({"m": sem}, {"m": None}), {"m": None}),
+                                 (({"m": sem}, {"m": sem}), {"m": sem}),
+                                 (({"m": 5}, {"o": None}), {"m": 5, "o": None})):
+            for ordem in (partes, partes[::-1]):
+                with self.subTest(ordem=ordem):
+                    total = {}
+                    for parte in ordem:
+                        N.somar_modelos(total, dict(parte))
+                    self.assertEqual(total, esperado)
+
+    def test_prefixo_e_corte_pela_medida_com_espaco_pequeno(self):
+        """R43: o corte cabe no espaço mesmo quando cada caractere ocupa vários bytes."""
+        def medida(t):
+            return len(json.dumps(t, ensure_ascii=False)[1:-1].encode("utf-8"))
+        for texto in ("\U0001F600" * 5000, "\x01" * 5000, "ç" * 5000):
+            with self.subTest(texto=texto[:1]):
+                prefixo = N.prefixo_na_medida(texto, 1000, medida)
+                self.assertLessEqual(medida(prefixo), 1000)
+                self.assertGreater(medida(prefixo + texto[len(prefixo)]), 1000)
+                for maximo in (200, 1000):
+                    self.assertLessEqual(medida(N.cortar_na_medida(texto, maximo, medida)), maximo)
 
 
 class Configuracao(unittest.TestCase):

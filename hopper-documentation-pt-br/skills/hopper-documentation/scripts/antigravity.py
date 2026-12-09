@@ -289,7 +289,7 @@ def interpretar_saida(codigo, saida, erro, arquivos, modelo):
     try:
         tokens = int(uso.get("output_tokens"))
     except (TypeError, ValueError):
-        tokens = N.T["nao_informado"]
+        tokens = None
     # Sem o evento `init`, o modelo pedido fica sem modelo informado (Anexo D); com ele, vale o modelo informado, com os
-    # tokens ou com "não informado" quando `usage` não os traz.
+    # tokens ou com `None` quando `usage` não os traz.
     return resposta, {informado: tokens} if informado else {modelo: N.T["nao_informado"]}, ""
