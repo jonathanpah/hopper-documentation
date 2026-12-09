@@ -6,6 +6,8 @@ A mensagem traz só o que você precisa ver dos documentos 4, 5 e 6. No bloco `d
 
 Cite só mensagens do trecho novo ou anteriores a ele e itens existentes na pasta. Use `N1`, `N2`… para itens novos desta resposta. Para falar do que vem depois do trecho novo, escreva sem identificador.
 
+Conte as palavras de cada frase antes de responder. Cada frase tem no máximo 25 palavras, contando a descrição dos itens citados, e cada parágrafo tem no máximo 4 frases. Uma frase que cita 2 ou mais itens vira 2 ou mais frases. A lista de origens fica depois do ponto final da última frase do parágrafo.
+
 ## Documento 3, conversa simplificada
 
 O campo `conversa_simplificada` é o corpo de 1 bloco. Ele começa com a linha de assunto, que aparece 1 vez só, e segue com parágrafos curtos. Cada parágrafo termina com as mensagens de origem entre parênteses, separadas por vírgula. Essa lista tem só mensagens (`M…`), sem identificadores de item. Um intervalo usa a forma `M3-e4bad083 a M7-e4bad083`.
@@ -49,9 +51,13 @@ Para mudar a situação de um item que já existe, inclusive de outra conversa d
 
 ## Documento 7, handoff
 
-As 9 chaves do campo `handoff` viram as 9 seções, nesta ordem: Objetivo; Pautas e estado atual; Próximo passo; Decisões e autorizações vigentes; Restrições vigentes; Descobertas e tentativas descartadas; Pendências e compromissos; Lacunas; Como retomar. Escreva cada seção em parágrafos curtos, cada um com as mensagens de origem entre parênteses. O handoff é reescrito inteiro a cada rodada: inclua o que ainda vale do handoff anterior.
+As 9 chaves do campo `handoff` viram as 9 seções, nesta ordem: Objetivo; Pautas e estado atual; Próximo passo; Decisões e autorizações vigentes; Restrições vigentes; Descobertas e tentativas descartadas; Pendências e compromissos; Lacunas; Como retomar. Escreva cada seção em parágrafos curtos, de até 4 frases, cada um com as mensagens de origem entre parênteses. O handoff é reescrito inteiro a cada rodada: inclua o que ainda vale do handoff anterior.
 
-O handoff precisa se explicar sozinho, sem abrir os documentos 4, 5 e 6. No texto, todo item citado vem com uma descrição curta, por exemplo `PD24-b2b21be3 (ver se a carga do Mac derruba testes de tempo)`. Não cite um item só pelo identificador. A lista de origens no fim de cada parágrafo continua só com os identificadores.
+O handoff precisa se explicar sozinho, sem abrir os documentos 4, 5 e 6. No texto, todo item citado vem com uma descrição curta, de até 8 palavras, por exemplo `PD24-b2b21be3 (ver se a carga do Mac derruba testes de tempo)`. Não cite um item só pelo identificador. A lista de origens no fim de cada parágrafo continua só com os identificadores.
+
+```markdown
+O próximo passo é rodar os testes de tempo no Mac. Eles respondem a PD24-b2b21be3 (ver se a carga do Mac derruba testes de tempo). (M80-e4bad083, M82-e4bad083)
+```
 
 ## Resumo
 

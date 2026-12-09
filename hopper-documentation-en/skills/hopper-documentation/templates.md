@@ -6,6 +6,8 @@ The message brings only what you need to see from documents 4, 5 and 6. The `dec
 
 Cite only messages from the new segment or before it and items that exist in the folder. Use `N1`, `N2`… for new items in this response. To discuss what comes after the new segment, write without an identifier.
 
+Count the words of each sentence before you answer. Each sentence has at most 25 words, counting the description of the cited items, and each paragraph has at most 4 sentences. A sentence that cites 2 or more items becomes 2 or more sentences. The list of sources goes after the period of the paragraph's last sentence.
+
 ## Document 3, simplified conversation
 
 The `conversa_simplificada` field is the body of 1 block. It starts with the subject line, which appears only once, and continues with short paragraphs. Each paragraph ends with the source messages in parentheses, separated by commas. That list has only messages (`M…`), without item identifiers. A range uses the form `M3-e4bad083 a M7-e4bad083`.
@@ -49,9 +51,13 @@ To change the status of an item that already exists, including one from another 
 
 ## Document 7, handoff
 
-The 9 keys of the `handoff` field become the 9 sections, in this order: Goal; Topics and current state; Next step; Decisions and authorizations in force; Constraints in force; Findings and discarded approaches; Pending items and commitments; Gaps; How to resume. Write each section in short paragraphs, each with the source messages in parentheses. The handoff is rewritten in full on every run: include what still holds from the previous handoff.
+The 9 keys of the `handoff` field become the 9 sections, in this order: Goal; Topics and current state; Next step; Decisions and authorizations in force; Constraints in force; Findings and discarded approaches; Pending items and commitments; Gaps; How to resume. Write each section in short paragraphs, of up to 4 sentences, each with the source messages in parentheses. The handoff is rewritten in full on every run: include what still holds from the previous handoff.
 
-The handoff must explain itself, without opening documents 4, 5 and 6. In the text, every cited item comes with a short description, for example `PD24-b2b21be3 (check whether the Mac load breaks timing tests)`. Do not cite an item by its identifier alone. The list of sources at the end of each paragraph keeps only the identifiers.
+The handoff must explain itself, without opening documents 4, 5 and 6. In the text, every cited item comes with a short description, of up to 8 words, for example `PD24-b2b21be3 (check whether the Mac load breaks timing tests)`. Do not cite an item by its identifier alone. The list of sources at the end of each paragraph keeps only the identifiers.
+
+```markdown
+The next step is to run the timing tests on the Mac. They answer PD24-b2b21be3 (check whether the Mac load breaks timing tests). (M80-e4bad083, M82-e4bad083)
+```
 
 ## Summary
 
