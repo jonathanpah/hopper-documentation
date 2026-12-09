@@ -235,9 +235,10 @@ class Gatilho(CasoDeAceite):
                 c = amb.instala("s1")
                 amb.limite_baixo(1)
                 fora = [amb.entradas, amb.dados / "verificacoes.jsonl"]
+                neutra = amb.neutra()
                 antes = inventario(amb.raiz, fora)
                 r = amb.verificar(entrada_b5(nome, amb, conversa=c.conversa, historico=c.historico),
-                                  respostas=[amb.neutra()])
+                                  respostas=[neutra])
                 self.assertNotEqual(r.returncode, 2, "R08")
                 self.assertEqual([l.get("resultado") for l in amb.verificacoes()], [resultado], "R08")
                 self.assertEqual(inventario(amb.raiz, fora), antes, "R08: gravação além da linha do registro")

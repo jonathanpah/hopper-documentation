@@ -214,7 +214,7 @@ def prepara_pasta(base, ferramenta, idioma, caso, tentativa, valores):
         pasta = base / ("%s-%s-%s-%d" % (ferramenta, idioma, caso.name, tentativa))
         pasta.mkdir(parents=True)
     origem = RAIZ / ("hopper-documentation-" + idioma) / "skills" / "hopper-documentation"
-    shutil.copytree(str(origem), str(pasta / valores["pasta_da_skill"]),
+    shutil.copytree(str(origem), str(pasta / valores["pasta_da_skill"] / "hopper-documentation"),
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     return pasta.resolve()
 

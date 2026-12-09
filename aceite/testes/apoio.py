@@ -456,8 +456,7 @@ class Ambiente:
         caminho = Path(caminho)
         caminho.parent.mkdir(parents=True, exist_ok=True)
         texto = "#!" + sys.executable + "\nimport os, runpy, sys\n"
-        if nome:
-            texto += "os.environ['HOPPER_DOCUMENTATION_SIMULADO_FERRAMENTA'] = " + repr(nome) + "\n"
+        texto += "os.environ['HOPPER_DOCUMENTATION_SIMULADO_FERRAMENTA'] = " + repr(nome or caminho.name) + "\n"
         texto += "sys.argv[0] = " + repr(str(caminho)) + "\nrunpy.run_path(" + repr(str(SIMULADO)) + \
             ", run_name='__main__')\n"
         caminho.write_text(texto, encoding="utf-8")

@@ -29,6 +29,7 @@ Fechar U5 e seguir para U6 e U7. A pergunta 1 de `perguntas.md` (D1, D2 e D3) n�
 
 - C18: a descrição do PR deve citar a marca `criterios-v3.0.0` (objeto 820e9d539a82ff46d9f06bb2711f2e385d1b9530) e o commit de U2 que ela marca, 29f95afd8a598b3095b8d7f78101eab1b3774b2c.
 - O commit 2e79f50 gravou em `execucao/decisoes.md` 1 caminho com o nome de usuário real do Mac. O arquivo foi corrigido, mas o commit continua no histórico da branch. A incorporação à `main` deve ser por squash, ou Jonathan decide antes se a branch tem o histórico reescrito.
+- Marca `criterios-v3.0.0-1`: autorizada por Jonathan em 2026-12-09 10:00 UTC (pergunta 1), no commit que corrige D1, D2 e D3 em `aceite/` e refaz o manifesto. Vale para U5 a U10.
 - A sessão do executor na nuvem não envia marcas (HTTP 403 em 2026-12-09; o envio à branch de trabalho passa). A marca `criterios-v3.0.0` saiu pela sessão do MacBook, com a autorização escrita de Jonathan. A marca `v3.0.0` pode seguir o mesmo caminho, com o "sim" próprio dela.
 
 ## Bloqueios
