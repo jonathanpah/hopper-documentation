@@ -120,6 +120,47 @@ class Entradas(unittest.TestCase):
         self.assertEqual((codex["superficie"], codex["conversa"]), ("codex", ""), "Anexo I: nunca o session_id")
 
 
+class Estado(unittest.TestCase):
+    def test_arquivo_do_glossario_com_a_superficie(self):
+        """C06 e glossário: `<pasta de dados>/conversas/<ferramenta>-<identificador>.json`; o arquivo muda de nome
+        quando a superfície chega e a leitura acha qualquer um dos 2."""
+        conversa = "6b1d0c9e-1f2a-4b3c-8d4e-5f6a7b8c9d0e"
+        N.gravar_estado(conversa, {"posicao": 1, "codigo": "6b1d0c9e"})
+        self.assertTrue((DADOS / "conversas" / ("desconhecida-" + conversa + ".json")).is_file())
+        N.gravar_estado(conversa, {"superficie": "codex"})
+        self.assertEqual(sorted(p.name for p in (DADOS / "conversas").glob("*" + conversa + ".json")),
+                         ["codex-" + conversa + ".json"])
+        self.assertEqual(N.ler_estado(conversa), {"conversa": conversa, "posicao": 1, "codigo": "6b1d0c9e",
+                                                  "superficie": "codex"})
+        self.assertIn(conversa, [e["conversa"] for e in N.todos_os_estados()])
+
+
+class Contagem(unittest.TestCase):
+    def test_bloco_desconhecido_conta_todos_os_textos(self):
+        """Caso de borda de R09: no bloco de tipo desconhecido, os textos contam, inclusive o campo `data`; o tipo
+        não conta e nada conta como imagem."""
+        c = N.Contagem()
+        c.desconhecido({"type": "novo", "data": "abcd", "outro": ["ef", {"type": "x", "g": "h"}]})
+        self.assertEqual((c.caracteres, c.imagens), (7, 0))
+
+
+class Itens(unittest.TestCase):
+    def test_linhas_de_lista_do_texto_ficam(self):
+        """R29 e R42: só os campos de controle saem do texto do item; uma lista dentro do texto fica."""
+        bloco = "\n".join(["### D1-abcd1234", "Usar 2 cores:", "- azul no painel;", "- cinza no fundo.",
+                           "- %s: M1-abcd1234" % N.T["origem"], "- %s: %s" % (N.T["situacao"], N.T["situacoes"]["D"][0]),
+                           "- %s: M1-abcd1234 a M2-abcd1234" % N.T["intervalo"]])
+        self.assertEqual(N.texto_sem_controle(bloco), ["Usar 2 cores:", "- azul no painel;", "- cinza no fundo."])
+
+    def test_mensagem_maior_que_o_espaco_vai_cortada_com_aviso(self):
+        """R43: o corte cabe no espaço exato e diz quantos caracteres ficaram de fora."""
+        texto = "x" * 5000
+        cortado = N.cortar_para_o_redator(texto, 1000)
+        self.assertEqual(len(cortado), 1000)
+        mantidos = len(cortado) - len(cortado.lstrip("x"))
+        self.assertTrue(cortado.endswith("\n" + N.T["cortada"].format(n=5000 - mantidos)))
+
+
 class Configuracao(unittest.TestCase):
     def setUp(self):
         self.arquivo = DADOS / "config.json"

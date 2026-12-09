@@ -138,6 +138,8 @@ TEXTOS = {
         "motivo_executavel": "{nome} não encontrado", "motivo_config": "config.json inválido em {campo}; vale o padrão",
         "colisao": "colisão do código {curto}; esta conversa usa {codigo}",
         "mudanca_nao_aplicada": "mudança não aplicada: {ids}",
+        "cortada": "[mensagem cortada para o redator: {n} caracteres omitidos]", "obs_cortada": "mensagem {mensagem} cortada para o redator",
+        "motivo_documentos_grandes": "documentos grandes demais para o redator",
     },
     "en": {
         "conversas": "conversations", "d1": "1-index.md", "d2": "2-full-conversation.md", "d3": "3-simplified-conversation.md",
@@ -210,6 +212,8 @@ TEXTOS = {
         "motivo_executavel": "{nome} not found", "motivo_config": "invalid config.json in {campo}; the default applies",
         "colisao": "code collision for {curto}; this conversation uses {codigo}",
         "mudanca_nao_aplicada": "change not applied: {ids}",
+        "cortada": "[message truncated for the writer: {n} characters omitted]", "obs_cortada": "message {mensagem} truncated for the writer",
+        "motivo_documentos_grandes": "documents too large for the writer",
     },
 }
 T = TEXTOS[LANGUAGE]
@@ -761,7 +765,8 @@ class Contagem:
                 self.resultado(valor["output"])
 
     def desconhecido(self, valor):
-        """Bloco de tipo que o leitor não conhece: os textos contam como texto, nunca como imagem (T09)."""
+        """Bloco de tipo que o leitor não conhece: todos os textos dele, inclusive os dados, contam como texto, nunca como
+        imagem (caso de borda de R09)."""
         if isinstance(valor, str):
             self.texto(valor)
         elif isinstance(valor, list):
@@ -769,7 +774,7 @@ class Contagem:
                 self.desconhecido(item)
         elif isinstance(valor, dict):
             for chave, item in valor.items():
-                if chave not in ("type", "data"):
+                if chave != "type":
                     self.desconhecido(item)
 
     def tokens(self, divisor):
@@ -932,13 +937,25 @@ def ocultar(text):
 # ---------------------------------------------------------------------------------------------------------------------
 # Estado das conversas (C06, C05).
 # ---------------------------------------------------------------------------------------------------------------------
-def caminho_do_estado(conversa):
-    return subpasta("estados") / (nome_seguro(conversa) + ".json")
+def caminho_do_estado(conversa, superficie):
+    """Glossário e C06: `<pasta de dados>/conversas/<superfície>-<identificador>.json`."""
+    return dados() / "conversas" / f"{superficie}-{nome_seguro(conversa)}.json"
+
+
+def arquivo_do_estado(conversa):
+    for superficie in ORDEM_DAS_SUPERFICIES + ["desconhecida"]:
+        caminho = caminho_do_estado(conversa, superficie)
+        if caminho.is_file():
+            return caminho
+    return None
 
 
 def ler_estado(conversa):
+    caminho = arquivo_do_estado(conversa)
+    if caminho is None:
+        return {}
     try:
-        valor = json.loads((dados() / "estados" / (nome_seguro(conversa) + ".json")).read_text(encoding="utf-8"))
+        valor = json.loads(caminho.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
     return valor if isinstance(valor, dict) and valor.get("conversa") == conversa else {}
@@ -946,15 +963,19 @@ def ler_estado(conversa):
 
 def gravar_estado(conversa, mudancas):
     """Grava o estado com mesclagem, sob trava curta (C06)."""
-    caminho = caminho_do_estado(conversa)
     trava = subpasta("travas") / ("estado-" + nome_seguro(conversa) + ".lock")
     with trava.open("a+") as f:
         fcntl.flock(f.fileno(), fcntl.LOCK_EX)
         try:
+            anterior = arquivo_do_estado(conversa)
             atual = ler_estado(conversa)
             atual.update(mudancas)
             atual["conversa"] = conversa
+            subpasta("conversas")
+            caminho = caminho_do_estado(conversa, atual.get("superficie") or "desconhecida")
             gravar_atomico(caminho, json.dumps(atual, ensure_ascii=False))
+            if anterior is not None and anterior != caminho:
+                anterior.unlink()
         finally:
             fcntl.flock(f.fileno(), fcntl.LOCK_UN)
     return atual
@@ -963,7 +984,7 @@ def gravar_estado(conversa, mudancas):
 def todos_os_estados():
     saida = []
     try:
-        arquivos = sorted((dados() / "estados").glob("*.json"))
+        arquivos = sorted((dados() / "conversas").glob("*.json"))
     except OSError:
         return saida
     for arquivo in arquivos:
@@ -1111,10 +1132,13 @@ def copiar(ctx):
         if posicao is not None:
             novos = registros[posicao + 1:]
         else:
-            limite = ler_data(gravadas[-1]["hora"])
+            limite = ler_data(ctx.estado.get("hora_da_ancora")) if ctx.estado.get("ancora") == ancora else None
+            limite = limite or ler_data(gravadas[-1]["hora"])
             if limite is None or not any(r.get("_hora") for r in registros):
                 raise Falha(T["motivo_ancora"])
-            novos = [r for r in registros if r.get("_hora") and (ler_data(r["_hora"]) or limite) > limite]
+            copiados = {m["primeiro"] for m in gravadas} | {m["ultimo"] for m in gravadas}
+            novos = [r for r in registros if r.get("_hora") and r.get("_id") not in copiados
+                     and (ler_data(r["_hora"]) or limite) > limite]
             observacoes.append(T["aviso_ponto"])
     novas = ctx.adaptador.mensagens_da_copia(novos, ctx)
     if not novas:
@@ -1145,6 +1169,9 @@ def copiar(ctx):
             gravar_atomico(doc2.caminho, texto)
         except OSError:
             raise FalhaSemIndice(T["motivo_gravacao"])
+    ancora = novas[-1].get("ultimo")
+    hora = next((r.get("_hora") for r in reversed(novos) if r.get("_id") == ancora), "")
+    ctx.estado = gravar_estado(ctx.conversa, {"ancora": ancora, "hora_da_ancora": hora})
     registrar_rodada(ctx, "copia", "res_concluida", intervalo=intervalo_de(ctx.codigo, primeiro, n), observacoes=observacoes)
     ctx.limpar_observacoes()
     interromper("depois-da-copia")
@@ -1322,6 +1349,13 @@ def blocos_de_itens(texto):
     return cabecalho, blocos
 
 
+def texto_sem_controle(bloco):
+    """Linhas do texto de um item, sem o identificador e sem os campos de controle do Anexo E. As linhas de lista do
+    próprio texto ficam."""
+    rotulos = "|".join(re.escape(T[k]) for k in ("origem", "situacao", "intervalo", "recomendacao", "depende_de"))
+    return [l for l in bloco.split("\n")[1:] if l.strip() and not re.match(rf"^- (?:{rotulos}): ", l)]
+
+
 def situacao_do_bloco(bloco):
     m = re.search(rf"^- {re.escape(T['situacao'])}: (.*)$", bloco, re.M)
     return m.group(1).strip() if m else ""
@@ -1342,8 +1376,7 @@ def lista_para_o_redator(caminho, tipo, codigo):
         if tipo == "PD":
             saida.append(bloco)
         else:
-            texto = [l for l in bloco.split("\n")[1:] if l.strip() and not l.startswith("- ")]
-            saida.append(f"### {item_id}\n" + "\n".join(texto))
+            saida.append(f"### {item_id}\n" + "\n".join(texto_sem_controle(bloco)))
     return "\n\n".join(saida)
 
 
@@ -1366,6 +1399,18 @@ def entrada_do_redator(ctx, pasta, intervalo, trecho):
             f"<pendencias>\n{lista_para_o_redator(docs['PD'], 'PD', ctx.codigo)}\n</pendencias>\n"
             f"<handoff_anterior>\n{ler(pasta / T['d7']).strip()}\n</handoff_anterior>\n"
             f"<trecho_novo>\n{trecho.strip()}\n</trecho_novo>\n{T['tarefa']}\n")
+
+
+def cortar_para_o_redator(texto, maximo):
+    """Corta 1 mensagem maior que o espaço da entrada e diz quantos caracteres ficaram de fora. O documento 2 fica
+    inteiro."""
+    manter = maximo
+    while True:
+        aviso = "\n" + T["cortada"].format(n=len(texto) - manter)
+        novo = maximo - len(aviso)
+        if novo == manter:
+            return texto[:manter] + aviso
+        manter = novo
 
 
 def bloco_de_mensagem_gravada(m):
@@ -1406,8 +1451,7 @@ def decisoes_vigentes_por_texto(pasta_doc):
     saida = {}
     for item_id, bloco in blocos:
         if situacao_do_bloco(bloco).startswith(T["situacoes"]["D"][0]):
-            linhas = [l for l in bloco.split("\n")[1:] if l.strip() and not l.startswith("- ")]
-            saida.setdefault(texto_normalizado(" ".join(linhas)), item_id)
+            saida.setdefault(texto_normalizado(" ".join(texto_sem_controle(bloco))), item_id)
     return saida
 
 
@@ -1639,14 +1683,13 @@ def chamar_redator(ctx, entrada):
 
 
 def guardar_saida(ctx, codigo, saida, erro):
-    """Saída bruta da última chamada, na pasta de dados, para diagnóstico; ficam as 20 mais recentes."""
+    """Saída bruta da rodada (glossário): `<pasta de dados>/saidas/<código>-<AAAAMMDD-HHMMSS>.log`, com as chamadas
+    da rodada em sequência."""
     try:
-        pasta = subpasta("saidas")
-        nome = f"{time.time_ns()}-{nome_seguro(ctx.codigo)}.txt"
-        gravar_atomico(pasta / nome, f"codigo: {codigo}\n--- saida ---\n{saida}\n--- erro ---\n{erro}\n")
-        antigas = sorted(pasta.glob("*.txt"))[:-20]
-        for arquivo in antigas:
-            arquivo.unlink()
+        if not getattr(ctx, "saida_bruta", None):
+            ctx.saida_bruta = subpasta("saidas") / f"{nome_seguro(ctx.codigo)}-{agora().strftime('%Y%m%d-%H%M%S')}.log"
+        with open(ctx.saida_bruta, "a", encoding="utf-8") as arquivo:
+            arquivo.write(f"codigo: {codigo}\n--- saida ---\n{saida}\n--- erro ---\n{erro}\n")
     except OSError:
         pass
 
@@ -1685,7 +1728,7 @@ def caminho_do_diario(ctx, a, b):
     return subpasta("diarios") / f"{nome_seguro(ctx.conversa)}-M{a}-M{b}.json"
 
 
-def gravar_rodada(ctx, pasta, resposta, a, b, mapa=None, diario=None, info=None):
+def gravar_rodada(ctx, pasta, resposta, a, b, mapa=None, diario=None, info=None, modelos_da_rodada=None):
     """Grava uma resposta validada nos documentos 3 a 7, sob a trava da pasta. Repetível sem efeito duplo (R47)."""
     info = info or {}
     intervalo = intervalo_de(ctx.codigo, a, b)
@@ -1702,7 +1745,8 @@ def gravar_rodada(ctx, pasta, resposta, a, b, mapa=None, diario=None, info=None)
         gravar_itens(ctx.pasta_doc, ctx.codigo, resposta, intervalo, mapa)
         inexistentes = aplicar_mudancas(ctx.pasta_doc, resposta, mapa)
         if not resposta["nada_relevante"] or not (pasta / T["d7"]).exists():
-            gravar_documento_7(ctx, pasta, f"M{b}-{ctx.codigo}", resposta, mapa, info.get("modelos") or {})
+            gravar_documento_7(ctx, pasta, f"M{b}-{ctx.codigo}", resposta, mapa,
+                               modelos_da_rodada or info.get("modelos") or {})
     except OSError:
         raise FalhaSemIndice(T["motivo_gravacao"])
     return inexistentes
@@ -1765,7 +1809,9 @@ def escrever(ctx):
             vazia = entrada_do_redator(ctx, pasta, intervalo_de(ctx.codigo, restantes[0]["n"], restantes[-1]["n"]), "")
             sobra = len(ctx.adaptador.entrada_completa(vazia, T["instrucao"].format(ferramenta=ctx.ferramenta),
                                                          ESQUEMA_RODADA))
-            maximo = max(1, min(limite_da_parte, orcamento - sobra - 2000))
+            maximo = min(limite_da_parte, orcamento - sobra - 2000)
+            if maximo < 200:
+                raise Falha(T["motivo_documentos_grandes"])
             parte, tamanho = [], 0
             for m in restantes:
                 bloco = len(bloco_de_mensagem_gravada(m)) + (2 if parte else 0)
@@ -1776,6 +1822,9 @@ def escrever(ctx):
             a, b = parte[0]["n"], parte[-1]["n"]
             intervalo = intervalo_de(ctx.codigo, a, b)
             trecho = "\n\n".join(bloco_de_mensagem_gravada(m) for m in parte)
+            if len(trecho) > maximo:
+                trecho = cortar_para_o_redator(trecho, maximo)
+                observacoes.append(T["obs_cortada"].format(mensagem=f"M{a}-{ctx.codigo}"))
             entrada = entrada_do_redator(ctx, pasta, intervalo, trecho)
             itens_existentes = {i["id"] for i in todos_os_itens(ctx.pasta_doc)}
             mensagens_existentes = set()
@@ -1787,8 +1836,11 @@ def escrever(ctx):
         resposta, info = chamar_redator_validado(ctx, entrada, mensagens_validas, itens_existentes,
                                                  mensagens_existentes, intervalo)
         diario = caminho_do_diario(ctx, a, b)
+        da_rodada = dict(modelos_total)
+        somar_modelos(da_rodada, info["modelos"])
         with trava_da_pasta(ctx.pasta_doc):
-            inexistentes = gravar_rodada(ctx, pasta, resposta, a, b, diario=diario, info=info)
+            inexistentes = gravar_rodada(ctx, pasta, resposta, a, b, diario=diario, info=info,
+                                         modelos_da_rodada=da_rodada)
         try:
             diario.unlink()
         except OSError:

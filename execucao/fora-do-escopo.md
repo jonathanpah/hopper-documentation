@@ -8,3 +8,5 @@ Decisão C22. Achados de revisão que não pertencem à unidade revisada.
 | 2026-12-09 | U1 | T30, T31 e `ORCAMENTOS` seguem revisões do Anexo D que o revisor não viu. | U2, sem mudança: revisões em `execucao/decisoes.md`; teste dos orçamentos em T43. |
 | 2026-12-09 | U1 | O `caso.json` de S3, S4 e S5 não tem o campo `volume`. | U2, corrigido em 0424c97. |
 | 2026-12-09 | U2 | A limpeza de U1 em S3 trocou conteúdos inteiros, além das 4 trocas de C29. | U1, sem mudança: troca registrada em `execucao/decisoes.md` (C29, 2026-12-08). |
+| 2026-12-09 | U3 e U4 | Reprovações de aceite que usam S2 a S5, inclusive a parte do Codex de R17 de outra conversa, R36 e R45. | U5 a U7. |
+| 2026-12-09 | U3 e U4 | R50, R54 e R55 reprovam pelos arquivos da 0.1.1, e `<pacote>/hooks/hooks.json` ainda tem o `PreCompact` da 0.1.1. | U8. |

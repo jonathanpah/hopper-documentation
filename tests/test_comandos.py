@@ -18,19 +18,28 @@ CONVERSA = "3f9c2a71-5b8e-4d0a-9c61-2e7f4b1a8d05"
 CODIGO = "3f9c2a71"
 PEDIDO = 'python3 "/x/skills/hopper-documentation/scripts/hopper_documentation.py" pedido'
 
-# Redator simulado: grava os argumentos e devolve 1 resposta sem conteúdo novo no envelope do `claude -p`.
+# Redator simulado: grava os argumentos e a entrada e devolve 1 resposta no envelope do `claude -p`. Sem
+# REDATOR_ASSUNTO, a resposta não tem conteúdo novo; com ele, tem a conversa simplificada. REDATOR_MODELOS dá o
+# modelo de cada chamada, em ordem, separado por vírgula.
 REDATOR = r'''#!/usr/bin/env python3
 import json, os, sys
-sys.stdin.read()
-with open(os.environ["REDATOR_CHAMADAS"], "a", encoding="utf-8") as f:
-    f.write(json.dumps({"argv": sys.argv[1:], "run": os.environ.get("HOPPER_DOCUMENTATION_RUN", "")}) + "\n")
+entrada = sys.stdin.read()
+caminho = os.environ["REDATOR_CHAMADAS"]
+anteriores = len(open(caminho, encoding="utf-8").read().splitlines()) if os.path.exists(caminho) else 0
+with open(caminho, "a", encoding="utf-8") as f:
+    f.write(json.dumps({"argv": sys.argv[1:], "run": os.environ.get("HOPPER_DOCUMENTATION_RUN", ""),
+                        "entrada": entrada}) + "\n")
 ref = "(M1-%s)" % os.environ["REDATOR_CODIGO"]
 handoff = {k: "Sem mudança. " + ref for k in ("objetivo", "pautas_e_estado", "proximo_passo", "decisoes_e_autorizacoes",
                                                "restricoes", "descobertas", "pendencias", "lacunas", "como_retomar")}
-resposta = {"nada_relevante": True, "resumo": "Sem conteúdo novo", "conversa_simplificada": "", "itens_novos": [],
-            "mudancas": [], "handoff": handoff}
+assunto = os.environ.get("REDATOR_ASSUNTO", "")
+resposta = {"nada_relevante": not assunto, "resumo": "Sem conteúdo novo",
+            "conversa_simplificada": assunto + "teste.**\n\nTexto " + ref + "." if assunto else "",
+            "itens_novos": [], "mudancas": [], "handoff": handoff}
+modelos = os.environ.get("REDATOR_MODELOS", "claude-sonnet-5-5").split(",")
+modelo = modelos[min(anteriores, len(modelos) - 1)]
 print(json.dumps({"type": "result", "is_error": False, "result": "", "structured_output": resposta,
-                  "modelUsage": {"claude-sonnet-5-5": {"outputTokens": 10}}}))
+                  "modelUsage": {modelo: {"outputTokens": 10}}}))
 '''
 
 
@@ -75,10 +84,10 @@ class Ambiente:
         return subprocess.run([sys.executable, str(PROGRAMA)] + list(argumentos), input=entrada, text=True,
                               capture_output=True, env=self.ambiente(**extra), cwd=str(self.projeto), timeout=120)
 
-    def verificar(self, texto):
+    def verificar(self, texto, **extra):
         arquivo = self.raiz / "entrada.json"
         arquivo.write_text(texto, encoding="utf-8")
-        return self.rodar("verificar", "--entrada", str(arquivo))
+        return self.rodar("verificar", "--entrada", str(arquivo), **extra)
 
     def acrescentar_pedido(self, comando=PEDIDO):
         """Mensagem do assistente que roda o pedido e o resultado da ferramenta, como no histórico real."""
@@ -94,6 +103,18 @@ class Ambiente:
         with self.historico.open("a", encoding="utf-8") as f:
             for r in registros:
                 f.write(json.dumps(r) + "\n")
+
+    def acrescentar(self, *registros):
+        with self.historico.open("a", encoding="utf-8") as f:
+            for r in registros:
+                base = {"sessionId": CONVERSA, "cwd": str(self.projeto)}
+                base.update(r)
+                f.write(json.dumps(base, ensure_ascii=False) + "\n")
+
+    def chamadas_feitas(self):
+        if not self.chamadas.is_file():
+            return []
+        return [json.loads(l) for l in self.chamadas.read_text(encoding="utf-8").splitlines()]
 
     def linhas(self, nome):
         caminho = self.dados / nome
@@ -184,6 +205,11 @@ class Verificar(unittest.TestCase):
         self.assertEqual((argv[0], argv[argv.index("--model") + 1], argv[argv.index("--effort") + 1]),
                          ("-p", "claude-sonnet-5-5", "high"))
         self.assertEqual(chamada[0]["run"], "1")
+        self.assertEqual(sorted(p.name for p in (amb.dados / "conversas").iterdir()),
+                         ["claude-code-%s.json" % CONVERSA], "glossário: estado da conversa")
+        saidas = [p.name for p in (amb.dados / "saidas").iterdir()]
+        self.assertEqual(len(saidas), 1)
+        self.assertRegex(saidas[0], r"^%s-\d{8}-\d{6}\.log$" % CODIGO, "glossário: saída bruta")
 
     def test_pedido_no_historico_faz_a_rodada_sem_esperar_o_limite(self):
         """R17: o comando `pedido` rodado pela IA faz a rodada abaixo do limite."""
@@ -205,6 +231,60 @@ class Verificar(unittest.TestCase):
         self.assertEqual([(l["resultado"], l["motivo"], l["conversa"]) for l in busca],
                          [(N.T["res_falhou"], N.T["busca_nenhuma"].format(codigo="00000000"), "00000000")])
         self.assertFalse(amb.chamadas.exists())
+
+
+class CopiaEEscrita(unittest.TestCase):
+    @staticmethod
+    def usuario(uuid, hora, texto):
+        return {"type": "user", "uuid": uuid, "timestamp": hora, "message": {"role": "user", "content": texto}}
+
+    def test_ancora_perdida_copia_so_o_que_veio_depois_dela(self):
+        """R20: sem a âncora no histórico, a cópia vale pela hora exata da âncora, e não pelo minuto gravado no
+        documento 2, e não copia de novo o que já está lá."""
+        amb = Ambiente(self)
+        (amb.dados / "config.json").write_text(json.dumps({"limite_tokens": 1000}), encoding="utf-8")
+        amb.acrescentar(self.usuario("u9", "2026-03-14T15:04:20.000Z", "Primeira do minuto."),
+                        self.usuario("w9", "2026-03-14T15:04:30.000Z", "Segunda do minuto."))
+        amb.verificar(amb.entrada())
+        doc2 = amb.projeto / N.PASTA_DOC / N.T["conversas"] / ("2026-03-14-" + CODIGO) / N.T["d2"]
+        self.assertEqual(doc2.read_text(encoding="utf-8").count("Segunda do minuto."), 1)
+        texto = amb.historico.read_text(encoding="utf-8").replace('"uuid": "w9"', '"uuid": "x9"')
+        amb.historico.write_text(texto, encoding="utf-8")
+        amb.acrescentar(self.usuario("u10", "2026-03-14T15:06:00.000Z", "Mensagem nova."))
+        amb.acrescentar_pedido()
+        amb.verificar(amb.entrada())
+        texto = doc2.read_text(encoding="utf-8")
+        self.assertEqual((texto.count("Primeira do minuto."), texto.count("Segunda do minuto."),
+                          texto.count("Mensagem nova.")), (1, 1, 1))
+        copia = [l for l in amb.linhas("rodadas.jsonl") if l.get("etapa") == "copia"][-1]
+        self.assertEqual(copia["resultado"], N.T["res_concluida"])
+        self.assertIn(N.T["aviso_ponto"], copia["observacoes"])
+
+    def test_mensagem_maior_que_a_parte_vai_cortada_e_o_documento_7_soma_as_partes(self):
+        """R32 e R43: a mensagem maior que o espaço da entrada vai cortada ao redator, com aviso, e fica inteira no
+        documento 2; a linha do redator do documento 7 mostra os modelos de todas as partes da rodada."""
+        amb = Ambiente(self)
+        (amb.dados / "config.json").write_text(json.dumps({"limite_tokens": 1000}), encoding="utf-8")
+        grande = "Texto longo. " * 150
+        amb.acrescentar(self.usuario("u9", "2026-03-14T15:05:00.000Z", grande))
+        amb.verificar(amb.entrada(), HOPPER_DOCUMENTATION_LIMITE_DA_PARTE="400", REDATOR_ASSUNTO=N.T["assunto"],
+                      REDATOR_MODELOS="outro-modelo,claude-sonnet-5-5")
+        chamadas = amb.chamadas_feitas()
+        self.assertGreater(len(chamadas), 1)
+        aviso = N.T["cortada"].split("{n}")[0]
+        cortadas = [c for c in chamadas if aviso in c["entrada"]]
+        self.assertEqual(len(cortadas), 1)
+        self.assertNotIn(grande.strip(), cortadas[0]["entrada"])
+        pasta = amb.projeto / N.PASTA_DOC / N.T["conversas"] / ("2026-03-14-" + CODIGO)
+        self.assertIn(grande.strip(), (pasta / N.T["d2"]).read_text(encoding="utf-8"))
+        escrita = [l for l in amb.linhas("rodadas.jsonl") if l.get("etapa") == "escrita"][-1]
+        self.assertEqual(escrita["resultado"], N.T["res_concluida"])
+        self.assertIn(N.T["obs_cortada"].format(mensagem="M7-" + CODIGO), escrita["observacoes"])
+        redator = [l for l in (pasta / N.T["d7"]).read_text(encoding="utf-8").splitlines()
+                   if l.startswith("- " + N.T["redator"] + ": ")]
+        self.assertEqual(len(redator), 1)
+        self.assertIn("outro-modelo", redator[0])
+        self.assertIn("claude-sonnet-5-5", redator[0])
 
 
 class PedidoEConfig(unittest.TestCase):

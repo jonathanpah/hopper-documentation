@@ -73,6 +73,12 @@ class Copia(unittest.TestCase):
         mensagens = CLAUDE.mensagens_da_copia(CLAUDE.registros_da_copia(Ctx()), Ctx())
         self.assertEqual(len(mensagens), 1)
 
+    def test_alvo_das_ferramentas_de_busca(self):
+        """R22: Glob e Grep trazem o alvo em `path`, e algumas ferramentas em `Path`."""
+        self.assertEqual(CLAUDE.alvo_da_ferramenta({"path": "/p/src"}), "/p/src")
+        self.assertEqual(CLAUDE.alvo_da_ferramenta({"Path": "/p/doc"}), "/p/doc")
+        self.assertEqual(CLAUDE.alvo_da_ferramenta({"file_path": "/p/a.py", "path": "/p"}), "/p/a.py")
+
     def test_pedido_recusado_nao_conta(self):
         """R17: a chamada recusada pelo usuário não conta como pedido."""
         caminho = N.dados() / "recusado.jsonl"
