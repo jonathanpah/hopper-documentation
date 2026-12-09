@@ -1,0 +1,241 @@
+"""Testes do executor dos comandos do programa (U4): gatilho, verificar, pedido e config, rodados como processo
+separado, com o caso B1 de S1 e um redator simulado do Claude Code. Só biblioteca padrão, Python 3.9."""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+from carregar import CASOS, N, SCRIPTS
+
+PROGRAMA = SCRIPTS / "hopper_documentation.py"
+S1 = CASOS / "b1" / "s1"
+CONVERSA = "3f9c2a71-5b8e-4d0a-9c61-2e7f4b1a8d05"
+CODIGO = "3f9c2a71"
+PEDIDO = 'python3 "/x/skills/hopper-documentation/scripts/hopper_documentation.py" pedido'
+
+# Redator simulado: grava os argumentos e devolve 1 resposta sem conteúdo novo no envelope do `claude -p`.
+REDATOR = r'''#!/usr/bin/env python3
+import json, os, sys
+sys.stdin.read()
+with open(os.environ["REDATOR_CHAMADAS"], "a", encoding="utf-8") as f:
+    f.write(json.dumps({"argv": sys.argv[1:], "run": os.environ.get("HOPPER_DOCUMENTATION_RUN", "")}) + "\n")
+ref = "(M1-%s)" % os.environ["REDATOR_CODIGO"]
+handoff = {k: "Sem mudança. " + ref for k in ("objetivo", "pautas_e_estado", "proximo_passo", "decisoes_e_autorizacoes",
+                                               "restricoes", "descobertas", "pendencias", "lacunas", "como_retomar")}
+resposta = {"nada_relevante": True, "resumo": "Sem conteúdo novo", "conversa_simplificada": "", "itens_novos": [],
+            "mudancas": [], "handoff": handoff}
+print(json.dumps({"type": "result", "is_error": False, "result": "", "structured_output": resposta,
+                  "modelUsage": {"claude-sonnet-5-5": {"outputTokens": 10}}}))
+'''
+
+
+class Ambiente:
+    def __init__(self, caso):
+        self.raiz = Path(tempfile.mkdtemp(prefix="hopper-comandos-"))
+        caso.addCleanup(shutil.rmtree, str(self.raiz), True)
+        self.dados = self.raiz / "dados"
+        self.projeto = self.raiz / "projeto"
+        self.casa = self.raiz / "casa"
+        self.bin = self.raiz / "bin"
+        for pasta in (self.dados, self.projeto, self.casa, self.bin):
+            pasta.mkdir()
+        self.historico = self.raiz / (CONVERSA + ".jsonl")
+        linhas = []
+        for texto in (S1 / "historico.jsonl").read_text(encoding="utf-8").splitlines():
+            registro = json.loads(texto)
+            if "cwd" in registro:
+                registro["cwd"] = str(self.projeto)
+            linhas.append(json.dumps(registro, ensure_ascii=False))
+        self.historico.write_text("\n".join(linhas) + "\n", encoding="utf-8")
+        redator = self.bin / "claude"
+        redator.write_text(REDATOR, encoding="utf-8")
+        redator.chmod(0o755)
+        self.chamadas = self.raiz / "chamadas.jsonl"
+
+    def ambiente(self, **extra):
+        env = {"PATH": str(self.bin) + os.pathsep + "/usr/bin:/bin", "HOME": str(self.casa), "TZ": "UTC",
+               "HOPPER_DOCUMENTATION_DADOS": str(self.dados), "HOPPER_DOCUMENTATION_ESCALA_DE_TEMPO": "0",
+               "REDATOR_CHAMADAS": str(self.chamadas), "REDATOR_CODIGO": CODIGO, "PYTHONDONTWRITEBYTECODE": "1"}
+        env.update(extra)
+        return env
+
+    def entrada(self):
+        modelo = (CASOS / "b5" / "claude-code.json").read_text(encoding="utf-8")
+        valor = json.loads(modelo)
+        valor.update({"session_id": CONVERSA, "transcript_path": str(self.historico), "cwd": str(self.projeto),
+                      "scratchpad_dir": str(self.casa / "rascunho")})
+        return json.dumps(valor)
+
+    def rodar(self, *argumentos, entrada="", **extra):
+        return subprocess.run([sys.executable, str(PROGRAMA)] + list(argumentos), input=entrada, text=True,
+                              capture_output=True, env=self.ambiente(**extra), cwd=str(self.projeto), timeout=120)
+
+    def verificar(self, texto):
+        arquivo = self.raiz / "entrada.json"
+        arquivo.write_text(texto, encoding="utf-8")
+        return self.rodar("verificar", "--entrada", str(arquivo))
+
+    def acrescentar_pedido(self, comando=PEDIDO):
+        """Mensagem do assistente que roda o pedido e o resultado da ferramenta, como no histórico real."""
+        registros = [
+            {"type": "assistant", "uuid": "p1", "sessionId": CONVERSA, "cwd": str(self.projeto),
+             "timestamp": "2026-03-14T15:10:00.000Z",
+             "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_p1", "name": "Bash",
+                                                           "input": {"command": comando}}]}},
+            {"type": "user", "uuid": "p2", "sessionId": CONVERSA, "cwd": str(self.projeto),
+             "timestamp": "2026-03-14T15:10:01.000Z",
+             "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_p1",
+                                                      "content": "ok"}]}}]
+        with self.historico.open("a", encoding="utf-8") as f:
+            for r in registros:
+                f.write(json.dumps(r) + "\n")
+
+    def linhas(self, nome):
+        caminho = self.dados / nome
+        if not caminho.is_file():
+            return []
+        return [json.loads(l) for l in caminho.read_text(encoding="utf-8").splitlines() if l.strip()]
+
+    def documentos(self):
+        pasta = self.projeto / N.PASTA_DOC
+        return sorted(str(p.relative_to(pasta)) for p in pasta.rglob("*") if p.is_file()) if pasta.is_dir() else []
+
+
+class Gatilho(unittest.TestCase):
+    def test_sai_sem_saida_e_a_verificacao_roda_em_separado(self):
+        """R06 e C04: o gatilho sai com 0 e saída vazia, e a verificação grava a linha dela depois."""
+        amb = Ambiente(self)
+        inicio = time.monotonic()
+        r = amb.rodar("gatilho", entrada=amb.entrada())
+        self.assertEqual((r.returncode, r.stdout, r.stderr), (0, "", ""))
+        self.assertLess(time.monotonic() - inicio, 10)
+        gatilho = [l for l in amb.linhas("verificacoes.jsonl") if l.get("tipo") == "gatilho"]
+        self.assertEqual([(l["superficie"], l["conversa"]) for l in gatilho], [("claude-code", CONVERSA)])
+        prazo = time.monotonic() + 30
+        while time.monotonic() < prazo:
+            verificacoes = [l for l in amb.linhas("verificacoes.jsonl") if l.get("tipo") == "verificacao"]
+            if verificacoes:
+                break
+            time.sleep(0.2)
+        self.assertEqual([l["resultado"] for l in verificacoes], [N.V_OK])
+        self.assertEqual(list((amb.dados / "entradas").iterdir()), [], "a entrada gravada pelo gatilho ficou")
+
+    def test_dentro_do_redator_nao_faz_nada(self):
+        """R06: com HOPPER_DOCUMENTATION_RUN=1, a conversa do redator não grava nada."""
+        amb = Ambiente(self)
+        r = amb.rodar("gatilho", entrada=amb.entrada(), HOPPER_DOCUMENTATION_RUN="1")
+        self.assertEqual((r.returncode, r.stdout), (0, ""))
+        self.assertEqual(list(amb.dados.iterdir()), [])
+
+
+class Verificar(unittest.TestCase):
+    def test_abaixo_do_limite_so_conta_o_volume(self):
+        """R09 a R11: 5.273 tokens do caso B1 de S1 ficam pendentes abaixo do limite padrão, sem rodada."""
+        amb = Ambiente(self)
+        r = amb.verificar(amb.entrada())
+        self.assertEqual((r.returncode, r.stdout), (0, ""))
+        linha = amb.linhas("verificacoes.jsonl")[-1]
+        self.assertEqual((linha["superficie"], linha["conversa"], linha["resultado"], linha["rodada"]),
+                         ("claude-code", CONVERSA, N.V_OK, ""))
+        self.assertEqual((linha["caracteres"], linha["imagens"], linha["tokens_estimados"], linha["volume_pendente"],
+                          linha["limite"]), (600, 1, 5273, 5273, N.LIMITE_PADRAO))
+        self.assertEqual(amb.documentos(), [])
+        self.assertFalse(amb.chamadas.exists())
+        r = amb.verificar(amb.entrada())
+        linha = amb.linhas("verificacoes.jsonl")[-1]
+        self.assertEqual((linha["resultado"], linha["tokens_estimados"], linha["volume_pendente"]),
+                         (N.V_SEM_LINHAS, 0, 5273), "a 2ª verificação leu de novo a parte já lida")
+
+    def test_entrada_nao_reconhecida(self):
+        """R08: entrada sem os campos de nenhuma superfície gera 1 linha e nada mais."""
+        amb = Ambiente(self)
+        for texto in ("{}", "texto", ""):
+            with self.subTest(entrada=texto):
+                r = amb.verificar(texto)
+                self.assertEqual((r.returncode, r.stdout), (0, ""))
+                self.assertEqual(amb.linhas("verificacoes.jsonl")[-1]["resultado"], N.V_NAO_RECONHECIDA)
+        self.assertEqual(sorted(p.name for p in amb.dados.iterdir()), ["verificacoes.jsonl"])
+
+    def test_rodada_pelo_limite_com_o_redator_do_fabricante(self):
+        """R11, R20, R30 e R34: acima do limite, a rodada copia, chama o redator do Claude Code e grava os 7
+        documentos."""
+        amb = Ambiente(self)
+        (amb.dados / "config.json").write_text(json.dumps({"limite_tokens": 1000}), encoding="utf-8")
+        r = amb.verificar(amb.entrada())
+        self.assertEqual((r.returncode, r.stdout), (0, ""))
+        linha = amb.linhas("verificacoes.jsonl")[-1]
+        self.assertEqual((linha["resultado"], linha["rodada"], linha["limite"], linha["volume_pendente"]),
+                         (N.V_OK, "limite", 1000, 0))
+        rodada = amb.linhas("rodadas.jsonl")[-1]
+        self.assertEqual((rodada["acionamento"], rodada["etapa"], rodada["resultado"], rodada["ferramenta"]),
+                         ("limite", "escrita", N.T["res_concluida"], "Claude Code"))
+        self.assertEqual(rodada["modelos"], {"claude-sonnet-5-5": 10})
+        conversa = N.T["conversas"] + "/2026-03-14-" + CODIGO + "/"
+        self.assertEqual(amb.documentos(), sorted([N.T["d1"], N.T["d4"], N.T["d5"], N.T["d6"], conversa + N.T["d2"],
+                                                   conversa + N.T["d3"], conversa + N.T["d7"]]))
+        chamada = [json.loads(l) for l in amb.chamadas.read_text(encoding="utf-8").splitlines()]
+        self.assertEqual(len(chamada), 1)
+        argv = chamada[0]["argv"]
+        self.assertEqual((argv[0], argv[argv.index("--model") + 1], argv[argv.index("--effort") + 1]),
+                         ("-p", "claude-sonnet-5-5", "high"))
+        self.assertEqual(chamada[0]["run"], "1")
+
+    def test_pedido_no_historico_faz_a_rodada_sem_esperar_o_limite(self):
+        """R17: o comando `pedido` rodado pela IA faz a rodada abaixo do limite."""
+        amb = Ambiente(self)
+        amb.acrescentar_pedido()
+        r = amb.verificar(amb.entrada())
+        self.assertEqual(r.returncode, 0)
+        linha = amb.linhas("verificacoes.jsonl")[-1]
+        self.assertEqual((linha["pedido"], linha["rodada"]), (True, "pedido"))
+        rodada = amb.linhas("rodadas.jsonl")[-1]
+        self.assertEqual((rodada["acionamento"], rodada["resultado"]), ("pedido", N.T["res_concluida"]))
+
+    def test_pedido_de_codigo_sem_conversa(self):
+        """R17: `--conversa` com código que não acha conversa gera 1 linha de busca com falha."""
+        amb = Ambiente(self)
+        amb.acrescentar_pedido(PEDIDO + " --conversa 00000000")
+        amb.verificar(amb.entrada())
+        busca = [l for l in amb.linhas("rodadas.jsonl") if l.get("etapa") == "busca"]
+        self.assertEqual([(l["resultado"], l["motivo"], l["conversa"]) for l in busca],
+                         [(N.T["res_falhou"], N.T["busca_nenhuma"].format(codigo="00000000"), "00000000")])
+        self.assertFalse(amb.chamadas.exists())
+
+
+class PedidoEConfig(unittest.TestCase):
+    def test_pedido_imprime_a_linha_fixa(self):
+        """R16: o comando `pedido` só imprime a linha fixa, com ou sem o código."""
+        amb = Ambiente(self)
+        r = amb.rodar("pedido")
+        self.assertEqual((r.returncode, r.stdout), (0, N.T["pedido"] + "\n"))
+        r = amb.rodar("pedido", "--conversa", "abc12345")
+        self.assertEqual((r.returncode, r.stdout), (0, N.T["pedido_conversa"].format(codigo="abc12345") + "\n"))
+        self.assertEqual(list(amb.dados.iterdir()), [])
+
+    def test_config_mostra_dados_limite_executaveis_e_gatilhos(self):
+        """R57 e C23: o comando `config` mostra a pasta de dados, o limite da pasta e os executáveis achados."""
+        amb = Ambiente(self)
+        (amb.dados / "config.json").write_text(json.dumps({"limites_por_pasta": {str(amb.projeto): 2000}}),
+                                               encoding="utf-8")
+        r = amb.rodar("config", "--pasta", str(amb.projeto))
+        self.assertEqual(r.returncode, 0)
+        linhas = r.stdout.splitlines()
+        self.assertEqual(linhas[0], N.T["config_dados"] + str(amb.dados))
+        self.assertEqual(linhas[1], N.T["config_limite"].format(pasta=amb.projeto, n=2000))
+        self.assertIn(N.T["config_executavel"].format(nome="claude") + str(amb.bin / "claude"), linhas)
+        self.assertEqual(len(linhas), 2 + len(N.EXECUTAVEIS) + len(N.ORDEM_DAS_SUPERFICIES))
+
+    def test_comando_desconhecido_nao_sai_com_2(self):
+        """C31: comando desconhecido sai com 1, nunca com 2."""
+        amb = Ambiente(self)
+        self.assertEqual(amb.rodar("outro").returncode, 1)
+        self.assertEqual(amb.rodar().returncode, 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

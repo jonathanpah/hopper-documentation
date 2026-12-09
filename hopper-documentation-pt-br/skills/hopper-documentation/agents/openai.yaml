@@ -1,5 +1,6 @@
 interface:
   display_name: "hopper-documentation"
-  short_description: "Handoffs da conversa para dar continuidade"
+  short_description: "Documenta a conversa atual em 7 documentos"
+  default_prompt: "Use $hopper-documentation:hopper-documentation para registrar esta conversa."
 policy:
   allow_implicit_invocation: true
