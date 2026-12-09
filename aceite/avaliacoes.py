@@ -6,6 +6,12 @@ Cada caso roda em uma pasta de teste nova, dentro da pasta indicada em `--pasta`
 copiada para o caminho de projeto que U1, item 3, registrou em `aceite/ambiente-u1.json` (chave `avaliacoes`), e com
 `HOPPER_DOCUMENTATION_RUN=1` no ambiente, para que o gatilho saia sem rodada e sem chamada ao redator.
 
+Quando a ferramenta só lê a skill do projeto em pasta confiável e a confiança vale só para a pasta exata (Grok Build,
+U1, item 3), `pasta_fixa` dá a pasta, dentro de `--pasta`, que a sessão do MacBook marcou como confiável. Ela é
+esvaziada e preenchida de novo a cada caso. Com `--sem-2x` (U4, antes da desinstalação da versão 2.x em U9), cada
+ferramenta roda com as opções de `sem_2x`, que U1, item 3, provou tirarem só a skill da versão 2.x. Uma ferramenta
+sem `sem_2x` espera a U9.
+
 O identificador da conversa vem da saída JSON da ferramenta, no campo que U1, item 3, registrou. O histórico vem do
 caminho do Anexo I. Um caso positivo passa quando o histórico tem uma chamada de ferramenta de comando que casa com a
 expressão de C09; um negativo passa quando não tem. Só contam os textos de comando das chamadas (chaves de
@@ -15,7 +21,7 @@ Um caso que reprova roda mais 2 vezes e passa só se as 2 repetições passarem;
 passa quando todos os casos passam. O resultado de cada execução fica em `--saida`, com a saída da ferramenta.
 
 Uso: python3 aceite/avaliacoes.py --pasta <pasta de aceite> --saida <pasta> [--ferramenta claude|codex|grok|agy]...
-[--idioma pt-br|en] [--caso <nome>]...
+[--idioma pt-br|en] [--caso <nome>]... [--sem-2x]
 """
 import argparse
 import datetime
@@ -40,12 +46,13 @@ CHAVES_COM_ARGUMENTOS = {"arguments", "input", "args", "parameters"}
 PRAZO_SEGUNDOS = 600
 ESPERA_DO_HISTORICO = 30
 CASOS_POR_IDIOMA = 6
-# Modo sem janela de cada ferramenta (C27). `{prompt}` é o texto do caso e `{pasta}` a pasta de teste.
+# Modo sem janela de cada ferramenta (C27). `{prompt}` é o texto do caso, `{pasta}` a pasta de teste e `{opcoes}` as
+# opções de `sem_2x`, na posição em que U1, item 3, as provou.
 COMANDOS = {
-    "claude": ["claude", "-p", "{prompt}", "--output-format", "json", "--allowedTools", "Bash(python3:*)"],
-    "codex": ["codex", "exec", "--json", "--skip-git-repo-check", "-C", "{pasta}", "{prompt}"],
-    "grok": ["grok", "-p", "{prompt}", "--output-format", "json"],
-    "agy": ["agy", "-p", "{prompt}", "--output-format", "json"],
+    "claude": ["claude", "-p", "{prompt}", "--output-format", "json", "--allowedTools", "Bash(python3:*)", "{opcoes}"],
+    "codex": ["codex", "exec", "--json", "--skip-git-repo-check", "-C", "{pasta}", "{opcoes}", "{prompt}"],
+    "grok": ["grok", "-p", "{prompt}", "--output-format", "json", "{opcoes}"],
+    "agy": ["agy", "-p", "{prompt}", "--output-format", "json", "{opcoes}"],
 }
 # Histórico de cada ferramenta pelo identificador da conversa (Anexo I). No Antigravity, o Anexo I dá só o fim do
 # caminho (`.../brain/<id>/...`), e a busca percorre a pasta `~/.gemini` da conta.
@@ -61,14 +68,19 @@ def grava_json(caminho, valor):
     Path(caminho).write_text(json.dumps(valor, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
-def valores_de_u1(ferramenta):
-    """Caminho de projeto da skill e campo do identificador na saída JSON (U1, item 3)."""
+def valores_de_u1(ferramenta, sem_2x=False):
+    """Caminho de projeto da skill, campo do identificador na saída JSON, pasta fixa confiável e opções sem a skill
+    da versão 2.x (U1, item 3)."""
     ambiente = json.loads(AMBIENTE_U1.read_text(encoding="utf-8")) if AMBIENTE_U1.is_file() else {}
-    valores = ambiente.get("avaliacoes", {}).get(ferramenta) or {}
+    valores = dict(ambiente.get("avaliacoes", {}).get(ferramenta) or {})
     faltam = [c for c in ("pasta_da_skill", "campo_da_conversa") if not valores.get(c)]
     if faltam:
         raise ValueError("%s: faltam os valores de U1, item 3, em aceite/ambiente-u1.json: %s"
                          % (ferramenta, ", ".join(faltam)))
+    if sem_2x and not isinstance(valores.get("sem_2x"), list):
+        raise ValueError("%s: U1, item 3, não provou o modo sem janela sem a skill da versão 2.x; a avaliação "
+                         "espera a desinstalação de U9" % ferramenta)
+    valores["opcoes"] = list(valores.get("sem_2x") or []) if sem_2x else []
     return valores
 
 
@@ -176,8 +188,19 @@ def chamadas_do_pedido(caminhos):
 
 
 def prepara_pasta(base, ferramenta, idioma, caso, tentativa, valores):
-    pasta = base / ("%s-%s-%s-%d" % (ferramenta, idioma, caso.name, tentativa))
-    pasta.mkdir(parents=True)
+    if valores.get("pasta_fixa"):
+        pasta = base.parent / valores["pasta_fixa"]
+        if not pasta.is_dir():
+            raise ValueError("%s: a pasta fixa %s não existe; a sessão do MacBook a cria e a marca como confiável"
+                             % (ferramenta, pasta))
+        for item in pasta.iterdir():
+            if item.is_dir() and not item.is_symlink():
+                shutil.rmtree(str(item))
+            else:
+                item.unlink()
+    else:
+        pasta = base / ("%s-%s-%s-%d" % (ferramenta, idioma, caso.name, tentativa))
+        pasta.mkdir(parents=True)
     origem = RAIZ / ("hopper-documentation-" + idioma) / "skills" / "hopper-documentation"
     shutil.copytree(str(origem), str(pasta / valores["pasta_da_skill"]),
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
@@ -196,7 +219,12 @@ def roda_uma_vez(ferramenta, idioma, caso, tentativa, base, saida, valores):
     aciona = json.loads((caso / "esperado.json").read_text(encoding="utf-8"))["aciona"]
     prompt = (caso / "prompt.md").read_text(encoding="utf-8").strip()
     pasta = prepara_pasta(base, ferramenta, idioma, caso, tentativa, valores)
-    comando = [a.replace("{prompt}", prompt).replace("{pasta}", str(pasta)) for a in COMANDOS[ferramenta]]
+    comando = []
+    for a in COMANDOS[ferramenta]:
+        if a == "{opcoes}":
+            comando += valores["opcoes"]
+        else:
+            comando.append(a.replace("{prompt}", prompt).replace("{pasta}", str(pasta)))
     env = dict(os.environ, HOPPER_DOCUMENTATION_RUN="1")
     destino = saida / ferramenta / idioma / caso.name / str(tentativa)
     destino.mkdir(parents=True, exist_ok=True)
@@ -274,10 +302,17 @@ def main(argv=None):
     parser.add_argument("--ferramenta", action="append", choices=sorted(COMANDOS))
     parser.add_argument("--idioma", choices=["pt-br", "en"])
     parser.add_argument("--caso", action="append", default=[])
+    parser.add_argument("--sem-2x", action="store_true",
+                        help="roda com as opções que tiram a skill da versão 2.x (U4, antes de U9)")
     args = parser.parse_args(argv)
     try:
         ferramentas = args.ferramenta or sorted(COMANDOS)
-        valores = {f: valores_de_u1(f) for f in ferramentas}
+        valores = {f: valores_de_u1(f, args.sem_2x) for f in ferramentas}
+        for f in ferramentas:
+            fixa = valores[f].get("pasta_fixa")
+            if fixa and not (args.pasta.resolve() / fixa).is_dir():
+                raise ValueError("%s: a pasta fixa %s não existe; a sessão do MacBook a cria e a marca como confiável"
+                                 % (f, args.pasta.resolve() / fixa))
         casos = seleciona_casos([args.idioma] if args.idioma else ["pt-br", "en"], args.caso)
         for f in ferramentas:
             if not shutil.which(COMANDOS[f][0]):

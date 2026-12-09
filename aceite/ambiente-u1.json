@@ -31,19 +31,23 @@
  "avaliacoes": {
   "claude": {
    "pasta_da_skill": ".claude/skills",
-   "campo_da_conversa": "session_id"
+   "campo_da_conversa": "session_id",
+   "sem_2x": ["--settings", "{\"enabledPlugins\":{\"hopper-documentation-anth@hopper-documentation-anth\":false}}"]
   },
   "codex": {
    "pasta_da_skill": ".agents/skills",
-   "campo_da_conversa": "thread_id"
+   "campo_da_conversa": "thread_id",
+   "sem_2x": ["-c", "skills.config=[{name=\"hopper-documentation-openai:hopper-documentation-openai\", enabled=false}]"]
   },
   "grok": {
    "pasta_da_skill": ".grok/skills",
-   "campo_da_conversa": "sessionId"
+   "campo_da_conversa": "sessionId",
+   "pasta_fixa": "avaliacoes-grok"
   },
   "agy": {
    "pasta_da_skill": ".agents/skills",
-   "campo_da_conversa": "conversation_id"
+   "campo_da_conversa": "conversation_id",
+   "sem_2x": []
   }
  },
  "fonte_do_volume_do_editor": "banco"
