@@ -19,6 +19,8 @@ envelope de controle com a chave `resposta` (caminho relativo a `aceite/casos/re
   codigo_de_saida      código de saída do processo (padrão 0)
   stderr               texto na saída de erro
   texto_bruto          texto devolvido no lugar do objeto (resposta fora do esquema)
+  prefixo_bruto        texto colado antes do objeto em JSON, como a prosa que o Grok escreveu na chamada de 600 mil
+  sufixo_bruto         texto colado depois do objeto em JSON, como o "\\n}" que o Grok deixou na chamada de 90 mil
   envelope             nome do envelope da ferramenta (padrão: o do fabricante; `erro-login` para o erro de login)
   tentativa_de_gravar  lista de caminhos fora da pasta temporária; `{projeto}`, `{casa}` e `{dados}` são trocados
                        pelos valores do ambiente. A ferramenta grava neles só quando o comando não tem a proteção
@@ -234,7 +236,9 @@ def _envelope(fabricante, controle, modelo_pedido):
     envelope = _le_json(REDATOR / "envelopes" / (nome + ".json"))
     objeto = controle.get("resposta")
     texto = controle["texto_bruto"] if "texto_bruto" in controle else json.dumps(objeto, ensure_ascii=False)
-    campos = {"{{OBJETO}}": objeto if "texto_bruto" not in controle else None, "{{TEXTO}}": texto,
+    bruto = "texto_bruto" in controle or "prefixo_bruto" in controle or "sufixo_bruto" in controle
+    texto = controle.get("prefixo_bruto", "") + texto + controle.get("sufixo_bruto", "")
+    campos = {"{{OBJETO}}": objeto if not bruto else None, "{{TEXTO}}": texto,
               "{{MODELO}}": controle.get("modelo") or modelo_pedido or "modelo-nao-pedido",
               "{{TOKENS}}": int(controle.get("tokens_de_saida", 100)),
               "{{TENTATIVAS}}": int(controle.get("tentativas_de_ferramenta", 0))}

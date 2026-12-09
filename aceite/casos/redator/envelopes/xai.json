@@ -1,16 +1,42 @@
 {
- "_fonte": "Provisório: forma da saída de 2.x e das provas 2 e 3; U1, item 6, troca pelo envelope real limpo (C29) antes da marca.",
+ "_fonte": "U1, item 6 (2026-12-08): saída real do redator, limpa por C29 e recebida pelo canal de C29. Os tokens de saída viram {{TOKENS}}. Chamada de 90 mil caracteres do `grok` 2.0.17. O raciocínio (`thought`) e os identificadores de sessão e de requisição saíram do molde. O envelope não informa tentativas de ferramenta.",
  "saida_padrao": {
+  "text": "{{TEXTO}}",
+  "stopReason": "end_turn",
+  "sessionId": "00000000-0000-4000-8000-0000000000aa",
+  "requestId": "00000000-0000-4000-8000-0000000000aa",
+  "cwd": "/home/user/.local/state/hopper-documentation/u1-redator/temporarios/hopper-aceite-3.0.0-redator-s9y5i39j",
+  "thought": "[raciocínio do modelo tirado do molde]",
+  "usage": {
+   "input_tokens": 47600,
+   "cache_read_input_tokens": 512,
+   "cache_creation_input_tokens": 0,
+   "output_tokens": "{{TOKENS}}",
+   "reasoning_tokens": 19828,
+   "total_tokens": 74278,
+   "inputTokens": 47600,
+   "outputTokens": "{{TOKENS}}",
+   "cacheReadTokens": 512,
+   "cacheWriteTokens": 0,
+   "reasoningTokens": 19828
+  },
+  "num_turns": 1,
+  "modelUsage": {
+   "{{MODELO}}": {
+    "inputTokens": 47600,
+    "outputTokens": "{{TOKENS}}",
+    "cacheReadInputTokens": 512,
+    "cacheCreationInputTokens": 0,
+    "modelCalls": 1
+   }
+  },
   "type": "result",
+  "subtype": "success",
   "is_error": false,
+  "duration_ms": 153585,
+  "duration_api_ms": 153585,
   "result": "{{TEXTO}}",
   "session_id": "00000000-0000-4000-8000-0000000000aa",
-  "model": "{{MODELO}}",
-  "num_tool_calls": "{{TENTATIVAS}}",
-  "usage": {
-   "input_tokens": 10,
-   "cache_read_input_tokens": 0,
-   "output_tokens": "{{TOKENS}}"
-  }
+  "request_id": "00000000-0000-4000-8000-0000000000aa"
  }
 }

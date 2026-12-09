@@ -1,13 +1,12 @@
 {
- "_fonte": "Provisório: forma da saída de 2.x e das provas 2 e 3; U1, item 6, troca pelo envelope real limpo (C29) antes da marca.",
+ "_fonte": "U1, item 6 (2026-12-08): saída real do redator, limpa por C29 e recebida pelo canal de C29. Os tokens de saída viram {{TOKENS}}. Os eventos de `codex exec --json` não trazem o modelo.",
  "eventos": [
   {
    "type": "thread.started",
    "thread_id": "00000000-0000-4000-8000-0000000000aa"
   },
   {
-   "type": "turn.started",
-   "model": "{{MODELO}}"
+   "type": "turn.started"
   },
   {
    "type": "item.completed",
@@ -20,9 +19,11 @@
   {
    "type": "turn.completed",
    "usage": {
-    "input_tokens": 10,
+    "input_tokens": 183545,
     "cached_input_tokens": 0,
-    "output_tokens": "{{TOKENS}}"
+    "cache_write_input_tokens": 0,
+    "output_tokens": "{{TOKENS}}",
+    "reasoning_output_tokens": 913
    }
   }
  ]

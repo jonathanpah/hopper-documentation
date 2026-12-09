@@ -53,6 +53,8 @@ SUPERFICIES = {
 MODELOS = dict({"anthropic": "claude-sonnet-5-5", "openai": "gpt-6-luna", "xai": "grok-4.6",
                 "google": "gemini-4-hydrogen-high"}, **AMBIENTE_U1.get("modelos", {}))
 ESFORCO = "high"
+# Orçamento de entrada de cada redator, em caracteres (R43; revisões de U1, item 6, em `execucao/decisoes.md`).
+ORCAMENTOS = {"anthropic": 600000, "openai": 600000, "google": 180000, "xai": 90000}
 EXECUTAVEIS = ("claude", "codex", "grok", "agy")
 CODEX_DO_APP = "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"
 

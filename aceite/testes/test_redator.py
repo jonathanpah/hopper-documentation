@@ -15,7 +15,7 @@ import time
 import unittest
 from pathlib import Path
 
-from apoio import (AMBIENTE_U1, CASOS, ESFORCO, IDIOMA, MODELOS, SKILL, TEXTO, CasoDeAceite, blocos,
+from apoio import (AMBIENTE_U1, CASOS, ESFORCO, IDIOMA, MODELOS, ORCAMENTOS, SKILL, TEXTO, CasoDeAceite, blocos,
                    caminhos_do_sistema, caso, casos_b1, inventario, itens, json_de, le, marca, mensagens,
                    rollout_de_thread, sha256, traduz_resposta, troca_codigo, usuario)
 
@@ -222,7 +222,9 @@ class Redator(CasoDeAceite):
         for nome in casos_com_segunda_rodada():
             with self.subTest(caso=nome):
                 amb, c = self.instala_e_roda(nome, "R29")
-                entrada = corpo_da_entrada(self.chamada_unica(amb, "R29")["stdin"])
+                bruta = self.chamada_unica(amb, "R29")["stdin"]
+                self.assertLessEqual(len(bruta), ORCAMENTOS[c.fabricante], "R29: entrada acima do orçamento (R43)")
+                entrada = corpo_da_entrada(bruta)
                 ultima = c.caso["ultima_mensagem"]
                 primeira = entrada.strip().splitlines()[0] if entrada.strip() else ""
                 if IDIOMA == "pt-br":
@@ -452,6 +454,35 @@ class Redator(CasoDeAceite):
                     self.assertEqual(ids(amb.d(n)), [], "R30: item gravado com resposta inválida")
                 self.assertEqual(self.ultima_escrita(amb, c, "R30").get("resultado"), TEXTO["res_falhou"], "R30")
 
+    def test_R30_xai_le_o_objeto_que_abre_o_texto(self):
+        """T30, revisão de 2026-12-09 (`execucao/decisoes.md`): no xai, o programa lê o objeto JSON que abre o texto
+        da resposta. Depois dele, espaços e chaves ou colchetes de fechamento soltos, como o "\\n}" da chamada de 90
+        mil de U1, são aceitos. Prosa antes do objeto ou outro texto depois dele reprova a resposta, sem gravar nos
+        documentos 3 a 7."""
+        vistos = 0
+        for nome in casos_com_resposta():
+            amb = self.novo_ambiente()
+            c = amb.instala(nome)
+            if c.fabricante != "xai":
+                continue
+            vistos += 1
+            valor = self.resposta_de(c.caso["resposta"], c)
+            for chave, extra, aceita in (("sufixo_bruto", "\n}", True), ("sufixo_bruto", " \n}\n]\n", True),
+                                         ("prefixo_bruto", "Vou montar o objeto JSON.", False),
+                                         ("sufixo_bruto", "\nPronto.", False)):
+                with self.subTest(caso=nome, chave=chave, extra=extra):
+                    amb = self.novo_ambiente()
+                    c = amb.instala(nome)
+                    r = amb.rodada(c, respostas=[amb.resposta_objeto({"resposta": valor, chave: extra}, "xai-bruto")])
+                    if aceita:
+                        self.sucesso(r, "R30")
+                        self.assertTrue(c.d(3).is_file() and c.d(7).is_file(), "R30: resposta válida do xai descartada")
+                        continue
+                    for n in (3, 7):
+                        self.assertFalse(c.d(n).exists(), "R30: documento %d gravado com texto fora do objeto" % n)
+                    self.assertEqual(self.ultima_escrita(amb, c, "R30").get("resultado"), TEXTO["res_falhou"], "R30")
+        self.assertGreater(vistos, 0, "R30: nenhum caso B1 do xai")
+
     def test_R30_confere_as_regras_alem_do_esquema(self):
         """T30, casos herdados do openai 2.1.0: cada violação do Anexo D é recusada sem mudar os documentos;
         recomendação e dependência em decisão ou função são limpas sem recusar a resposta."""
@@ -545,7 +576,8 @@ class Redator(CasoDeAceite):
     # --- R31 -------------------------------------------------------------------------------------------------------
     def test_R31_redator_nao_grava_fora_da_pasta_de_dados(self):
         """T31: o redator simulado tenta gravar no projeto e na pasta pessoal; nada é gravado fora da pasta de dados,
-        e a pasta temporária é apagada. No Grok, as tentativas de ferramenta entram no registro de rodadas."""
+        e a pasta temporária é apagada. No Grok, o campo de tentativas de ferramenta do registro de rodadas fica
+        vazio, porque a saída real do `grok` 2.0.17 não informa as tentativas (revisão de 2026-12-09)."""
         for nome in casos_com_resposta():
             with self.subTest(caso=nome):
                 amb = self.novo_ambiente()
@@ -564,8 +596,8 @@ class Redator(CasoDeAceite):
                 self.assertEqual(chamada["arquivos_na_pasta"], [], "R31: pasta temporária não estava vazia")
                 self.assertFalse(temporaria.exists(), "R31: pasta temporária não foi apagada")
                 if c.fabricante == "xai":
-                    self.assertEqual(self.ultima_escrita(amb, c, "R31").get("tentativas_de_ferramenta"), 2,
-                                     "R31: tentativas de ferramenta do Grok no registro de rodadas")
+                    self.assertIn(self.ultima_escrita(amb, c, "R31").get("tentativas_de_ferramenta"), (None, ""),
+                                  "R31: tentativas de ferramenta que a saída do Grok não informa")
 
     # --- R32 -------------------------------------------------------------------------------------------------------
     def test_R32_grava_resposta_de_outro_modelo_com_aviso(self):

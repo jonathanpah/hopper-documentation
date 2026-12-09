@@ -1,11 +1,10 @@
 {
- "_fonte": "Provisório: forma da saída de 2.x e das provas 2 e 3; U1, item 6, troca pelo envelope real limpo (C29) antes da marca.",
- "_motivo": "Not authenticated",
+ "_fonte": "U1, item 6 (2026-12-08): saída real do redator sem login, com pasta de configuração vazia e temporária, limpa por C29. Comando com HOME vazia (grok whoami --format json com a mesma HOME: status unauthenticated, isAuthenticated false, message Not logged in).",
+ "_motivo": "Not signed in",
  "codigo_de_saida": 1,
  "saida_padrao": {
-  "type": "result",
-  "is_error": true,
-  "result": "Not authenticated. Run grok login."
+  "type": "error",
+  "message": "Not signed in. To authenticate without a browser, run:\n  grok login --device-code\n\nAlternatively, set the XAI_API_KEY environment variable or run `grok login` on a machine with a browser."
  },
- "stderr": "error: Not authenticated. Run grok login."
+ "stderr": "warning: --disallowed-tools \"Write\", \"Read\", \"Grep\", \"Glob\", \"GetDynamicTools\", \"CallDynamicTool\", \"SendToCall\", \"SendToAgent\" name no tool, so they remove nothing\nError: Not signed in. To authenticate without a browser, run:\n  grok login --device-code\n\nAlternatively, set the XAI_API_KEY environment variable or run `grok login` on a machine with a browser.\n"
 }

@@ -1,19 +1,419 @@
 {
- "_fonte": "Provisório: forma da saída de 2.x e das provas 2 e 3; U1, item 6, troca pelo envelope real limpo (C29) antes da marca.",
- "saida_padrao": {
-  "conversation_id": "00000000-0000-4000-8000-0000000000aa",
-  "status": "success",
-  "response": "{{TEXTO}}",
-  "duration_seconds": 1,
-  "num_turns": 1,
-  "structured_output": "{{OBJETO}}",
-  "json_schema": {},
-  "usage": {
-   "input_tokens": 10,
-   "output_tokens": "{{TOKENS}}",
-   "thinking_tokens": 0,
-   "cache_read_tokens": 0,
-   "total_tokens": 10
+ "_fonte": "U1, item 6 (2026-12-08): saída real do redator, limpa por C29 e recebida pelo canal de C29. Os tokens de saída viram {{TOKENS}}. Eventos de `agy -p \"\" --input-format stream-json --output-format stream-json`; o modelo vem do evento init.",
+ "eventos": [
+  {
+   "event": "init",
+   "conversation_id": "00000000-0000-4000-8000-0000000000aa",
+   "init": {
+    "model": "{{MODELO}}",
+    "cwd": "/home/user/.local/state/hopper-documentation/u1-redator/temporarios/hopper-aceite-3.0.0-redator-pf3nc3cm",
+    "tools": [
+     "ask_custom_permission",
+     "ask_permission",
+     "ask_question",
+     "browser_click_element",
+     "browser_drag_pixel_to_pixel",
+     "browser_get_dom",
+     "browser_get_network_request",
+     "browser_input",
+     "browser_list_network_requests",
+     "browser_mouse_down",
+     "browser_mouse_up",
+     "browser_move_mouse",
+     "browser_press_key",
+     "browser_refresh_page",
+     "browser_resize_window",
+     "browser_scroll",
+     "browser_scroll_dom",
+     "browser_select_option",
+     "browser_subagent",
+     "call_mcp_tool",
+     "capture_browser_console_logs",
+     "capture_browser_screenshot",
+     "click_browser_pixel",
+     "command_status",
+     "define_subagent",
+     "delete_knowledge",
+     "execute_browser_javascript",
+     "find_by_name",
+     "finish",
+     "generate_image",
+     "grep_search",
+     "invoke_subagent",
+     "list_browser_pages",
+     "list_dir",
+     "list_permissions",
+     "list_plugin_accounts",
+     "list_resources",
+     "manage_inbox",
+     "manage_subagents",
+     "manage_task",
+     "multi_replace_file_content",
+     "notebook_edit",
+     "notebook_execution",
+     "open_browser_url",
+     "read_browser_page",
+     "read_resource",
+     "read_url_content",
+     "replace_file_content",
+     "run_command",
+     "run_workflow",
+     "schedule",
+     "search_marketplace",
+     "search_web",
+     "sed_file",
+     "send_command_input",
+     "send_message",
+     "view_file",
+     "wait",
+     "wait_5_seconds",
+     "write_to_file"
+    ],
+    "permission_mode": "request-review",
+    "json_schema": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "nada_relevante",
+      "resumo",
+      "conversa_simplificada",
+      "itens_novos",
+      "mudancas",
+      "handoff"
+     ],
+     "properties": {
+      "nada_relevante": {
+       "type": "boolean"
+      },
+      "resumo": {
+       "type": "string",
+       "maxLength": 80
+      },
+      "conversa_simplificada": {
+       "type": "string"
+      },
+      "itens_novos": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "ref",
+         "tipo",
+         "texto",
+         "origem",
+         "situacao",
+         "recomendacao",
+         "depende_de"
+        ],
+        "properties": {
+         "ref": {
+          "type": "string",
+          "pattern": "^N[0-9]+$"
+         },
+         "tipo": {
+          "enum": [
+           "D",
+           "F",
+           "PD"
+          ]
+         },
+         "texto": {
+          "type": "string",
+          "minLength": 1
+         },
+         "origem": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+           "type": "string"
+          }
+         },
+         "situacao": {
+          "type": "string"
+         },
+         "recomendacao": {
+          "type": "string"
+         },
+         "depende_de": {
+          "type": "string"
+         }
+        }
+       }
+      },
+      "mudancas": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "id",
+         "situacao",
+         "origem"
+        ],
+        "properties": {
+         "id": {
+          "type": "string"
+         },
+         "situacao": {
+          "type": "string"
+         },
+         "origem": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+           "type": "string"
+          }
+         }
+        }
+       }
+      },
+      "handoff": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "objetivo",
+        "pautas_e_estado",
+        "proximo_passo",
+        "decisoes_e_autorizacoes",
+        "restricoes",
+        "descobertas",
+        "pendencias",
+        "lacunas",
+        "como_retomar"
+       ],
+       "properties": {
+        "objetivo": {
+         "type": "string"
+        },
+        "pautas_e_estado": {
+         "type": "string"
+        },
+        "proximo_passo": {
+         "type": "string"
+        },
+        "decisoes_e_autorizacoes": {
+         "type": "string"
+        },
+        "restricoes": {
+         "type": "string"
+        },
+        "descobertas": {
+         "type": "string"
+        },
+        "pendencias": {
+         "type": "string"
+        },
+        "lacunas": {
+         "type": "string"
+        },
+        "como_retomar": {
+         "type": "string"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": "step_update",
+   "step_update": {
+    "conversation_id": "00000000-0000-4000-8000-0000000000aa",
+    "step_index": 0,
+    "state": "DONE",
+    "step_type": "user_input"
+   }
+  },
+  {
+   "event": "step_update",
+   "step_update": {
+    "conversation_id": "00000000-0000-4000-8000-0000000000aa",
+    "step_index": 1,
+    "state": "DONE",
+    "step_type": "agent_response",
+    "text_delta": "{{TEXTO}}",
+    "duration_seconds": 80.772924,
+    "usage": {
+     "input_tokens": 82870,
+     "output_tokens": "{{TOKENS}}",
+     "thinking_tokens": 17863,
+     "cache_read_tokens": 0,
+     "total_tokens": 104739
+    }
+   }
+  },
+  {
+   "event": "step_update",
+   "step_update": {
+    "conversation_id": "00000000-0000-4000-8000-0000000000aa",
+    "step_index": 2,
+    "state": "DONE",
+    "step_type": "finish",
+    "duration_seconds": 0.758999
+   }
+  },
+  {
+   "event": "result",
+   "result": {
+    "conversation_id": "00000000-0000-4000-8000-0000000000aa",
+    "status": "SUCCESS",
+    "response": "{{TEXTO}}",
+    "duration_seconds": 82.021656,
+    "num_turns": 1,
+    "structured_output": "{{OBJETO}}",
+    "json_schema": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "nada_relevante",
+      "resumo",
+      "conversa_simplificada",
+      "itens_novos",
+      "mudancas",
+      "handoff"
+     ],
+     "properties": {
+      "nada_relevante": {
+       "type": "boolean"
+      },
+      "resumo": {
+       "type": "string",
+       "maxLength": 80
+      },
+      "conversa_simplificada": {
+       "type": "string"
+      },
+      "itens_novos": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "ref",
+         "tipo",
+         "texto",
+         "origem",
+         "situacao",
+         "recomendacao",
+         "depende_de"
+        ],
+        "properties": {
+         "ref": {
+          "type": "string",
+          "pattern": "^N[0-9]+$"
+         },
+         "tipo": {
+          "enum": [
+           "D",
+           "F",
+           "PD"
+          ]
+         },
+         "texto": {
+          "type": "string",
+          "minLength": 1
+         },
+         "origem": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+           "type": "string"
+          }
+         },
+         "situacao": {
+          "type": "string"
+         },
+         "recomendacao": {
+          "type": "string"
+         },
+         "depende_de": {
+          "type": "string"
+         }
+        }
+       }
+      },
+      "mudancas": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "id",
+         "situacao",
+         "origem"
+        ],
+        "properties": {
+         "id": {
+          "type": "string"
+         },
+         "situacao": {
+          "type": "string"
+         },
+         "origem": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+           "type": "string"
+          }
+         }
+        }
+       }
+      },
+      "handoff": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "objetivo",
+        "pautas_e_estado",
+        "proximo_passo",
+        "decisoes_e_autorizacoes",
+        "restricoes",
+        "descobertas",
+        "pendencias",
+        "lacunas",
+        "como_retomar"
+       ],
+       "properties": {
+        "objetivo": {
+         "type": "string"
+        },
+        "pautas_e_estado": {
+         "type": "string"
+        },
+        "proximo_passo": {
+         "type": "string"
+        },
+        "decisoes_e_autorizacoes": {
+         "type": "string"
+        },
+        "restricoes": {
+         "type": "string"
+        },
+        "descobertas": {
+         "type": "string"
+        },
+        "pendencias": {
+         "type": "string"
+        },
+        "lacunas": {
+         "type": "string"
+        },
+        "como_retomar": {
+         "type": "string"
+        }
+       }
+      }
+     }
+    },
+    "usage": {
+     "input_tokens": 82870,
+     "output_tokens": "{{TOKENS}}",
+     "thinking_tokens": 17863,
+     "cache_read_tokens": 0,
+     "total_tokens": 104739
+    }
+   }
   }
- }
+ ]
 }
