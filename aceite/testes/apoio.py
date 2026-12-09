@@ -387,11 +387,15 @@ class Conversa:
     def data(self):
         """Data da pasta da conversa (R02). Quando o histórico não tem hora por linha (`"sem_hora": true`, editor do
         Grok Build), a 1ª mensagem tem a hora da 1ª verificação que leu a linha (R28), e a data vem do registro de
-        verificações, no fuso dos testes (UTC). Antes dessa verificação, vale a data do caso."""
+        verificações, no fuso dos testes (UTC). Sem esse registro, como depois de uma verificação interrompida, vale a
+        data da única pasta `conversas/*-<código>` que existe. Sem registro e sem pasta, vale a data do caso."""
         if self.caso and self.caso.get("sem_hora"):
             for linha in self.amb.verificacoes():
                 if linha.get("tipo") == "verificacao" and linha.get("conversa") in (self.conversa, self.codigo):
                     return linha["data"][:10]
+            pastas = list((self.amb.doc / TEXTO["conversas"]).glob("*-" + self.codigo))
+            if len(pastas) == 1:
+                return pastas[0].name[:10]
         return self._data
 
     @property

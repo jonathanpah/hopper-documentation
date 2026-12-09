@@ -23,7 +23,7 @@ Registro durável da execução da spec (`SPEC.md`, decisão C21). Só dados sin
 
 ## Próximo passo
 
-Fazer U8 (repositório, pacotes e documentação). A pergunta 3 de `perguntas.md` (D4, T47) espera a resposta de Jonathan; com o "sim", o critério é corrigido e a sessão do MacBook envia a marca `criterios-v3.0.0-3`.
+Fazer U8 (repositório, pacotes e documentação). Com a autorização da pergunta 3, D4 foi corrigido em `aceite/testes/apoio.py`, e a sessão do MacBook envia a marca `criterios-v3.0.0-3` para o commit da correção.
 
 ## Pendências para a U10
 
@@ -32,6 +32,7 @@ Fazer U8 (repositório, pacotes e documentação). A pergunta 3 de `perguntas.md
 - Marca `criterios-v3.0.0-1`: autorizada por Jonathan em 2026-12-09 10:00 UTC (pergunta 1) e enviada pela sessão do MacBook (objeto 783bbad38e8d006251f2f599c9044db3b0ef7884, commit 8b61a29aa82df08271e442755c7f93184882c4ce). Vale para U5 a U10, e a descrição do PR deve citá-la junto com `criterios-v3.0.0`.
 - A sessão do executor na nuvem não envia marcas (HTTP 403 em 2026-12-09; o envio à branch de trabalho passa). A marca `criterios-v3.0.0` saiu pela sessão do MacBook, com a autorização escrita de Jonathan. A marca `v3.0.0` pode seguir o mesmo caminho, com o "sim" próprio dela.
 - Marca `criterios-v3.0.0-2`: autorizada por Jonathan em 2026-12-09 10:37 UTC (pergunta 2), para a descrição da skill, e enviada pela sessão do MacBook (objeto 1c6590effd55d4d9402a46f43d6c3ab987f36307, commit 9570eb39e930ca650c1e8195034bc8079f5560b8). Vale a partir de U6, e a descrição do PR deve citá-la junto com as outras 2.
+- Marca `criterios-v3.0.0-3`: autorizada por Jonathan em 2026-12-09 12:51 UTC (pergunta 3), para a data da pasta da conversa em T47 (D4). Vale a partir de U8, e a descrição do PR deve citá-la junto com as outras 3. O objeto e o commit entram aqui depois do envio.
 - R42: o texto de R42 não limita a reutilização do identificador à conversa, e os testes congelados T36 e T45 exigem a reutilização só dentro dela. A entrega segue os testes (G03, decisão de U5 em `decisoes.md`). Na U10, Jonathan decide se o texto de R42 muda.
 
 ## Bloqueios
