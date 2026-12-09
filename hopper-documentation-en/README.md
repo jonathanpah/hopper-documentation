@@ -37,9 +37,9 @@ docs-by-hopper-documentation/
 
 ## How it runs
 
-- **At the end of each turn.** The tool's end-of-turn hook starts a check in a separate process and exits right away, without delaying the tool. The check reads only the new part of the history and adds up the estimated volume in tokens. When the pending volume goes over the limit, 150 thousand tokens by default, it runs. The run copies the new messages to document 2 and calls the model for documents 3 to 7.
+- **At the end of each turn.** The tool's end-of-turn hook starts a check in a separate process and exits right away, without delaying the tool. The check reads only the new part of the history and adds up the estimated volume in tokens. When the pending volume goes over the limit, 150 thousand tokens by default, it starts a run. The run copies the new messages to document 2 and calls the model for documents 3 to 7.
 - **On request.** When you ask to document or record the conversation, save progress or write a handoff, the skill runs the `pedido` command. It answers with 1 line and does not wait. The run happens at the end of the response, without waiting for the limit.
-- **Another conversation, on request.** By the 8-letter code shown in the index, as in "document conversation b2b21be3". The conversation must have run on the same machine and in the same account.
+- **Another conversation, on request.** By the conversation code shown in the index, with 8 characters (12 when the 8-character code repeats in the folder), as in "document conversation b2b21be3". The conversation must have run on the same machine and in the same account.
 - **Version 2.x folders.** In a folder created by `hopper-documentation-anth` or `hopper-documentation-openai` 2.x, the program keeps the files, continues the numbering and continues document 2 of the Claude Code conversations. The `docs-by-hopper-documentation-openai/` folder stays as it is. A Codex conversation already documented there gets a new folder in `docs-by-hopper-documentation/`, copied from the 1st message.
 
 A failed run is recorded in document 1 and in the data folder. The next run by limit only starts 30 minutes after the failure, and a request runs right away.
@@ -49,7 +49,7 @@ A failed run is recorded in document 1 and in the data folder. The next run by l
 - macOS or Linux.
 - Python 3.9 or newer, standard library only.
 - The conversation's tool, signed in, with access to the model in the table above through your account.
-- For Grok Build, Claude Code too, because the Grok Build terminal and editor load the plugin installed in Claude Code.
+- For Grok Build, Claude Code too, because the Grok Build terminal and editor load the plugin installed in Claude Code. The `grok` executable writes the documents of Grok Build conversations, also for those who use only the editor.
 
 ## Installation
 
@@ -71,7 +71,7 @@ Install it in each tool you use. Both language versions install under the same n
 | --- | --- | --- |
 | Claude Code | `claude plugin marketplace add "$PACKAGE"` and `claude plugin install hopper-documentation@hopper-documentation` | `claude plugin details hopper-documentation@hopper-documentation` shows the skill and the `Stop` hook. |
 | Codex | `codex plugin marketplace add "$PACKAGE"` and `codex plugin add hopper-documentation@hopper-documentation`. Then open Codex, go to `/hooks` and approve this plugin's hook. | `/hooks` shows the approved hook, and the skills list shows `hopper-documentation`. |
-| Grok Build, terminal and editor | The Claude Code commands. Grok Build loads the Claude Code plugin. | The Grok Build skills list shows `hopper-documentation`. |
+| Grok Build, terminal and editor | The Claude Code commands. Grok Build loads the Claude Code plugin. | In the terminal, `grok inspect` lists this plugin's `Stop` hook. In both, the skills list shows `hopper-documentation`. |
 | Antigravity | `agy plugin validate "$PACKAGE"` and `agy plugin install "$PACKAGE"` | `agy plugin list` shows the plugin. |
 
 If a session of the tool was already open, open a new session. Then run the `config` command and check the data folder, the limit and the executables.
@@ -80,26 +80,26 @@ If a session of the tool was already open, open a new session. Then run the `con
 python3 "$PACKAGE/skills/hopper-documentation/scripts/hopper_documentation.py" config
 ```
 
-**Update.** Clone the new version as above, switch the `atual` link and update in each tool. In Claude Code and Grok Build, `claude plugin marketplace update hopper-documentation` and `claude plugin update hopper-documentation@hopper-documentation`. In Codex and Antigravity, run `codex plugin add` and `agy plugin install` again. If the installed version does not change, remove it and install it again.
+**Update.** Clone the new version as above, switch the `atual` link and update in each tool. In Claude Code and Grok Build, `claude plugin marketplace update hopper-documentation` and `claude plugin update hopper-documentation@hopper-documentation`. In Codex and Antigravity, remove and install again with the commands above. In Codex, check afterwards in `/hooks` that the hook is still approved.
 
-**Remove.** In Claude Code and Grok Build, `claude plugin uninstall hopper-documentation@hopper-documentation`. In Codex, `codex plugin remove hopper-documentation@hopper-documentation`. In Antigravity, `agy plugin uninstall` with the name that `agy plugin list` shows. The documents written in the projects and the data folder remain.
+**Remove.** In Claude Code and Grok Build, `claude plugin uninstall hopper-documentation@hopper-documentation`. In Codex, `codex plugin remove hopper-documentation@hopper-documentation`. In Antigravity, `agy plugin uninstall hopper-documentation`. The documents written in the projects and the data folder remain.
 
-**Coming from version 2.x.** First uninstall `hopper-documentation-anth` from Claude Code and `hopper-documentation-openai` from Codex, and remove their marketplaces. The version 2.x data and documentation folders stay as they are.
+**Coming from version 2.x.** First uninstall the 2.x versions. In Claude Code, use `--keep-data`, because without it Claude Code deletes the plugin's data folder. The commands are `claude plugin uninstall --keep-data hopper-documentation-anth@hopper-documentation-anth` and `claude plugin marketplace remove hopper-documentation-anth`. In Codex, `codex plugin remove hopper-documentation-openai@hopper-documentation-openai`, which keeps the data folder, and remove the `hopper-documentation-openai` marketplace. The version 2.x documentation folders stay as they are.
 
 ## Configuration
 
-The data folder is `~/.local/state/hopper-documentation/`, or `$XDG_STATE_HOME/hopper-documentation/` when that variable is set. The `config.json` file in that folder accepts 3 fields, all optional.
+The data folder is `~/.local/state/hopper-documentation/`, or `$XDG_STATE_HOME/hopper-documentation/` when that variable is set. The `HOPPER_DOCUMENTATION_DADOS` variable, when set, picks another folder and takes precedence over both. The `config.json` file in that folder accepts 3 fields, all optional.
 
 ```json
 {
   "limite_tokens": 150000,
-  "limites_por_pasta": {"~/projects/report": 300000},
+  "limites_por_pasta": {"/Users/user/projects/report": 300000},
   "executaveis": {"claude": "/opt/homebrew/bin/claude"}
 }
 ```
 
 - `limite_tokens`: pending volume, in estimated tokens, that starts a run. A higher limit makes fewer model calls, with documents updated less often.
-- `limites_por_pasta`: limit for a project folder and its subfolders. The longest folder that contains the project applies.
+- `limites_por_pasta`: limit for a project folder and its subfolders, with the absolute path, without `~`. The longest folder that contains the project applies.
 - `executaveis`: path of `claude`, `codex`, `grok` or `agy`. Use it when the hook runs without the terminal's `PATH` and the `config` command shows `not found`.
 
 A new value applies from the next check. An invalid field falls back to the default value, and the reason goes to the check log.
@@ -117,7 +117,7 @@ The data folder also keeps the logs `verificacoes.jsonl` (1 line per check, with
 - Each run with new content makes at least 1 model call through your account and uses your plan's quota. In operation, each conversation makes about 1 call every 150 thousand estimated tokens, plus requests. The Grok writer spends more. To make fewer calls, raise `limite_tokens`.
 - A new part with more than 300 thousand characters is split into parts, with 1 call per part. Each call's input has a cap per tool, and a message larger than the cap goes to the model cut, with a notice. Document 2 keeps the whole message.
 - The tools delete old histories. Claude Code deletes terminal sessions older than 30 days, by default. A run on request for a deleted conversation fails with the reason `history not found`.
-- The history format is internal to each tool and may change. In that case, the check records `history format not recognized` and does not write to the documents.
+- The history format is internal to each tool and may change. In that case, the check log records `formato do histórico não reconhecido` (the log's fixed values are in Portuguese), and nothing is written to the documents.
 - A tool update may ask for the hook's approval again, and the hook stops running without notice. Run the `config` command now and then, because it shows the date of each tool's last hook.
 - 1 run per conversation at a time. A request that arrives during a run runs right after it, because the check that finishes reads the new part of the history again.
 

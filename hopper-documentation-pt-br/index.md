@@ -6,8 +6,8 @@
 - [Interface da skill no Codex](skills/hopper-documentation/agents/openai.yaml).
 - [Programa](skills/hopper-documentation/scripts/hopper_documentation.py): gatilho, verificação, cópia para o documento 2, ocultação de segredos, chamada ao modelo, validação, gravação e índice.
 - Adaptadores, 1 por ferramenta, com a leitura do histórico e a chamada ao modelo: [Claude Code](skills/hopper-documentation/scripts/claude_code.py), [Codex](skills/hopper-documentation/scripts/codex.py), [Grok Build](skills/hopper-documentation/scripts/grok_build.py) e [Antigravity](skills/hopper-documentation/scripts/antigravity.py).
-- Gatilhos de fim de turno: [Claude Code e terminal do Grok Build](hooks/claude-code.json), [Codex](hooks/codex.json), [editor do Grok Build](hooks/grok-build-editor.json) e [Antigravity](hooks.json).
-- Manifestos do plugin: [Claude Code](.claude-plugin/plugin.json), [Codex](.codex-plugin/plugin.json), [editor do Grok Build](.cursor-plugin/plugin.json) e [Antigravity](.antigravity-plugin/plugin.json).
+- Gatilhos de fim de turno: [Claude Code e Grok Build, terminal e editor](hooks/claude-code.json), [Codex](hooks/codex.json) e [Antigravity](hooks.json). O [gatilho do plugin próprio do editor do Grok Build](hooks/grok-build-editor.json) fica para quem instala o pacote direto no editor. A instalação pelo Claude Code não o usa.
+- Manifestos do plugin: [Claude Code e Grok Build](.claude-plugin/plugin.json), [Codex](.codex-plugin/plugin.json), [plugin próprio do editor do Grok Build](.cursor-plugin/plugin.json) e [Antigravity](.antigravity-plugin/plugin.json).
 - Catálogos: [Claude Code](.claude-plugin/marketplace.json) e [Codex](.agents/plugins/marketplace.json).
 - [Como contribuir](CONTRIBUTING.md), [política de segurança](SECURITY.md), [código de conduta](CODE_OF_CONDUCT.md) e [licença MIT](LICENSE).
 - [Índice do repositório](../index.md), com a especificação, os testes e o registro de mudanças.

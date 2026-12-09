@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Confere os 2 pacotes do hopper-documentation (SPEC.md, Anexo C, R48 e R50).
 
-Confere que os 2 pacotes têm os arquivos do inventário, que os arquivos de `scripts/` são iguais nos 2 pacotes exceto a
-linha `LANGUAGE`, que os 4 manifestos de cada pacote têm o nome `hopper-documentation` e a versão `3.0.0` e que os
+Confere que os 2 pacotes têm os arquivos do inventário, inclusive os 3 que só o pacote em português tem, que os
+arquivos de `scripts/` são iguais nos 2 pacotes exceto a linha `LANGUAGE`, que os 4 manifestos de cada pacote têm o nome `hopper-documentation` e a versão `3.0.0` e que os
 arquivos JSON do repositório são válidos. Sai com código 0 quando tudo confere e com código 1 quando algo falha, com a
 lista do que falhou. Só biblioteca padrão, Python 3.9 ou mais novo.
 """
@@ -42,11 +42,13 @@ INVENTARIO_DO_PACOTE = (
     "skills/hopper-documentation/scripts/grok_build.py",
     "skills/hopper-documentation/scripts/antigravity.py",
 )
+# O Anexo C põe estes 3 arquivos só no pacote em português; os do pacote em inglês são os da raiz.
+SO_DO_PT_BR = ("CODE_OF_CONDUCT.md", "CONTRIBUTING.md", "SECURITY.md")
 MANIFESTOS = (".claude-plugin/plugin.json", ".codex-plugin/plugin.json", ".cursor-plugin/plugin.json",
               ".antigravity-plugin/plugin.json")
 SCRIPTS = "skills/hopper-documentation/scripts"
 LINHA_DO_IDIOMA = re.compile(r'^LANGUAGE = "[a-z-]+"$')
-FORA_DA_BUSCA = {".git", "__pycache__", "build"}
+FORA_DA_BUSCA = {".git", "__pycache__"}
 
 
 def arquivos_faltando():
@@ -56,6 +58,9 @@ def arquivos_faltando():
             caminho = caminho.replace("<regras>", regras).replace("<modelos>", modelos)
             if not (RAIZ / pacote / caminho).is_file():
                 falhas.append(f"{pacote}/{caminho}: arquivo ausente")
+    for caminho in SO_DO_PT_BR:
+        if not (RAIZ / PACOTES[0][0] / caminho).is_file():
+            falhas.append(f"{PACOTES[0][0]}/{caminho}: arquivo ausente")
     return falhas
 
 
@@ -63,7 +68,9 @@ def scripts_diferentes():
     """R48: os arquivos de `scripts/` são os mesmos nos 2 pacotes, exceto a linha `LANGUAGE` do programa."""
     falhas = []
     pastas = [RAIZ / pacote / SCRIPTS for pacote, _, _ in PACOTES]
-    nomes = [sorted(p.name for p in pasta.glob("*") if p.is_file()) if pasta.is_dir() else [] for pasta in pastas]
+    nomes = [sorted(str(p.relative_to(pasta)) for p in pasta.rglob("*")
+                    if p.is_file() and "__pycache__" not in p.relative_to(pasta).parts) if pasta.is_dir() else []
+             for pasta in pastas]
     if nomes[0] != nomes[1]:
         falhas.append(f"{SCRIPTS}: arquivos diferentes nos 2 pacotes ({nomes[0]} e {nomes[1]})")
     for nome in sorted(set(nomes[0]) & set(nomes[1])):

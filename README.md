@@ -23,4 +23,4 @@ Version 3.0.0 replaces `hopper-documentation-anth` and `hopper-documentation-ope
 
 A versão 3.0.0 substitui o `hopper-documentation-anth` e o `hopper-documentation-openai` 2.1.0. Veja o [registro de mudanças](CHANGELOG.md).
 
-[Document index / Índice documental](index.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [MIT License](LICENSE)
+[Document index / Índice documental](index.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Como contribuir](hopper-documentation-pt-br/CONTRIBUTING.md) · [Segurança](hopper-documentation-pt-br/SECURITY.md) · [Código de conduta](hopper-documentation-pt-br/CODE_OF_CONDUCT.md) · [MIT License](LICENSE)

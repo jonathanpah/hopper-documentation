@@ -3,8 +3,10 @@
 O pacote vem de `HOPPER_DOCUMENTATION_PACOTE`, como nos testes de aceite; o padrão é o pacote em português. A pasta
 de dados fica em uma pasta temporária criada aqui, para que nenhum teste grave na pasta pessoal.
 """
+import atexit
 import importlib.util
 import os
+import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -17,6 +19,7 @@ if not PACOTE.is_absolute():
 IDIOMA = "en" if PACOTE.name.endswith("-en") else "pt-br"
 SCRIPTS = PACOTE / "skills" / "hopper-documentation" / "scripts"
 DADOS = Path(tempfile.mkdtemp(prefix="hopper-executor-"))
+atexit.register(shutil.rmtree, str(DADOS), True)
 os.environ["HOPPER_DOCUMENTATION_DADOS"] = str(DADOS)
 os.environ["HOPPER_DOCUMENTATION_ESCALA_DE_TEMPO"] = "0"
 sys.dont_write_bytecode = True

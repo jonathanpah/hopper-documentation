@@ -39,7 +39,7 @@ docs-by-hopper-documentation/
 
 - **No fim de cada turno.** O gatilho de fim de turno da ferramenta inicia uma verificação em processo separado e sai em seguida, sem atrasar a ferramenta. A verificação lê só a parte nova do histórico e soma o volume estimado em tokens. Quando o volume pendente passa do limite, 150 mil tokens por padrão, ela faz a rodada. A rodada copia as mensagens novas para o documento 2 e chama o modelo para os documentos 3 a 7.
 - **A pedido.** Quando você pede para documentar ou registrar a conversa, salvar o progresso ou fazer um handoff, a skill roda o comando `pedido`. Ele responde com 1 linha e não espera. A rodada roda no fim da resposta, sem esperar o limite.
-- **Outra conversa, a pedido.** Pelo código de 8 letras que aparece no índice, como em "documente a conversa b2b21be3". A conversa precisa ter rodado na mesma máquina e na mesma conta.
+- **Outra conversa, a pedido.** Pelo código da conversa que aparece no índice, com 8 caracteres (12 quando o código de 8 se repete na pasta), como em "documente a conversa b2b21be3". A conversa precisa ter rodado na mesma máquina e na mesma conta.
 - **Pastas da versão 2.x.** Em uma pasta criada pelo `hopper-documentation-anth` ou pelo `hopper-documentation-openai` 2.x, o programa mantém os arquivos, continua a numeração e continua o documento 2 das conversas do Claude Code. A pasta `docs-by-hopper-documentation-openai/` fica como está. Uma conversa do Codex já documentada nela ganha uma pasta nova em `docs-by-hopper-documentation/`, copiada desde a 1ª mensagem.
 
 Uma rodada que falha fica registrada no documento 1 e na pasta de dados. A próxima rodada pelo limite só começa 30 minutos depois da falha, e um pedido roda na hora.
@@ -49,7 +49,7 @@ Uma rodada que falha fica registrada no documento 1 e na pasta de dados. A próx
 - macOS ou Linux.
 - Python 3.9 ou mais novo, só com a biblioteca padrão.
 - A ferramenta da conversa, com login e acesso ao modelo da tabela acima pela sua conta.
-- No Grok Build, também o Claude Code, porque o terminal e o editor do Grok Build carregam o plugin instalado no Claude Code.
+- No Grok Build, também o Claude Code, porque o terminal e o editor do Grok Build carregam o plugin instalado no Claude Code. O executável `grok` escreve os documentos das conversas do Grok Build, inclusive para quem usa só o editor.
 
 ## Instalação
 
@@ -71,7 +71,7 @@ Instale em cada ferramenta que você usa. As 2 versões de idioma se instalam co
 | --- | --- | --- |
 | Claude Code | `claude plugin marketplace add "$PACOTE"` e `claude plugin install hopper-documentation@hopper-documentation` | `claude plugin details hopper-documentation@hopper-documentation` mostra a skill e o gatilho `Stop`. |
 | Codex | `codex plugin marketplace add "$BASE/atual"` e `codex plugin add hopper-documentation@hopper-documentation`. Depois, abra o Codex, entre em `/hooks` e aprove o gatilho deste plugin. | `/hooks` mostra o gatilho aprovado, e a lista de skills mostra `hopper-documentation`. |
-| Grok Build, terminal e editor | Os comandos do Claude Code. O Grok Build carrega o plugin do Claude Code. | A lista de skills do Grok Build mostra `hopper-documentation`. |
+| Grok Build, terminal e editor | Os comandos do Claude Code. O Grok Build carrega o plugin do Claude Code. | No terminal, `grok inspect` lista o gatilho `Stop` deste plugin. Nos 2, a lista de skills mostra `hopper-documentation`. |
 | Antigravity | `agy plugin validate "$PACOTE"` e `agy plugin install "$PACOTE"` | `agy plugin list` mostra o plugin. |
 
 Se uma sessão da ferramenta já estava aberta, abra uma sessão nova. Depois, rode o comando `config` e confira a pasta de dados, o limite e os executáveis.
@@ -80,26 +80,26 @@ Se uma sessão da ferramenta já estava aberta, abra uma sessão nova. Depois, r
 python3 "$PACOTE/skills/hopper-documentation/scripts/hopper_documentation.py" config
 ```
 
-**Atualizar.** Clone a versão nova como acima, troque o link `atual` e atualize em cada ferramenta. No Claude Code e no Grok Build, `claude plugin marketplace update hopper-documentation` e `claude plugin update hopper-documentation@hopper-documentation`. No Codex e no Antigravity, rode de novo `codex plugin add` e `agy plugin install`. Se a versão instalada não mudar, remova e instale de novo.
+**Atualizar.** Clone a versão nova como acima, troque o link `atual` e atualize em cada ferramenta. No Claude Code e no Grok Build, `claude plugin marketplace update hopper-documentation` e `claude plugin update hopper-documentation@hopper-documentation`. No Codex e no Antigravity, remova e instale de novo com os comandos acima. No Codex, confira depois em `/hooks` que o gatilho continua aprovado.
 
-**Remover.** No Claude Code e no Grok Build, `claude plugin uninstall hopper-documentation@hopper-documentation`. No Codex, `codex plugin remove hopper-documentation@hopper-documentation`. No Antigravity, `agy plugin uninstall` com o nome que `agy plugin list` mostra. Os documentos gravados nos projetos e a pasta de dados ficam.
+**Remover.** No Claude Code e no Grok Build, `claude plugin uninstall hopper-documentation@hopper-documentation`. No Codex, `codex plugin remove hopper-documentation@hopper-documentation`. No Antigravity, `agy plugin uninstall hopper-documentation`. Os documentos gravados nos projetos e a pasta de dados ficam.
 
-**Vindo da versão 2.x.** Desinstale antes o `hopper-documentation-anth` do Claude Code e o `hopper-documentation-openai` do Codex, e remova os catálogos deles. As pastas de dados e de documentação da versão 2.x ficam como estão.
+**Vindo da versão 2.x.** Desinstale antes as versões 2.x. No Claude Code, use `--keep-data`, porque sem ele o Claude Code apaga a pasta de dados do plugin. Os comandos são `claude plugin uninstall --keep-data hopper-documentation-anth@hopper-documentation-anth` e `claude plugin marketplace remove hopper-documentation-anth`. No Codex, `codex plugin remove hopper-documentation-openai@hopper-documentation-openai`, que mantém a pasta de dados, e remova o catálogo `hopper-documentation-openai`. As pastas de documentação da versão 2.x ficam como estão.
 
 ## Configuração
 
-A pasta de dados fica em `~/.local/state/hopper-documentation/`, ou em `$XDG_STATE_HOME/hopper-documentation/` quando essa variável existe. O arquivo `config.json` dessa pasta aceita 3 campos, todos opcionais.
+A pasta de dados fica em `~/.local/state/hopper-documentation/`, ou em `$XDG_STATE_HOME/hopper-documentation/` quando essa variável existe. A variável `HOPPER_DOCUMENTATION_DADOS`, quando existe, escolhe outra pasta e vale antes das 2. O arquivo `config.json` dessa pasta aceita 3 campos, todos opcionais.
 
 ```json
 {
   "limite_tokens": 150000,
-  "limites_por_pasta": {"~/projetos/relatorio": 300000},
+  "limites_por_pasta": {"/Users/user/projetos/relatorio": 300000},
   "executaveis": {"claude": "/opt/homebrew/bin/claude"}
 }
 ```
 
 - `limite_tokens`: volume pendente, em tokens estimados, que dispara a rodada. Um limite maior faz menos chamadas ao modelo, com documentos atualizados com menos frequência.
-- `limites_por_pasta`: limite de uma pasta de projeto e das subpastas dela. Vale a pasta mais longa que contém o projeto.
+- `limites_por_pasta`: limite de uma pasta de projeto e das subpastas dela, com o caminho absoluto, sem `~`. Vale a pasta mais longa que contém o projeto.
 - `executaveis`: caminho de `claude`, `codex`, `grok` ou `agy`. Use quando o gatilho roda sem o `PATH` do terminal e o comando `config` mostra `não encontrado`.
 
 Um valor novo vale a partir da verificação seguinte. Um campo inválido volta ao valor padrão, e o motivo fica no registro de verificações.

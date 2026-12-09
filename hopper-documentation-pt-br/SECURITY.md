@@ -37,4 +37,4 @@ A aplicação desses limites também depende das permissões e do isolamento (sa
 
 ## Versões e tratamento
 
-Identifique a versão que você usou. Jonathan Honorio analisa os relatos pelo canal privado. As versões confirmadas como afetadas e as correções podem ser documentadas em mudanças do repositório, lançamentos ou avisos de segurança. Não há garantia de prazo para resposta ou correção.
+Identifique a versão que você usou. Jonathan Honorio analisa os relatos pelo canal privado. As versões confirmadas como afetadas e as correções podem ser documentadas em mudanças do repositório, lançamentos ou avisos de segurança. Não existe garantia de prazo para resposta ou correção.
