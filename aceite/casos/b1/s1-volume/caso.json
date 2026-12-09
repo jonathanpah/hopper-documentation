@@ -1,0 +1,15 @@
+{
+ "_descricao": "Caso de verificação de S1 (C29), capturado em U1, item 7, no Claude Code (MacBook, 2026-12-08), pelas mensagens de captura do Anexo B, limpo pelas regras de C29 (caminhos, e-mails e contas trocados, e os textos que citam serviços de terceiros ou trazem resultado de comando fora da pasta de teste trocados por um texto fixo) e pela limpeza de T55 (2 imagens trocadas por uma imagem mínima, 28 scripts em base64 de um gatilho de terceiros trocados por [oculto] e o escape \\u do JSON no nome de 23 campos, sem mudar o volume). historico.jsonl tem as mensagens 1 a 6 e prova a leitura do volume (R09) e do pedido (R17) no formato real do Claude Code. O volume foi contado por aceite/volume.py. Este arquivo só descreve o caso para os testes.",
+ "superficie": "claude-code",
+ "conversa": "16238f50-0f66-4255-9df3-0d8562a24243",
+ "codigo": "16238f50",
+ "data": "2026-12-09",
+ "historico": "historico.jsonl",
+ "pedido_no_historico": true,
+ "volume": {
+  "caracteres": 4912,
+  "imagens": 1,
+  "tokens_estimados": 7233,
+  "fonte": "aceite/volume.py no historico.jsonl deste caso (SPEC.md, Anexo B, B6)"
+ }
+}

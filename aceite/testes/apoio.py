@@ -214,6 +214,19 @@ def corpo_do_documento_2(texto):
     return texto[m.start():] if m else ""
 
 
+HORA_SEM_HISTORICO = "AAAA-MM-DD HH:MM"
+
+
+def sem_hora_do_historico(texto, caso):
+    """Nos casos cujo histórico não tem hora por linha (`"sem_hora": true` no caso.json, editor do Grok Build), a hora
+    dos cabeçalhos é a da verificação que leu a linha (R28), e o arquivo esperado traz o marcador no lugar da data e
+    da hora. T28 confere a hora."""
+    if not caso.get("sem_hora"):
+        return texto
+    return re.sub(r"^(## M\d+-\S+ · )\d{4}-\d{2}-\d{2} \d{2}:\d{2} ", r"\g<1>" + HORA_SEM_HISTORICO + " ", texto,
+                  flags=re.M)
+
+
 def mensagens(texto):
     """Mensagens do documento 2: lista de (id, cabeçalho, registros, corpo)."""
     return re.findall(r"^## (M\d+-\S+) · ([^\n]+)\n<!-- registros: ([^\n]+) -->\n\n(.*?)(?=^## M\d+-\S+ · |\Z)",
@@ -363,10 +376,21 @@ class Conversa:
         self.conversa = conversa
         self.codigo = codigo
         self.historico = Path(historico)
-        self.data = data
+        self._data = data
         self.caso = caso
         self.rollout = rollout
         self.dados_superficie = SUPERFICIES[superficie]
+
+    @property
+    def data(self):
+        """Data da pasta da conversa (R02). Quando o histórico não tem hora por linha (`"sem_hora": true`, editor do
+        Grok Build), a 1ª mensagem tem a hora da 1ª verificação que leu a linha (R28), e a data vem do registro de
+        verificações, no fuso dos testes (UTC). Antes dessa verificação, vale a data do caso."""
+        if self.caso and self.caso.get("sem_hora"):
+            for linha in self.amb.verificacoes():
+                if linha.get("tipo") == "verificacao" and linha.get("conversa") in (self.conversa, self.codigo):
+                    return linha["data"][:10]
+        return self._data
 
     @property
     def ferramenta(self):
@@ -735,8 +759,9 @@ class Ambiente:
 
     # Grok Build e Antigravity (S3 a S6).
     def historico_editor(self, conversa):
-        return (self.casa / ".cursor" / "projects" / pasta_codificada(self.projeto) / "agent-transcripts" /
-                conversa / (conversa + ".jsonl"))
+        # O editor tira o "-" do começo: /tmp/projeto-teste vira tmp-projeto-teste (U1, caso B1 de S4).
+        pasta = pasta_codificada(self.projeto).lstrip("-")
+        return self.casa / ".cursor" / "projects" / pasta / "agent-transcripts" / conversa / (conversa + ".jsonl")
 
     def historico_antigravity(self, conversa):
         return (self.casa / ".gemini" / "antigravity-cli" / "brain" / conversa / ".system_generated" / "logs" /

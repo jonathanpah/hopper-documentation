@@ -12,7 +12,7 @@ import time
 import unittest
 
 from apoio import (CASOS, IDIOMA, TEXTO, CasoDeAceite, assistente, caso, casos_b1, corpo_do_documento_2, entrada_b5,
-                   json_de, le, mensagens, registros_de, rollout_de_thread, usuario)
+                   json_de, le, mensagens, registros_de, rollout_de_thread, sem_hora_do_historico, usuario)
 from test_gatilho import altera_formato
 
 
@@ -50,7 +50,7 @@ class Copiador(CasoDeAceite):
                 self.sucesso(amb.rodada(c), "R20")
                 depois = c.d(2).read_bytes()
                 self.assertEqual(sha256_bytes(depois[:len(antes)]), sha256_bytes(antes), "R20: bytes anteriores mudaram")
-                self.assertEqual(depois[len(antes):].decode("utf-8").strip() + "\n",
+                self.assertEqual(sem_hora_do_historico(depois[len(antes):].decode("utf-8").strip() + "\n", c.caso),
                                  self.esperado(c, "esperado_segunda_rodada").lstrip("\n"), "R20")
                 amb.rodada(c)
                 self.assertEqual(c.d(2).read_bytes(), depois, "R20: verificação sem linhas novas mudou o documento")
@@ -102,7 +102,8 @@ class Copiador(CasoDeAceite):
                     TEXTO["titulo_d2"], c.codigo, TEXTO["conversa"], c.conversa, TEXTO["ferramenta_rotulo"],
                     c.ferramenta, TEXTO["pasta_do_projeto"], amb.projeto, TEXTO["fuso"]))
                 self.assertTrue(texto.startswith(cabecalho), "R21: cabeçalho\n" + texto[:400])
-                self.assertEqual(corpo_do_documento_2(texto), self.esperado(c), "R21: corpo")
+                self.assertEqual(sem_hora_do_historico(corpo_do_documento_2(texto), c.caso), self.esperado(c),
+                                 "R21: corpo")
 
     def test_R21_titulo_no_texto_nao_e_cabecalho(self):
         """T21: uma resposta com linhas "## " não quebra a numeração nem a retomada (achado do aceite do anth)."""
@@ -160,7 +161,7 @@ class Copiador(CasoDeAceite):
         f = TEXTO["ferramenta"]
         for linha in (f + "Bash · " + "x" * 120 + "\n", f + "Read · /tmp/a.txt\n", f + "Glob · **/*.py\n",
                       f + "WebFetch · https://exemplo.test/p\n", f + "Skill · hopper-documentation\n", f + "Semalvo\n",
-                      f + "Bash · " + comando.replace(b2["ocultos"][0], TEXTO["oculto"]) + "\n"):
+                      f + "Bash · " + b2["texto"].replace(b2["ocultos"][0], TEXTO["oculto"]) + "\n"):
             self.assertIn(linha, texto, "R22")
         self.assertNotIn("x" * 121, texto, "R22")
         self.assertNotIn("RESULTADO-QUE-NAO-ENTRA", texto, "R22")
@@ -422,7 +423,8 @@ class Copiador(CasoDeAceite):
                 amb = self.novo_ambiente()
                 c = amb.instala(nome)
                 amb.rodada(c)
-                self.assertEqual(corpo_do_documento_2(self.d2(c, "R27")), self.esperado(c), "R27")
+                self.assertEqual(sem_hora_do_historico(corpo_do_documento_2(self.d2(c, "R27")), c.caso),
+                                 self.esperado(c), "R27")
                 amb = self.novo_ambiente()
                 c = amb.instala(nome)
                 altera_formato(amb, c)

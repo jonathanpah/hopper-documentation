@@ -10,8 +10,10 @@ import time
 import unittest
 from pathlib import Path
 
-from apoio import (AMBIENTE_U1, CASOS, IDIOMA, RAIZ, TEXTO, CasoDeAceite, caso, casos_b1, entrada_b5, espera, grava_json,
-                   inventario, json_de, le, linhas_json, registros_de, rollout_de_thread, usuario, volume_esperado)
+from apoio import (AMBIENTE_U1, CASOS, IDIOMA, RAIZ, TEXTO, CasoDeAceite, caso, casos_b1, casos_de_volume,
+                   entrada_b5, espera, grava_json,
+                   inventario, json_de, le, linhas_json, registros_de, rollout_de_thread, sem_hora_do_historico, usuario,
+                   volume_esperado)
 
 PACOTES = ("hopper-documentation-pt-br", "hopper-documentation-en")
 SEM_ROOT = os.name == "posix" and os.geteuid() == 0
@@ -237,26 +239,34 @@ class Gatilho(CasoDeAceite):
 
     def test_R09_volume_de_cada_superficie(self):
         """T09: a verificação lê só a parte nova, soma o volume pela regra de B6 e grava a posição e o volume
-        pendente, sem chamar IA e sem gravar documentos."""
-        for nome in casos_b1():
+        pendente, sem chamar IA e sem gravar documentos. Os casos capturados em U1 (S3 a S5 e os casos de volume de
+        S1 e S2) trazem o comando `pedido` da mensagem 5 (Anexo B), e a mesma verificação faz a rodada (R17)."""
+        nomes = casos_b1() + [n for n in casos_de_volume() if n not in casos_b1()]
+        for nome in nomes:
             with self.subTest(caso=nome):
                 amb = self.novo_ambiente()
                 c = amb.instala(nome)
                 origem = c.rollout if c.superficie == "codex" else c.historico
                 esperado = c.caso.get("volume") or self.volume_do_caso(c, origem)
-                self.sucesso(amb.verificar(c.entrada()), "R09")
+                pedido = bool(c.caso.get("pedido_no_historico"))
+                self.sucesso(amb.verificar(c.entrada(), respostas=[amb.neutra()] if pedido else ()), "R09")
                 linha = self.ultima("R09", amb)
                 self.assertEqual(linha.get("resultado"), "ok", "R09")
                 for campo in ("caracteres", "imagens", "tokens_estimados"):
                     self.assertEqual(linha.get(campo), esperado[campo], "R09: " + campo)
-                self.assertEqual(linha.get("volume_pendente"), esperado["tokens_estimados"], "R09")
-                self.assertEqual(amb.chamadas(), [], "R09: a verificação chamou o redator")
-                self.assertFalse(amb.doc.exists(), "R09: a verificação gravou documentos")
+                if pedido:
+                    self.assertIs(linha.get("pedido"), True, "R17: pedido no histórico")
+                    self.assertEqual(linha.get("rodada"), "pedido", "R17")
+                else:
+                    self.assertEqual(linha.get("volume_pendente"), esperado["tokens_estimados"], "R09")
+                    self.assertEqual(amb.chamadas(), [], "R09: a verificação chamou o redator")
+                    self.assertFalse(amb.doc.exists(), "R09: a verificação gravou documentos")
+                pendente = linha.get("volume_pendente")
                 self.sucesso(amb.verificar(c.entrada()), "R09")
                 linha = self.ultima("R09", amb)
                 self.assertEqual(linha.get("resultado"), "sem linhas novas", "R09: a posição não foi gravada")
                 self.assertFalse(linha.get("tokens_estimados"), "R09")
-                self.assertEqual(linha.get("volume_pendente"), esperado["tokens_estimados"], "R09")
+                self.assertEqual(linha.get("volume_pendente"), pendente, "R09")
 
     def volume_do_caso(self, c, origem):
         if c.superficie == "grok-build-editor" and AMBIENTE_U1.get("fonte_do_volume_do_editor") == "banco":
@@ -401,7 +411,7 @@ class Gatilho(CasoDeAceite):
                 self.assertEqual(len(ids), len(set(ids)), "R13: mensagem copiada 2 vezes")
                 esperado = c.caso.get("esperado")
                 if esperado:
-                    corpo = texto[texto.index("## M1-"):]
+                    corpo = sem_hora_do_historico(texto[texto.index("## M1-"):], c.caso)
                     self.assertEqual(corpo, le(c.caso["pasta"] / esperado.format(idioma=IDIOMA)),
                                      "R13")
 
