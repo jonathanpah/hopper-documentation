@@ -14,7 +14,6 @@ INTERRUPCAO = "[Request interrupted by user"
 RELATO_DE_AGENTE = "Another Claude session sent a message:"
 RECUSA = "The user doesn't want to proceed"
 SYSTEM_REMINDER = re.compile(r"<system-reminder>.*?</system-reminder>", re.S)
-CAMPOS_DE_ALVO = ("description", "file_path", "path", "Path", "pattern", "url", "query", "skill", "command")
 BLOCOS_CONHECIDOS = ("text", "thinking", "tool_use", "tool_result", "image", "document", "redacted_thinking")
 VARIAVEIS_QUE_FICAM = ("CLAUDE_CONFIG_DIR", "CLAUDE_CODE_OAUTH_TOKEN")
 VARIAVEIS_LIGADAS = ("CLAUDE_CODE_SAFE_MODE", "CLAUDE_CODE_DISABLE_CLAUDE_MDS", "CLAUDE_CODE_DISABLE_AUTO_MEMORY")
@@ -153,16 +152,6 @@ def texto_de_blocos(blocos):
     return "\n\n".join(partes)
 
 
-def alvo_da_ferramenta(entrada):
-    if not isinstance(entrada, dict):
-        return ""
-    for campo in CAMPOS_DE_ALVO:
-        valor = entrada.get(campo)
-        if isinstance(valor, str) and valor.strip():
-            return N.ocultar(valor.strip().replace("\n", " "))[:N.LIMITE_DO_ALVO]
-    return ""
-
-
 def mensagem_de_usuario(registro):
     """Mensagem (autor, texto) de um registro do usuário, ou None quando ele não entra."""
     a = N.T["autores"]
@@ -217,7 +206,7 @@ def partes_do_assistente(registro):
         if bloco.get("type") == "text" and isinstance(bloco.get("text"), str) and bloco["text"].strip():
             partes.append(bloco["text"].strip())
         elif bloco.get("type") == "tool_use":
-            alvo = alvo_da_ferramenta(bloco.get("input"))
+            alvo = N.alvo_da_ferramenta(bloco.get("input"))
             nome = bloco.get("name") or "?"
             partes.append(f"{N.T['ferramenta']}{nome} · {alvo}" if alvo else f"{N.T['ferramenta']}{nome}")
     return partes

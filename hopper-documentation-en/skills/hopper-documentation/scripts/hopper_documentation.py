@@ -149,6 +149,9 @@ TEXTOS = {
         "motivo_catalogo": "catálogo de skills ou de servidores MCP do redator incompleto",
         "motivo_leitor": "o leitor do histórico do Codex não respondeu: {detalhe}",
         "motivo_app_server": "o app-server do Codex recusou {metodo}: {mensagem}",
+        "motivo_leitura_tardia": "linhas sem hora lidas depois do turno delas; vale a hora desta verificação",
+        "motivo_hora_da_copia": "linhas sem hora que nenhuma verificação leu; vale a hora desta cópia",
+        "motivo_ocupado": "histórico travado por outro processo",
     },
     "en": {
         "conversas": "conversations", "d1": "1-index.md", "d2": "2-full-conversation.md", "d3": "3-simplified-conversation.md",
@@ -232,6 +235,9 @@ TEXTOS = {
         "motivo_catalogo": "incomplete skill or MCP server catalog for the writer",
         "motivo_leitor": "the Codex history reader did not answer: {detalhe}",
         "motivo_app_server": "the Codex app-server refused {metodo}: {mensagem}",
+        "motivo_leitura_tardia": "lines without a time read after their turn; the time of this verification applies",
+        "motivo_hora_da_copia": "lines without a time that no verification read; the time of this copy applies",
+        "motivo_ocupado": "history locked by another process",
     },
 }
 T = TEXTOS[LANGUAGE]
@@ -286,6 +292,10 @@ class HistoricoNaoEncontrado(Exception):
 
 class FormatoNaoReconhecido(Exception):
     """O histórico existe, mas o leitor da superfície não reconhece o formato dele."""
+
+
+class HistoricoOcupado(Exception):
+    """O histórico existe, mas outro processo o mantém travado: nada avança, e a verificação seguinte lê de novo."""
 
 
 class DadosIndisponiveis(Exception):
@@ -807,6 +817,21 @@ class Contagem:
         return math.ceil(self.caracteres / divisor) + TOKENS_POR_IMAGEM * self.imagens
 
 
+CAMPOS_DE_ALVO = ("description", "file_path", "path", "Path", "pattern", "url", "query", "skill", "command")
+
+
+def alvo_da_ferramenta(entrada):
+    """Alvo da linha de ferramenta (Anexo B): o 1º campo da entrada que existir, na ordem de CAMPOS_DE_ALVO, em 1 linha,
+    com a ocultação de R23 e cortado em LIMITE_DO_ALVO caracteres."""
+    if not isinstance(entrada, dict):
+        return ""
+    for campo in CAMPOS_DE_ALVO:
+        valor = entrada.get(campo)
+        if isinstance(valor, str) and valor.strip():
+            return ocultar(valor.strip().replace("\n", " "))[:LIMITE_DO_ALVO]
+    return ""
+
+
 def codigo_do_pedido(comando):
     """None quando o comando não é o pedido de C09; "" para a própria conversa; senão o código de --conversa."""
     if not isinstance(comando, str) or not EXPRESSAO_DO_PEDIDO.search(comando):
@@ -1144,6 +1169,8 @@ def copiar(ctx):
         raise Falha(T["motivo_historico"])
     except FormatoNaoReconhecido:
         raise Falha(T["motivo_formato"])
+    except HistoricoOcupado:
+        raise Falha(T["motivo_ocupado"])
     pasta = pasta_da_conversa(ctx.pasta_doc, ctx.codigo)
     gravadas = Documento2(pasta / T["d2"]).mensagens() if pasta else []
     novos = registros
@@ -2120,6 +2147,27 @@ def ler_parte_nova(ident, adaptador, estado):
     return adaptador.ler(ident, estado.get("posicao", 0) if mesmo else 0, estado if mesmo else {})
 
 
+def horas_lidas(estado, leitura, data):
+    """R28: no histórico sem hora por linha, o leitor informa até onde leu (`hora_ate`) e de onde partiu
+    (`hora_desde`), e o estado guarda a hora desta verificação para as linhas até `hora_ate`. Uma leitura que parte do
+    início recomeça a lista. None quando o leitor não usa a regra ou não leu linhas."""
+    if "hora_ate" not in leitura or not leitura.get("linhas"):
+        return None
+    desde = leitura.get("hora_desde") or 0
+    anteriores = estado.get("horas_lidas") if isinstance(estado.get("horas_lidas"), list) else []
+    lista = [h for h in anteriores if isinstance(h, list) and len(h) == 2 and isinstance(h[0], int) and h[0] <= desde]
+    return lista + [[leitura["hora_ate"], data]]
+
+
+def mudancas_da_leitura(estado, leitura, data):
+    """Campos que o leitor devolve para o estado, além da posição e do volume."""
+    mudancas = dict(leitura.get("extra") or {})
+    horas = horas_lidas(estado, leitura, data)
+    if horas is not None:
+        mudancas["horas_lidas"] = horas
+    return mudancas
+
+
 def processar(ident, adaptador, config, linha):
     conversa = ident["conversa"]
     estado = ler_estado(conversa)
@@ -2133,6 +2181,10 @@ def processar(ident, adaptador, config, linha):
         linha["resultado"] = V_FORMATO
         linha["volume_pendente"] = estado.get("pendente", 0)
         return
+    except HistoricoOcupado:
+        linha["resultado"], linha["motivo"] = V_ERRO, T["motivo_ocupado"]
+        linha["volume_pendente"] = estado.get("pendente", 0)
+        return
     projeto = estado.get("projeto") or leitura.get("projeto") or ident["projeto"]
     if not projeto:
         linha["resultado"] = V_SEM_HISTORICO
@@ -2143,8 +2195,7 @@ def processar(ident, adaptador, config, linha):
     pasta_doc = Path(projeto) / PASTA_DOC
     mudancas = {"superficie": ident["superficie"], "projeto": str(projeto), "historico": ident["historico"],
                 "posicao": leitura["posicao"]}
-    if leitura.get("extra"):
-        mudancas.update(leitura["extra"])
+    mudancas.update(mudancas_da_leitura(estado, leitura, linha["data"]))
     if not estado.get("codigo"):
         codigo, observacao = calcular_codigo(conversa, pasta_doc)
         mudancas["codigo"] = codigo
@@ -2169,12 +2220,16 @@ def processar(ident, adaptador, config, linha):
         # Linhas gravadas durante a rodada: entram agora só quando trazem outro pedido (R17).
         try:
             seguinte = ler_parte_nova(ident, adaptador, estado)
-        except (HistoricoNaoEncontrado, FormatoNaoReconhecido):
+        except (HistoricoNaoEncontrado, FormatoNaoReconhecido, HistoricoOcupado):
             break
         if not seguinte.get("pedidos"):
             break
         extra = math.ceil(seguinte["caracteres"] / divisor) + TOKENS_POR_IMAGEM * seguinte["imagens"]
-        estado = gravar_estado(conversa, {"posicao": seguinte["posicao"], "pendente": (estado.get("pendente") or 0) + extra})
+        # As linhas gravadas durante a rodada valem a hora desta nova leitura, e não a do início da verificação (R28).
+        mudancas = mudancas_da_leitura(estado, seguinte, iso(agora()))
+        mudancas.update({"posicao": seguinte["posicao"], "pendente": (estado.get("pendente") or 0) + extra})
+        estado = gravar_estado(conversa, mudancas)
+        linha["motivo"] = juntar_motivos(linha["motivo"], seguinte.get("motivo", ""))
         linha["caracteres"] += seguinte["caracteres"]
         linha["imagens"] += seguinte["imagens"]
         linha["tokens_estimados"] += extra
