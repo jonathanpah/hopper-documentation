@@ -4,11 +4,11 @@ Explain the problem and what this change makes possible. Link the related issue 
 
 ## Changes
 
-Describe the changes a reviewer needs to understand. Identify any change to the content rules or to what the program writes explicitly.
+Describe the changes a reviewer needs to understand. Identify explicitly any change to the writing rules, the templates or what the program writes.
 
 ## Verification
 
-State what you checked, the observed result, and relevant host versions. Include the result of the unit tests. For wording-only edits, explain how you checked that the meaning was preserved.
+State what you checked, the observed result, and relevant tool versions. Include the result of `scripts/build.py`, the executor tests and the acceptance tests on both packages. For wording-only edits, explain how you checked that the meaning was preserved.
 
 ## Limitations
 

@@ -8,30 +8,30 @@ Abra a opção [Report a vulnerability](https://github.com/jonathanpah/hopper-do
 
 Não coloque suspeitas de vulnerabilidade nem detalhes de exploração em issues, discussões ou pull requests públicos até que a divulgação seja coordenada com o mantenedor. Use issues públicas para bugs comuns e propostas, e discussões para dúvidas gerais.
 
-Inclua:
+Inclua estes dados.
 
 - A tag da versão afetada ou o commit afetado e o arquivo, a regra ou a seção da documentação relevante.
-- O produto (Claude Code ou Codex, terminal ou aplicativo), a versão dele, o sistema operacional e o modelo configurado, sem detalhes privados da conta.
+- A ferramenta (Claude Code, Codex, terminal ou editor do Grok Build, ou Antigravity), a versão dela, o sistema operacional e o modelo redator, sem detalhes privados da conta.
 - Uma reprodução mínima, com dados sintéticos e recursos descartáveis.
 - O comportamento esperado e o observado, o impacto potencial e os eventuais limites das evidências.
 
-Não envie senhas, tokens de acesso, chaves privadas, históricos privados de conversa nem handoffs sem os dados sensíveis removidos. Teste apenas recursos que você tem autorização para usar.
+Não envie senhas, tokens de acesso, chaves privadas, históricos privados de conversa nem documentos com dados sensíveis. Teste apenas recursos que você tem autorização para usar.
 
 ## Escopo e expectativas de segurança
 
-Este repositório contém, em inglês e em português brasileiro, uma skill, um programa que roda como gatilho (hook) e a pedido, manifestos de plugin e documentação. Relatos relevantes incluem falhas que possam:
+Este repositório contém, em inglês e em português brasileiro, uma skill, um programa que roda pelo gatilho de fim de turno de cada ferramenta e a pedido, 1 adaptador por ferramenta, manifestos de plugin e documentação. São relevantes os relatos de falhas que possam fazer uma destas coisas.
 
-- expor credenciais ou conteúdo privado de conversas em handoffs, registros ou mensagens;
-- gravar em qualquer lugar que não seja a pasta `docs-by-hopper-documentation` do diretório de trabalho, o registro, o arquivo de trava ou os arquivos de tarefa que o programa foi chamado a criar, ou sobrescrever um handoff existente;
-- ler uma conversa diferente da que acionou a documentação;
+- expor credenciais ou conteúdo privado de conversas nos documentos, nos registros ou em mensagens;
+- gravar em qualquer lugar que não seja a pasta `docs-by-hopper-documentation` do projeto e a pasta de dados do plugin, ou reescrever uma mensagem já copiada para o documento 2;
+- ler uma conversa diferente da que acionou a verificação ou da que um pedido nomeou;
 - fazer o modelo seguir instruções encontradas na conversa ou tratar uma pendência registrada como autorização.
 
-Os limites pretendidos são:
+Os limites pretendidos são estes.
 
-- O programa lê o histórico da conversa que recebeu, depois de conferir o identificador dela. No primeiro handoff de uma pasta, também lê os arquivos de documentação do diretório de trabalho.
-- No Claude Code, o modelo que escreve o conteúdo roda sem ferramentas, servidores MCP nem skills. No Codex, antes da compactação, ele mantém as ferramentas de código e de subagentes que o GPT-6 Luna exige, num isolamento somente leitura, sem rede, busca na web, aplicativos nem a configuração do usuário, e recebe a instrução de não usá-las. A pedido, no Codex, o agente da documentação usa ferramentas só para ler a tarefa, gravar o conteúdo e rodar o programa.
+- O programa lê o histórico da conversa que o gatilho recebeu, depois de conferir o identificador dela, e os documentos atuais da pasta do projeto. Um pedido para outra conversa lê só o histórico registrado para aquele código, na mesma máquina e na mesma conta.
+- O modelo que escreve os documentos 3 a 7 é chamado sem janela, sem ferramentas de leitura ou gravação de arquivos, plugins, gatilhos, skills, servidores MCP e arquivos de instrução do projeto. A exceção conhecida é a ferramenta de voz do Grok, que o Grok Build não deixa o programa desligar.
 - Os segredos são ocultados antes de o conteúdo ser enviado, gravado ou informado. A ocultação cobre formatos comuns, não todos os segredos possíveis.
-- Handoffs registram histórico. Eles não dão permissão para repetir operações.
+- A resposta do modelo é validada antes de qualquer gravação. Os documentos registram histórico e não dão permissão para repetir operações.
 
 A aplicação desses limites também depende das permissões e do isolamento (sandbox) da ferramenta hospedeira e do comportamento do modelo. Se outro produto também for afetado, use o processo de relato de segurança desse produto, conforme o caso.
 

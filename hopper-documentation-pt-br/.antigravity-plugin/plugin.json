@@ -1,0 +1,22 @@
+{
+  "name": "hopper-documentation",
+  "version": "3.0.0",
+  "description": "Documenta a conversa em 7 documentos na pasta docs-by-hopper-documentation do projeto, no Claude Code, no Codex, no Grok Build e no Antigravity.",
+  "author": {
+    "name": "Jonathan Honorio",
+    "url": "https://github.com/jonathanpah"
+  },
+  "homepage": "https://github.com/jonathanpah/hopper-documentation",
+  "repository": "https://github.com/jonathanpah/hopper-documentation",
+  "license": "MIT",
+  "keywords": [
+    "documentação",
+    "handoff",
+    "continuidade",
+    "conversa"
+  ],
+  "displayName": "hopper-documentation",
+  "suggestedPrompts": [
+    "Use a hopper-documentation para documentar esta conversa."
+  ]
+}

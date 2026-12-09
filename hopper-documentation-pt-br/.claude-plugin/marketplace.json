@@ -9,8 +9,7 @@
     {
       "name": "hopper-documentation",
       "source": "./",
-      "description": "Registra handoffs da conversa para outra pessoa ou IA continuar o trabalho, a pedido e antes da compactação.",
-      "displayName": "hopper-documentation"
+      "description": "Documenta a conversa em 7 documentos na pasta docs-by-hopper-documentation do projeto, no Claude Code, no Codex, no Grok Build e no Antigravity."
     }
   ]
 }

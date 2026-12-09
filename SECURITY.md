@@ -11,29 +11,29 @@ Keep suspected vulnerabilities and exploit details out of public issues, discuss
 Include:
 
 - The affected release tag or commit and the relevant file, rule or documentation section.
-- The product (Claude Code or Codex, terminal or app), its version, operating system and configured model, without private account details.
+- The tool (Claude Code, Codex, Grok Build terminal or editor, or Antigravity), its version, the operating system and the writer model, without private account details.
 - A minimal reproduction with synthetic data and disposable resources.
 - Expected and observed behavior, potential impact and any limits of the evidence.
 
-Do not submit passwords, access tokens, private keys, private conversation histories or unredacted handoffs. Test only resources you are authorized to use.
+Do not submit passwords, access tokens, private keys, private conversation histories or documents with sensitive data still in them. Test only resources you are authorized to use.
 
 ## Scope and security expectations
 
-This repository contains, in English and Brazilian Portuguese, a skill, a program that runs as a hook and on request, plugin manifests and documentation. Relevant reports include flaws that could:
+This repository contains, in English and Brazilian Portuguese, a skill, a program that runs from each tool's end-of-turn hook and on request, 1 adapter per tool, plugin manifests and documentation. Relevant reports include flaws that could:
 
-- expose credentials or private conversation content in handoffs, logs or messages;
-- write anywhere other than the `docs-by-hopper-documentation` folder of the working directory, the log, the lock file and the job files it was asked to create, or overwrite an existing handoff;
-- read a conversation other than the one that triggered the documentation;
+- expose credentials or private conversation content in the documents, logs or messages;
+- write anywhere other than the project's `docs-by-hopper-documentation` folder and the plugin's data folder, or rewrite a message already copied to document 2;
+- read a conversation other than the one that triggered the check or the one named in a request;
 - make the model follow instructions found in the conversation, or treat a recorded pending item as an authorization.
 
 The intended boundaries are:
 
-- The program reads the history of the conversation it received, after checking its identifier, and, on the first handoff of a folder, the documentation files of the working directory.
-- In Claude Code, the model that writes the content runs without tools, MCP servers or skills. In Codex, before compaction, it keeps the code and subagent tools that GPT-6 Luna requires, in a read-only sandbox without network, web search, apps or the user's configuration, and is told not to use them. On request in Codex, the documentation agent uses tools only to read its job, write the content and run the program.
+- The program reads the history of the conversation the hook received, after checking its identifier, and the current documents of the project folder. A request for another conversation reads only the history recorded for that code on the same machine and account.
+- The model that writes documents 3 to 7 is called without a window, without file read or write tools, plugins, hooks, skills, MCP servers or the project's instruction files. The known exception is the Grok voice tool, which Grok Build does not let the program turn off.
 - Secrets are masked before content is sent, written or reported. Masking covers common formats, not every possible secret.
-- Handoffs record history; they do not grant permission to repeat operations.
+- The model's answer is validated before anything is written. The documents record history and do not grant permission to repeat operations.
 
-Enforcement also depends on the host's permissions, sandbox and model behavior. If another product is also affected, use that product's security reporting process as appropriate.
+Enforcement also depends on the host tool's permissions, sandbox and model behavior. If another product is also affected, use that product's security reporting process as appropriate.
 
 ## Versions and handling
 

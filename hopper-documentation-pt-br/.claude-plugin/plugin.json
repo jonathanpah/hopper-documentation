@@ -1,7 +1,7 @@
 {
   "name": "hopper-documentation",
-  "version": "0.1.1",
-  "description": "Registra handoffs da conversa para outra pessoa ou IA continuar o trabalho, a pedido e antes da compactação.",
+  "version": "3.0.0",
+  "description": "Documenta a conversa em 7 documentos na pasta docs-by-hopper-documentation do projeto, no Claude Code, no Codex, no Grok Build e no Antigravity.",
   "author": {
     "name": "Jonathan Honorio",
     "url": "https://github.com/jonathanpah"
@@ -13,7 +13,7 @@
     "documentação",
     "handoff",
     "continuidade",
-    "compactação"
+    "conversa"
   ],
-  "displayName": "hopper-documentation"
+  "hooks": "./hooks/claude-code.json"
 }

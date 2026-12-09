@@ -1,7 +1,7 @@
 {
   "name": "hopper-documentation",
-  "version": "0.1.1",
-  "description": "Registra handoffs da conversa para outra pessoa ou IA continuar o trabalho, a pedido e antes da compactação.",
+  "version": "3.0.0",
+  "description": "Documenta a conversa em 7 documentos na pasta docs-by-hopper-documentation do projeto, no Claude Code, no Codex, no Grok Build e no Antigravity.",
   "author": {
     "name": "Jonathan Honorio",
     "url": "https://github.com/jonathanpah"
@@ -13,21 +13,22 @@
     "documentação",
     "handoff",
     "continuidade",
-    "compactação"
+    "conversa"
   ],
   "skills": "./skills/",
+  "hooks": "./hooks/codex.json",
   "interface": {
     "displayName": "hopper-documentation",
-    "shortDescription": "Handoffs da conversa para dar continuidade",
-    "longDescription": "Registra o que outra pessoa ou IA precisa para continuar o trabalho: estado, pautas, decisões e pendências, a pedido e antes da compactação.",
+    "shortDescription": "Conversa, decisões, funções, pendências e handoff",
+    "longDescription": "Documenta a conversa em 7 documentos na pasta docs-by-hopper-documentation do projeto, no Claude Code, no Codex, no Grok Build e no Antigravity.",
     "developerName": "Jonathan Honorio",
     "category": "Productivity",
     "capabilities": [
-      "Interactive",
+      "Read",
       "Write"
     ],
     "defaultPrompt": [
-      "Use a hopper-documentation para registrar esta conversa."
+      "Use a hopper-documentation para documentar esta conversa."
     ]
   }
 }

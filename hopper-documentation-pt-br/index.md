@@ -1,15 +1,15 @@
-# Índice de documentos
+# Índice do pacote em português
 
-- [README](README.md): objetivo, requisitos, instalação, uso, configuração, privacidade e limites.
-- [Skill](skills/hopper-documentation/SKILL.md): o que o assistente faz a pedido e as regras de conteúdo enviadas ao modelo.
-- [Programa](scripts/hopper_documentation.py): leitura do histórico, ocultação de segredos, chamada ao modelo, publicação e índice.
-- [Gatilho (hook)](hooks/hooks.json): o gatilho `PreCompact` compartilhado pelo Claude Code e pelo Codex.
-- [Notas de design](docs/design.md): divisão do trabalho, caminhos, formato, documentação existente, publicação, ferramentas do modelo, falhas, decisões e limites.
-- [Testes](docs/testing.md): testes unitários, o que as execuções reais conferiram e o que ainda não foi verificado.
-- [Referências](docs/references.md): documentação oficial consultada.
-- [Código dos testes](tests/test_hopper_documentation.py): testes unitários que não chamam nenhum modelo.
-- [Registro de mudanças](CHANGELOG.md): versões e mudanças.
-- [Como contribuir](CONTRIBUTING.md), [Política de segurança](SECURITY.md), [Código de conduta](CODE_OF_CONDUCT.md) e [Licença](LICENSE).
-- Manifestos do plugin: [Claude Code](.claude-plugin/plugin.json), [Codex](.codex-plugin/plugin.json); catálogos (marketplaces): [Claude Code](.claude-plugin/marketplace.json), [Codex](.agents/plugins/marketplace.json).
+- [README](README.md): o que o plugin grava, como roda, requisitos, instalação, configuração, privacidade, limites e testes.
+- [Skill](skills/hopper-documentation/SKILL.md): quando a skill aciona e o comando `pedido` que ela roda.
+- [Regras de escrita](skills/hopper-documentation/regras-de-escrita.md) e [modelos dos documentos](skills/hopper-documentation/modelos.md): o que o modelo recebe para escrever os documentos 3 a 7.
+- [Interface da skill no Codex](skills/hopper-documentation/agents/openai.yaml).
+- [Programa](skills/hopper-documentation/scripts/hopper_documentation.py): gatilho, verificação, cópia para o documento 2, ocultação de segredos, chamada ao modelo, validação, gravação e índice.
+- Adaptadores, 1 por ferramenta, com a leitura do histórico e a chamada ao modelo: [Claude Code](skills/hopper-documentation/scripts/claude_code.py), [Codex](skills/hopper-documentation/scripts/codex.py), [Grok Build](skills/hopper-documentation/scripts/grok_build.py) e [Antigravity](skills/hopper-documentation/scripts/antigravity.py).
+- Gatilhos de fim de turno: [Claude Code e terminal do Grok Build](hooks/claude-code.json), [Codex](hooks/codex.json), [editor do Grok Build](hooks/grok-build-editor.json) e [Antigravity](hooks.json).
+- Manifestos do plugin: [Claude Code](.claude-plugin/plugin.json), [Codex](.codex-plugin/plugin.json), [editor do Grok Build](.cursor-plugin/plugin.json) e [Antigravity](.antigravity-plugin/plugin.json).
+- Catálogos: [Claude Code](.claude-plugin/marketplace.json) e [Codex](.agents/plugins/marketplace.json).
+- [Como contribuir](CONTRIBUTING.md), [política de segurança](SECURITY.md), [código de conduta](CODE_OF_CONDUCT.md) e [licença MIT](LICENSE).
+- [Índice do repositório](../index.md), com a especificação, os testes e o registro de mudanças.
 
-- [English](../hopper-documentation-en/index.md): plugin e documentação equivalentes, publicados na mesma versão.
+- [English](../hopper-documentation-en/index.md): o mesmo plugin, com textos em inglês, na mesma versão.

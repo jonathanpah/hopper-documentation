@@ -2,157 +2,135 @@
 
 **English** | [Português (Brasil)](../hopper-documentation-pt-br/README.md)
 
-A plugin for Claude Code and Codex that records conversation handoffs, so another person or AI can continue the work.
+A plugin that documents each AI conversation in 7 Markdown documents, in Claude Code, Codex, Grok Build (terminal and editor) and Antigravity. With them, another person or another session continues the work without rereading the conversation.
 
-A **handoff** records one excerpt of a conversation: the state needed to resume, topics, decisions and authorizations, pending items and gaps. Handoffs are saved in a `docs-by-hopper-documentation` folder inside the working directory, with an `index.md` listing them from newest to oldest. A handoff is written automatically before the conversation is compacted, and whenever you ask for one.
+Read the [skill](skills/hopper-documentation/SKILL.md), the [writing rules](skills/hopper-documentation/writing-rules.md), the [document templates](skills/hopper-documentation/templates.md) or the [document index](index.md).
 
-Read the [skill](skills/hopper-documentation/SKILL.md), the [design notes](docs/design.md) or the [document index](index.md).
+## What gets written
 
-## How it works
+Inside the folder where the conversation was opened, the plugin keeps 1 `docs-by-hopper-documentation/` folder.
 
-A small Python program does the mechanical work, and a model writes only the content:
+```text
+docs-by-hopper-documentation/
+├── 1-index.md                       index and reading order
+├── 4-decisions.md                   decisions from every conversation in the folder
+├── 5-functions.md                   implemented functions (finished deliveries)
+├── 6-pending.md                     open and closed pending items
+└── conversations/
+    └── 2026-11-01-e4bad083/         1 folder per conversation, with the date of the 1st message and the code
+        ├── 2-full-conversation.md
+        ├── 3-simplified-conversation.md
+        └── 7-handoff.md
+```
 
-1. **Find the conversation.** The program receives the conversation identifier and its history file from the product, and checks that they match.
-2. **Read only what is new.** It resumes after the last line recorded in the previous handoff of the same conversation, keeps only user messages and the main assistant's replies, and masks secrets. When there is nothing new, it stops without calling a model.
-3. **Write the content.** It asks the configured model, once per part, to write the handoff following the skill's content rules. In Claude Code, that model has no tools; in Codex, it keeps only the tools its model requires (see [Privacy and limits](#privacy-and-limits)). In the first handoff of a folder, it also sends the documentation already in the working directory, which becomes the first topic.
-4. **Publish.** First, it checks the sources the model quoted for authorizations, work in progress and statements about the absence or limits of testing and use: each quote must be, literally, in the messages, previous handoff or documentation sent. If one does not match, nothing is published for that excerpt. Then it writes the handoff without overwriting any file, rebuilds the index and records the result in a local log.
+- **Document 2** is a faithful copy of the messages, without tool results and without internal reasoning. Passwords, tokens and keys become `[hidden]`. It only receives additions, and each message has an identifier such as `M42-e4bad083`.
+- **Documents 3 to 7** are written by the model from the same vendor as the conversation's tool, called without a window. The program validates the answer, numbers the items (`D1-e4bad083`, `F1-e4bad083`, `PD1-e4bad083`) and writes the files.
+- **Document 7** is the handoff, rewritten in full on each run. The "Writer" line says which model wrote it and warns when the tool reports a model other than the one requested.
+- **Document 1** lists the conversations in the folder and says what to read to continue each one.
 
-Documentation runs apart from the conversation. Compaction does not wait for it, and you can keep working.
+| Tool | Model that writes documents 3 to 7 |
+| --- | --- |
+| Claude Code | `claude-sonnet-5-5`, through `claude` |
+| Codex | `gpt-6-luna`, through `codex exec` |
+| Grok Build | `grok-4.6`, through `grok` |
+| Antigravity | `gemini-4-hydrogen-high`, through `agy` |
+
+## How it runs
+
+- **At the end of each turn.** The tool's end-of-turn hook starts a check in a separate process and exits right away, without delaying the tool. The check reads only the new part of the history and adds up the estimated volume in tokens. When the pending volume goes over the limit, 150 thousand tokens by default, it runs. The run copies the new messages to document 2 and calls the model for documents 3 to 7.
+- **On request.** When you ask to document or record the conversation, save progress or write a handoff, the skill runs the `pedido` command. It answers with 1 line and does not wait. The run happens at the end of the response, without waiting for the limit.
+- **Another conversation, on request.** By the 8-letter code shown in the index, as in "document conversation b2b21be3". The conversation must have run on the same machine and in the same account.
+- **Version 2.x folders.** In a folder created by `hopper-documentation-anth` or `hopper-documentation-openai` 2.x, the program keeps the files, continues the numbering and continues document 2 of the Claude Code conversations. The `docs-by-hopper-documentation-openai/` folder stays as it is. A Codex conversation already documented there gets a new folder in `docs-by-hopper-documentation/`, copied from the 1st message.
+
+A failed run is recorded in document 1 and in the data folder. The next run by limit only starts 30 minutes after the failure, and a request runs right away.
 
 ## Requirements
 
-- macOS or Linux. Windows is not supported yet.
-- Python 3.9 or later, available as `python3`.
-- Claude Code and/or Codex, installed and signed in. The program looks for the `claude` or `codex` executable in `PATH`, in `~/.local/bin` and inside the Claude and ChatGPT desktop apps.
-- Access to the configured models. By default: Claude Sonnet 5.5 with xhigh effort in Claude Code, and GPT-6 Luna with xhigh effort in Codex. See [Configuration](#configuration) to change them.
+- macOS or Linux.
+- Python 3.9 or newer, standard library only.
+- The conversation's tool, signed in, with access to the model in the table above through your account.
+- For Grok Build, Claude Code too, because the Grok Build terminal and editor load the plugin installed in Claude Code.
 
-It is designed for Claude Code (terminal and Claude desktop app) and Codex (terminal and ChatGPT desktop app). Real runs so far used the interactive terminal interfaces of both products, on Linux, and Codex on macOS; on macOS, Claude Code also wrote a handoff with a real model when called from the command line with a synthetic history. Native compaction in Claude Code on macOS and the desktop apps are not verified yet (see [Testing](docs/testing.md)). It does not work in chat products without local history and hooks, such as the claude.ai chat or ChatGPT without Codex.
+## Installation
 
-## Install
-
-Choose one language. The English plugin is in `hopper-documentation-en/` and the Brazilian Portuguese plugin is in `hopper-documentation-pt-br/`. Both are released together and install as `hopper-documentation`, so install only one of them in each tool. The steps below clone the repository once and add the chosen language folder as a local plugin marketplace. Run only the sections for the tools you use.
-
-### Ask your AI
-
-In Claude Code or Codex, you can say:
-
-> Install the English version of the hopper-documentation plugin from https://github.com/jonathanpah/hopper-documentation, following hopper-documentation-en/README.md, for the tools I use, and verify the installation.
-
-The assistant should run the commands below for your tools and report the result. It cannot trust the Codex hook for you; you do that once, as described below.
-
-### Clone the repository
-
-Git must be available:
+Clone the version you want into a fixed folder. The example uses the `v3.0.0` tag.
 
 ```sh
-mkdir -p "$HOME/.local/share"
-git clone https://github.com/jonathanpah/hopper-documentation.git "$HOME/.local/share/hopper-documentation"
+BASE="$HOME/.local/share/hopper-documentation"
+DEST="$BASE/v3.0.0"
+git init -q "$DEST"
+git -C "$DEST" fetch -q --depth 1 https://github.com/jonathanpah/hopper-documentation.git v3.0.0
+git -C "$DEST" checkout -q FETCH_HEAD
+ln -sfn "$DEST" "$BASE/atual"
+PACKAGE="$BASE/atual/hopper-documentation-en"
 ```
 
-Stop if cloning fails. If that destination already exists, inspect its origin and local changes before using or updating it. Keep the clone: updates come from it.
+Install it in each tool you use. Both language versions install under the same name. Install only one of them in each tool.
 
-### Claude Code
+| Tool | Commands | How to check |
+| --- | --- | --- |
+| Claude Code | `claude plugin marketplace add "$PACKAGE"` and `claude plugin install hopper-documentation@hopper-documentation` | `claude plugin details hopper-documentation@hopper-documentation` shows the skill and the `Stop` hook. |
+| Codex | `codex plugin marketplace add "$PACKAGE"` and `codex plugin add hopper-documentation@hopper-documentation`. Then open Codex, go to `/hooks` and approve this plugin's hook. | `/hooks` shows the approved hook, and the skills list shows `hopper-documentation`. |
+| Grok Build, terminal and editor | The Claude Code commands. Grok Build loads the Claude Code plugin. | The Grok Build skills list shows `hopper-documentation`. |
+| Antigravity | `agy plugin validate "$PACKAGE"` and `agy plugin install "$PACKAGE"` | `agy plugin list` shows the plugin. |
+
+If a session of the tool was already open, open a new session. Then run the `config` command and check the data folder, the limit and the executables.
 
 ```sh
-claude plugin marketplace add "$HOME/.local/share/hopper-documentation/hopper-documentation-en"
-claude plugin install hopper-documentation@hopper-documentation
+python3 "$PACKAGE/skills/hopper-documentation/scripts/hopper_documentation.py" config
 ```
 
-Inside Claude Code, you can also run `/plugin marketplace add` with the absolute path of that folder and then `/plugin install hopper-documentation@hopper-documentation`. Start a new session afterwards. The plugin installs the skill and a `PreCompact` hook. The Claude desktop app uses the same Claude Code configuration.
+**Update.** Clone the new version as above, switch the `atual` link and update in each tool. In Claude Code and Grok Build, `claude plugin marketplace update hopper-documentation` and `claude plugin update hopper-documentation@hopper-documentation`. In Codex and Antigravity, run `codex plugin add` and `agy plugin install` again. If the installed version does not change, remove it and install it again.
 
-### Codex
+**Remove.** In Claude Code and Grok Build, `claude plugin uninstall hopper-documentation@hopper-documentation`. In Codex, `codex plugin remove hopper-documentation@hopper-documentation`. In Antigravity, `agy plugin uninstall` with the name that `agy plugin list` shows. The documents written in the projects and the data folder remain.
 
-```sh
-codex plugin marketplace add "$HOME/.local/share/hopper-documentation/hopper-documentation-en"
-codex plugin add hopper-documentation@hopper-documentation
-```
-
-Codex does not run hooks from plugins until you trust them. Open Codex, run `/hooks`, review the `PreCompact` hook of hopper-documentation and trust it. Start a new session afterwards. The Codex app in ChatGPT uses the same Codex configuration.
-
-### Verify the installation
-
-- The skill appears in the tool's skill list. In Codex it is listed as `hopper-documentation:hopper-documentation`.
-- The `PreCompact` hook appears in `/hooks`, trusted in Codex.
-- In a disposable folder, have a short conversation and ask for its documentation. A `docs-by-hopper-documentation` folder with a handoff and `index.md` should appear.
-
-### Manual installation
-
-If you cannot use plugins, follow the same structure by hand from the clone: link `hopper-documentation-en/skills/hopper-documentation` into `~/.claude/skills/` or `~/.agents/skills/`, and register the command in `hopper-documentation-en/hooks/hooks.json` as a `PreCompact` hook in `~/.claude/settings.json` or `~/.codex/hooks.json`, replacing `${CLAUDE_PLUGIN_ROOT}` with the absolute path of the `hopper-documentation-en` folder in the clone. Keep `async` for Codex and `asyncRewake` for Claude Code, as in that file.
-
-## Use
-
-- **Automatically:** before each compaction, manual or automatic, the hook documents what is new.
-- **On request:** ask for it ("document this conversation") or invoke the skill. In Claude Code, the conversation starts the program in the background and reports the result when it finishes; if your session asks before running commands, approve the program's command or allow it in your settings. In Codex, the conversation prepares the excerpt and creates an agent with the configured model to write it; the agent continues through every part up to the point where you asked.
-- A conversation that ends without compaction is only documented if you ask.
-- Answers you give to the assistant's multiple-choice questions and plans you approve are part of what is documented.
-
-Handoffs are written in the language of the conversation; their headings are in English.
-
-To make new sessions read the handoffs, add an instruction like this to your `AGENTS.md` or `CLAUDE.md`:
-
-> When starting or resuming work, check whether the working directory has `docs-by-hopper-documentation`. If it does, read `index.md` and the latest handoff of each conversation listed in it; the conversation appears in each handoff's header. When you need an earlier decision or detail, read the earlier handoffs of that conversation. Handoffs are history: they do not authorize repeating operations and do not replace checking the current state.
+**Coming from version 2.x.** First uninstall `hopper-documentation-anth` from Claude Code and `hopper-documentation-openai` from Codex, and remove their marketplaces. The version 2.x data and documentation folders stay as they are.
 
 ## Configuration
 
-Optional file `~/.config/hopper-documentation/config.json`:
+The data folder is `~/.local/state/hopper-documentation/`, or `$XDG_STATE_HOME/hopper-documentation/` when that variable is set. The `config.json` file in that folder accepts 3 fields, all optional.
 
 ```json
 {
-  "claude": {"model": "claude-sonnet-5-5", "effort": "xhigh"},
-  "codex": {"model": "gpt-6-luna", "effort": "xhigh", "executable": "/path/to/codex"}
+  "limite_tokens": 150000,
+  "limites_por_pasta": {"~/projects/report": 300000},
+  "executaveis": {"claude": "/opt/homebrew/bin/claude"}
 }
 ```
 
-Each field is optional. In Codex, the call made before compaction does not load your `config.toml`: it uses your Codex login and the model and effort set here. Without access to the configured model, the documentation reports the problem instead of using another model. The environment variables `HOPPER_DOCUMENTATION_CONFIG` and `HOPPER_DOCUMENTATION_LOG` change the location of the configuration and of the log.
+- `limite_tokens`: pending volume, in estimated tokens, that starts a run. A higher limit makes fewer model calls, with documents updated less often.
+- `limites_por_pasta`: limit for a project folder and its subfolders. The longest folder that contains the project applies.
+- `executaveis`: path of `claude`, `codex`, `grok` or `agy`. Use it when the hook runs without the terminal's `PATH` and the `config` command shows `not found`.
 
-## Records
+A new value applies from the next check. An invalid field falls back to the default value, and the reason goes to the check log.
 
-- `docs-by-hopper-documentation/handoff-YYYYMMDD-HHMMSS.md`: one handoff, named with the local date and time of publication.
-- `docs-by-hopper-documentation/index.md`: one line per handoff, `handoff-… | summary | time zone, UTC offset`.
-- `~/.local/state/hopper-documentation/log.jsonl`: one line per run, with its result. Secrets are masked. When that folder cannot be written, as inside the Codex sandbox during a request, the line goes to `log.jsonl` in the lock folder below.
-- `hopper-documentation-<user id>/` in the system temporary folder: one empty lock file per documentation folder, so that only one handoff is published at a time. This lock folder can be deleted when no documentation is running.
+The data folder also keeps the logs `verificacoes.jsonl` (1 line per check, with the volume and the result) and `rodadas.jsonl` (1 line per step of each run, with result and reason). The subfolders keep the hook inputs (`entradas`), the state of each conversation (`conversas`), the raw output of each model call (`saidas`), temporary files (`temporarios`), the locks (`travas`) and the validated answer of each run, which completes an interrupted write (`diarios`).
 
-Each handoff records the conversation, the history file and the range of lines it covers; the next run continues from there. A handoff that does not follow the format is kept, listed in the index as "no summary" and does not block new handoffs.
+## Privacy
 
-## Privacy and limits
+- The program reads the history the tool writes on your machine and writes only to the project's documentation folder and to the data folder.
+- The model receives the new part of the conversation, with recognized secrets already hidden, and the folder's current documents. The call uses your account in the tool. The model runs without file read or write tools, without plugins and without the project's instruction files. The known exception is the Grok voice tool, which Grok Build does not let you turn off.
+- Redaction recognizes common formats of passwords, tokens and keys. A secret in free form may get through. Review document 2 before sharing the folder.
 
-- The program reads your local conversation history and sends the new excerpt, with secrets masked, to the model provider you already use in that tool. On the first handoff of a folder, it also sends the documentation files found in the working directory and its subfolders (`.md`, `.markdown`, `.txt`, `.rst` and `.adoc`, up to 100,000 characters), skipping hidden folders and dependency or build folders such as `node_modules`. Masking covers common formats, such as labeled values, connection addresses, command options, access tokens and long generated strings, not every possible secret.
-- The documentation folder is created in your working directory. In a public repository, decide whether it should be committed or ignored.
-- Conversation history formats are not a stable interface of either product. A product update can change them and make the program fail with a notice until it is updated.
-- A run in the background stops if the session closes before it ends; in Codex, it also stops after one hour. The next run continues from the last recorded line. Documenting a long conversation for the first time can take several minutes.
-- In Claude Code, a failure notice reaches the conversation in its next turn. In Codex, the result of the automatic documentation appears among the session's warnings.
-- Long histories are split into consecutive handoffs of up to 150,000 characters of messages. A line of the history is never split; a longer line is cut, and the handoff says so in Gaps.
-- In Claude Code, the writing model runs in safe mode, without tools, MCP servers, skills, hooks, plugins, your CLAUDE.md files or auto memory. In Codex, before compaction, it runs in a read-only sandbox without network, web search, apps, the project's AGENTS.md or your Codex configuration, though Codex still adds your global AGENTS.md, and is told not to use tools; Codex has no mode without tools for GPT-6 Luna, so the model keeps a code tool that can read local files and tools to start subagents. On request in Codex, the documentation agent uses tools to read its job, write the content and run the program.
-- The first handoff in a very large working directory, such as a home folder, takes longer, because the program walks every subfolder looking for documentation, and its first topic may summarize unrelated documents.
+## Limits and costs
 
-## Update and uninstall
+- Each run with new content makes at least 1 model call through your account and uses your plan's quota. In operation, each conversation makes about 1 call every 150 thousand estimated tokens, plus requests. The Grok writer spends more. To make fewer calls, raise `limite_tokens`.
+- A new part with more than 300 thousand characters is split into parts, with 1 call per part. Each call's input has a cap per tool, and a message larger than the cap goes to the model cut, with a notice. Document 2 keeps the whole message.
+- The tools delete old histories. Claude Code deletes terminal sessions older than 30 days, by default. A run on request for a deleted conversation fails with the reason `history not found`.
+- The history format is internal to each tool and may change. In that case, the check records `history format not recognized` and does not write to the documents.
+- A tool update may ask for the hook's approval again, and the hook stops running without notice. Run the `config` command now and then, because it shows the date of each tool's last hook.
+- 1 run per conversation at a time. A request that arrives during a run runs right after it, because the check that finishes reads the new part of the history again.
 
-Review the changes and resolve any local modifications, then update the clone:
+## Tests
 
-```sh
-git -C "$HOME/.local/share/hopper-documentation" pull --ff-only
-```
-
-Claude Code: `claude plugin marketplace update hopper-documentation`, then `claude plugin update hopper-documentation@hopper-documentation`. To remove it: `claude plugin uninstall hopper-documentation@hopper-documentation`.
-
-Codex: `codex plugin add hopper-documentation@hopper-documentation` installs the new version from the updated clone; trust the updated hook again in `/hooks` if it changed. To remove it: `codex plugin remove hopper-documentation@hopper-documentation`.
-
-To switch languages, remove the plugin and its marketplace (`claude plugin marketplace remove hopper-documentation` or `codex plugin marketplace remove hopper-documentation`), then add the other language folder as described in [Install](#install).
-
-Removing the plugin keeps the handoffs already written in your projects.
-
-## Development
-
-From `hopper-documentation-en/`, run the tests, which call no model and install nothing:
+The spec's acceptance tests are in `aceite/` at the repository root, and the executor's tests are in `tests/`. Both run with Python 3.9 or newer, from the repository root, and the `HOPPER_DOCUMENTATION_PACOTE` variable picks the package.
 
 ```sh
-python3 -m unittest discover -s tests -v
+(cd aceite/testes && TZ=UTC HOPPER_DOCUMENTATION_PACOTE=hopper-documentation-en python3 -m unittest discover -s . -p 'test_*.py')
+HOPPER_DOCUMENTATION_PACOTE=hopper-documentation-en python3 -m unittest discover -s tests
+python3 scripts/build.py
 ```
 
-See [CONTRIBUTING.md](../CONTRIBUTING.md) for proposals and reviews, and [SECURITY.md](../SECURITY.md) to report a vulnerability privately.
+## License
 
-## License and maintainer
-
-Copyright (c) 2026 Jonathan Honorio. Released under the [MIT License](LICENSE).
-
-Maintained by [Jonathan Honorio (@jonathanpah)](https://github.com/jonathanpah). This is an independent project, with no claimed affiliation with or endorsement by OpenAI or Anthropic.
+MIT. See `LICENSE`.
