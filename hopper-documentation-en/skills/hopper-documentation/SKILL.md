@@ -1,6 +1,6 @@
 ---
 name: hopper-documentation
-description: Documents the current conversation in 7 documents (index, full conversation, simplified conversation, decisions, implemented functions, pending items and handoff) in the project's docs-by-hopper-documentation folder, in Claude Code, Codex, Grok Build and Antigravity. Use when the user asks to document or record the conversation, save progress or write a handoff. Do not use to explain, review or edit this skill.
+description: Documents the current conversation in 7 documents (index, full conversation, simplified conversation, decisions, implemented functions, pending items and handoff) in the project's docs-by-hopper-documentation folder, in Claude Code, Codex, Grok Build and Antigravity. Use when the user asks to document or record the conversation, save progress, write a handoff or save what is needed to continue in a new session. Do not use to explain, review or edit this skill.
 ---
 
 # hopper-documentation
@@ -21,7 +21,7 @@ The program copies the full conversation without AI. Documents 3 to 7 come from 
 
 The documentation runs by itself at the end of each AI response, through the plugin's end-of-turn hook. The hook only measures the new volume of the conversation. The writer runs when that volume passes the limit or when the user asks.
 
-When the user asks to document or record the conversation, save progress or write a handoff:
+When the user asks to document or record the conversation, save progress, write a handoff or save what is needed to continue in a new session:
 
 1. Run the command below, with `<this skill's folder>` replaced by the folder that contains this `SKILL.md`.
 

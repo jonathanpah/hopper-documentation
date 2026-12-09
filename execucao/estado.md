@@ -13,7 +13,7 @@ Registro durável da execução da spec (`SPEC.md`, decisão C21). Só dados sin
 | U1 | concluída | Itens 1 a 9 feitos em 2026-12-09, com a sessão do MacBook na pasta de aceite. Regras provadas, sonda nas 6 superfícies, redatores dos 4 fabricantes (12 chamadas reais, 8 no item 6 e 4 na revisão de C22, `tentativas.md`), C27 sem janela, históricos de S1 a S6 recebidos pelo canal de C29, retomada por sessão nova e limpeza da sonda, com 3 diferenças de SHA-256 sem conteúdo da sonda (`verificacoes.md`). Registro no Mac em `u1/RESULTADO-U1.md` da pasta de aceite. |
 | U2 | concluída | Testes de aceite T01 a T57, conferidor, roteiro, avaliações, verificação do GitHub e `volume.py` prontos, com os casos de U1 (S3 a S5, volume de S1 e S2, envelopes reais) e `aceite/ambiente-u1.json`. Revisão de C22 feita em 2 passadas (C20), com os achados tratados em `revisoes/U1.md` e `revisoes/U2.md`. Última rodada no programa nulo em 2026-12-09, depois da 2ª passada: 85 de 93 testes reprovam na asserção em cada pacote, 0 erro (`verificacoes.md`). Commits enviados à branch em 2026-12-09 com o ok de Jonathan. A verificação do GitHub achou 2 defeitos de teste antes da marca (T06 de borda e T30), corrigidos com a autorização de Jonathan (07:56 UTC). Manifesto `aceite/MANIFESTO.sha256` no commit 29f95af, com 313 critérios. Marca `criterios-v3.0.0` (objeto 820e9d5) no commit 29f95af, enviada pela sessão do MacBook em 2026-12-09 com a autorização escrita de Jonathan (08:04 UTC). Prova de C18 feita: as 2 execuções da branch `prova-criterios-c18` reprovaram com "CRITÉRIO ALTERADO" (`verificacoes.md`). A sessão do MacBook apagou a branch de prova e o clone dela depois das 2 execuções (`git ls-remote` só mostra a marca). Na branch de trabalho, o job de critérios passou no commit 0bbc786: "critérios congelados conferem com a marca criterios-v3.0.0". |
 | U3 | concluída | Commit 4e27d5a, com as correções das 2 passadas da revisão de C22 nos commits seguintes (`revisoes/U3-U4.md`). Testes do executor: 42 de 42 nos 2 pacotes. Testes de aceite com S1: todos passam (`verificacoes.md`). |
-| U4 | concluída, com 1 pendência | Mesmos commits e revisão de U3. Avaliações de C27 em 2026-12-09: Codex e `agy` aprovados. Na 2ª execução do Claude Code, depois da correção de D3, 11 de 12; `en/yes-continue-tomorrow` reprovou nas 3 tentativas e depende da pergunta 2 de `perguntas.md` (descrição da skill). |
+| U4 | concluída, com 1 pendência | Mesmos commits e revisão de U3. Avaliações de C27 em 2026-12-09: Codex e `agy` aprovados. Na 2ª execução do Claude Code, depois da correção de D3, 11 de 12; `en/yes-continue-tomorrow` reprovou nas 3 tentativas. Com a autorização da pergunta 2, a descrição da skill ganhou o trecho de sessão nova, e as 12 avaliações do Claude Code rodam de novo depois da marca `criterios-v3.0.0-2`. |
 | U5 | concluída | Adaptador do Codex, com as correções da revisão de C22 (`revisoes/U5.md`). Testes do executor: 50 de 50 nos 2 pacotes. Testes de aceite: nenhum subteste de S2 reprova (`verificacoes.md`). Os 12 riscos com o Codex real ficam para U9. |
 | U6 | não iniciada | Depende de U4. |
 | U7 | não iniciada | Depende de U4. |
@@ -23,7 +23,7 @@ Registro durável da execução da spec (`SPEC.md`, decisão C21). Só dados sin
 
 ## Próximo passo
 
-Fechar U5 e U6 e seguir para U7. A pergunta 2 de `perguntas.md` (descrição da skill) não bloqueia U5 a U8; ela decide se as avaliações do Claude Code rodam de novo em U4 ou só em U9.
+Fechar U5 e U6 e seguir para U7. A pergunta 2 de `perguntas.md` foi respondida, e as 12 avaliações do Claude Code rodam de novo pela sessão do MacBook, depois da marca `criterios-v3.0.0-2`.
 
 ## Pendências para a U10
 
@@ -31,6 +31,7 @@ Fechar U5 e U6 e seguir para U7. A pergunta 2 de `perguntas.md` (descrição da 
 - O commit 2e79f50 gravou em `execucao/decisoes.md` 1 caminho com o nome de usuário real do Mac. O arquivo foi corrigido, mas o commit continua no histórico da branch. A incorporação à `main` deve ser por squash, ou Jonathan decide antes se a branch tem o histórico reescrito.
 - Marca `criterios-v3.0.0-1`: autorizada por Jonathan em 2026-12-09 10:00 UTC (pergunta 1) e enviada pela sessão do MacBook (objeto 783bbad38e8d006251f2f599c9044db3b0ef7884, commit 8b61a29aa82df08271e442755c7f93184882c4ce). Vale para U5 a U10, e a descrição do PR deve citá-la junto com `criterios-v3.0.0`.
 - A sessão do executor na nuvem não envia marcas (HTTP 403 em 2026-12-09; o envio à branch de trabalho passa). A marca `criterios-v3.0.0` saiu pela sessão do MacBook, com a autorização escrita de Jonathan. A marca `v3.0.0` pode seguir o mesmo caminho, com o "sim" próprio dela.
+- Marca `criterios-v3.0.0-2`: autorizada por Jonathan em 2026-12-09 10:37 UTC (pergunta 2), para a descrição da skill, a enviar pela sessão do MacBook. Vale a partir de U6, e a descrição do PR deve citá-la junto com as outras 2.
 - R42: o texto de R42 não limita a reutilização do identificador à conversa, e os testes congelados T36 e T45 exigem a reutilização só dentro dela. A entrega segue os testes (G03, decisão de U5 em `decisoes.md`). Na U10, Jonathan decide se o texto de R42 muda.
 
 ## Bloqueios

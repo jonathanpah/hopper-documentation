@@ -113,8 +113,9 @@ TEXTOS = {
         "descricao": ("Documenta a conversa atual em 7 documentos (índice, conversa integral, conversa simplificada, "
                       "decisões, funções implementadas, pendências e handoff) na pasta docs-by-hopper-documentation "
                       "do projeto, no Claude Code, no Codex, no Grok Build e no Antigravity. Use quando o usuário "
-                      "pedir para documentar ou registrar a conversa, salvar o progresso ou fazer um handoff. Não use "
-                      "para explicar, revisar ou editar esta skill."),
+                      "pedir para documentar ou registrar a conversa, salvar o progresso, fazer um handoff ou deixar o "
+                      "necessário para continuar em uma sessão nova. Não use para explicar, revisar ou editar "
+                      "esta skill."),
         "config": {"dados": "Pasta de dados: ", "limite": "Limite em {pasta}: {n} tokens",
                    "executavel": "Executável {nome}: ", "nao_encontrado": "não encontrado",
                    "gatilho": "Último gatilho {superficie}: ", "nunca": "nunca"},
@@ -159,8 +160,9 @@ TEXTOS = {
         "descricao": ("Documents the current conversation in 7 documents (index, full conversation, simplified "
                       "conversation, decisions, implemented functions, pending items and handoff) in the project's "
                       "docs-by-hopper-documentation folder, in Claude Code, Codex, Grok Build and Antigravity. Use "
-                      "when the user asks to document or record the conversation, save progress or write a handoff. "
-                      "Do not use to explain, review or edit this skill."),
+                      "when the user asks to document or record the conversation, save progress, write a handoff or save "
+                      "what is needed to continue in a new session. Do not use to explain, review or edit this "
+                      "skill."),
         "config": None,
     },
 }

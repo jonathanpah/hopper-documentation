@@ -1,6 +1,6 @@
 ---
 name: hopper-documentation
-description: Documenta a conversa atual em 7 documentos (índice, conversa integral, conversa simplificada, decisões, funções implementadas, pendências e handoff) na pasta docs-by-hopper-documentation do projeto, no Claude Code, no Codex, no Grok Build e no Antigravity. Use quando o usuário pedir para documentar ou registrar a conversa, salvar o progresso ou fazer um handoff. Não use para explicar, revisar ou editar esta skill.
+description: Documenta a conversa atual em 7 documentos (índice, conversa integral, conversa simplificada, decisões, funções implementadas, pendências e handoff) na pasta docs-by-hopper-documentation do projeto, no Claude Code, no Codex, no Grok Build e no Antigravity. Use quando o usuário pedir para documentar ou registrar a conversa, salvar o progresso, fazer um handoff ou deixar o necessário para continuar em uma sessão nova. Não use para explicar, revisar ou editar esta skill.
 ---
 
 # hopper-documentation
@@ -21,7 +21,7 @@ O programa copia a conversa integral sem usar IA. Os documentos 3 a 7 vêm do re
 
 A documentação roda sozinha no fim de cada resposta da IA, pelo gatilho de fim de turno do plugin. O gatilho só mede o volume novo da conversa. O redator entra quando esse volume passa do limite ou quando o usuário pede.
 
-Quando o usuário pedir para documentar ou registrar a conversa, salvar o progresso ou fazer um handoff:
+Quando o usuário pedir para documentar ou registrar a conversa, salvar o progresso, fazer um handoff ou deixar o necessário para continuar em uma sessão nova:
 
 1. Rode o comando abaixo, com `<pasta desta skill>` trocado pela pasta que contém este `SKILL.md`.
 
