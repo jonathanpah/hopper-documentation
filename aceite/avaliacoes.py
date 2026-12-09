@@ -7,10 +7,11 @@ copiada para o caminho de projeto que U1, item 3, registrou em `aceite/ambiente-
 `HOPPER_DOCUMENTATION_RUN=1` no ambiente, para que o gatilho saia sem rodada e sem chamada ao redator.
 
 Quando a ferramenta só lê a skill do projeto em pasta confiável e a confiança vale só para a pasta exata (Grok Build,
-U1, item 3), `pasta_fixa` dá a pasta, dentro de `--pasta`, que a sessão do MacBook marcou como confiável. Ela é
+U1, item 3), `PASTAS_FIXAS` dá a pasta, dentro de `--pasta`, que a sessão do MacBook marcou como confiável. Ela é
 esvaziada e preenchida de novo a cada caso. Com `--sem-2x` (U4, antes da desinstalação da versão 2.x em U9), cada
-ferramenta roda com as opções de `sem_2x`, que U1, item 3, provou tirarem só a skill da versão 2.x. Uma ferramenta
-sem `sem_2x` espera a U9.
+ferramenta roda com as opções de `SEM_2X`, com que U1, item 3, provou o modo sem janela sem a skill da versão 2.x.
+Uma ferramenta fora de `SEM_2X` espera a U9. Os 2 valores vêm do registro de U1, item 3 (`execucao/verificacoes.md` e
+`execucao/decisoes.md`), e ficam aqui porque `aceite/ambiente-u1.json` só recebe os campos da lista da seção 9.
 
 O identificador da conversa vem da saída JSON da ferramenta, no campo que U1, item 3, registrou. O histórico vem do
 caminho do Anexo I. Um caso positivo passa quando o histórico tem uma chamada de ferramenta de comando que casa com a
@@ -47,13 +48,22 @@ PRAZO_SEGUNDOS = 600
 ESPERA_DO_HISTORICO = 30
 CASOS_POR_IDIOMA = 6
 # Modo sem janela de cada ferramenta (C27). `{prompt}` é o texto do caso, `{pasta}` a pasta de teste e `{opcoes}` as
-# opções de `sem_2x`, na posição em que U1, item 3, as provou.
+# opções de `SEM_2X`, na posição em que U1, item 3, as provou.
 COMANDOS = {
     "claude": ["claude", "-p", "{prompt}", "--output-format", "json", "--allowedTools", "Bash(python3:*)", "{opcoes}"],
     "codex": ["codex", "exec", "--json", "--skip-git-repo-check", "-C", "{pasta}", "{opcoes}", "{prompt}"],
     "grok": ["grok", "-p", "{prompt}", "--output-format", "json", "{opcoes}"],
     "agy": ["agy", "-p", "{prompt}", "--output-format", "json", "{opcoes}"],
 }
+# Opções com que U1, item 3, provou o modo sem janela sem a skill da versão 2.x (C27). O Grok Build não tem opção para
+# desligar um plugin e espera a desinstalação de U9.
+SEM_2X = {
+    "claude": ["--settings", '{"enabledPlugins":{"hopper-documentation-anth@hopper-documentation-anth":false}}'],
+    "codex": ["-c", 'skills.config=[{name="hopper-documentation-openai:hopper-documentation-openai", enabled=false}]'],
+    "agy": [],
+}
+# Pasta fixa e confiável, dentro de `--pasta`, para a ferramenta que só lê a skill do projeto em pasta confiável.
+PASTAS_FIXAS = {"grok": "avaliacoes-grok"}
 # Histórico de cada ferramenta pelo identificador da conversa (Anexo I). No Antigravity, o Anexo I dá só o fim do
 # caminho (`.../brain/<id>/...`), e a busca percorre a pasta `~/.gemini` da conta.
 HISTORICOS = {
@@ -77,10 +87,12 @@ def valores_de_u1(ferramenta, sem_2x=False):
     if faltam:
         raise ValueError("%s: faltam os valores de U1, item 3, em aceite/ambiente-u1.json: %s"
                          % (ferramenta, ", ".join(faltam)))
-    if sem_2x and not isinstance(valores.get("sem_2x"), list):
+    if sem_2x and ferramenta not in SEM_2X:
         raise ValueError("%s: U1, item 3, não provou o modo sem janela sem a skill da versão 2.x; a avaliação "
                          "espera a desinstalação de U9" % ferramenta)
-    valores["opcoes"] = list(valores.get("sem_2x") or []) if sem_2x else []
+    valores["opcoes"] = list(SEM_2X[ferramenta]) if sem_2x else []
+    if ferramenta in PASTAS_FIXAS:
+        valores["pasta_fixa"] = PASTAS_FIXAS[ferramenta]
     return valores
 
 

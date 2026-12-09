@@ -18,6 +18,7 @@ de S2 a S6 vêm das provas 1, 3 e 4, conferidos nos históricos capturados em U1
 """
 import argparse
 import json
+import re
 import math
 import sqlite3
 import sys
@@ -165,7 +166,8 @@ def imagens_de_image_files(texto):
             return total
         b = texto.find("</image_files>", a)
         corpo = texto[a + len("<image_files>"):b if b >= 0 else len(texto)]
-        total += sum(1 for linha in corpo.splitlines() if linha.strip())
+        # O bloco traz 1 frase antes e 1 depois da lista; só as linhas numeradas ("1. <caminho>") são arquivos.
+        total += sum(1 for linha in corpo.splitlines() if re.match(r"\s*\d+\.\s+\S", linha))
         inicio = b + 1 if b >= 0 else len(texto)
 
 
@@ -228,6 +230,10 @@ def grok_build_terminal(mensagens, c):
                 c.chamada(bloco.get("toolName"), bloco.get("args", bloco.get("input")))
             elif b == "tool-result":
                 c.resultado(bloco.get("result", bloco.get("output")))
+                # A imagem lida por uma ferramenta só aparece em `experimental_content`, cujo texto repete `result`.
+                for item in bloco.get("experimental_content") or []:
+                    if isinstance(item, dict) and item.get("type") == "image":
+                        c.imagens += 1
             elif b == "image":
                 c.imagens += 1
 

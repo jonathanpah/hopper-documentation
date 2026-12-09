@@ -7,6 +7,7 @@ import copy
 import hashlib
 import json
 import re
+import sqlite3
 import threading
 import time
 import unittest
@@ -75,12 +76,16 @@ class Copiador(CasoDeAceite):
 
     def test_R20_ancora_ausente_continua_pela_data(self):
         """T20, caso de borda: sem o registro da âncora, o copiador continua pelos registros posteriores à última
-        mensagem copiada e anota o fato em `observacoes`."""
+        mensagem copiada e anota o fato em `observacoes`. O histórico reescrito fica menor que a posição gravada, para
+        que a verificação recomece do início (caso de borda de R09) e a rodada aconteça."""
         sessao = "aaaa5555-0000-4000-8000-000000000005"
-        c = self.amb.conversa_claude(sessao, [usuario("antes", "Anterior", "2026-03-14T15:00:00.000Z")])
+        anterior = "Anterior. " + "Texto da mensagem copiada antes de o histórico ser reescrito. " * 8
+        c = self.amb.conversa_claude(sessao, [usuario("antes", anterior, "2026-03-14T15:00:00.000Z")])
         self.amb.rodada(c)
         antes = self.d2(c, "R20").encode("utf-8")
+        tamanho = c.historico.stat().st_size
         self.amb.grava_claude(sessao, [usuario("depois", "Posterior", "2026-03-14T15:01:01.000Z")])
+        self.assertLess(c.historico.stat().st_size, tamanho, "caso de teste: o histórico reescrito deve ser menor")
         self.amb.rodada(c)
         texto = le(c.d(2))
         self.assertTrue(texto.encode("utf-8").startswith(antes), "R20")
@@ -88,6 +93,32 @@ class Copiador(CasoDeAceite):
         self.assertEqual(texto.count("Posterior"), 1, "R20")
         self.assertTrue(any(l.get("conversa") == sessao and l.get("observacoes") for l in self.amb.rodadas()),
                         "R20: âncora ausente sem observação")
+
+    def test_R20_ancora_ausente_sem_hora_falha(self):
+        """T20, caso de borda: no histórico sem hora por linha (caso B1 de S3), sem o registro da âncora, a rodada
+        falha com o motivo `âncora não encontrada`, e o documento 2 fica como estava."""
+        amb = self.novo_ambiente()
+        c = amb.instala("s3")
+        self.sucesso(amb.rodada(c), "R20")
+        antes = c.d(2).read_bytes()
+        con = sqlite3.connect(str(c.historico))
+        try:
+            ultimo = con.execute("SELECT max(rowid) FROM cursorDiskKV").fetchone()[0]
+        finally:
+            con.close()
+        amb.acrescenta_segunda_rodada(c)
+        con = sqlite3.connect(str(c.historico))
+        try:
+            con.execute("DELETE FROM cursorDiskKV WHERE rowid <= ?", (ultimo,))
+            con.commit()
+        finally:
+            con.close()
+        amb.rodada(c)
+        self.assertEqual(c.d(2).read_bytes(), antes, "R20: o documento 2 mudou sem a âncora")
+        falhas = [l for l in amb.rodadas() if l.get("conversa") == c.conversa and l.get("resultado") == TEXTO["res_falhou"]]
+        motivo = falhas[-1].get("motivo", "") if falhas else ""
+        self.assertTrue("âncora não encontrada" in motivo or "anchor not found" in motivo,
+                        "R20: falha sem o motivo `âncora não encontrada`: " + motivo)
 
     # --- R21 ---------------------------------------------------------------------------------------------------
     def test_R21_cabecalho_e_corpo_literal_de_cada_caso_b1(self):
@@ -434,13 +465,16 @@ class Copiador(CasoDeAceite):
 
     # --- R28 ---------------------------------------------------------------------------------------------------
     def test_R28_hora_da_primeira_verificacao_quando_o_historico_nao_tem_hora(self):
-        """T28, caso B1 de S4: sem hora por linha, a hora do cabeçalho é a da 1ª verificação que leu a linha."""
+        """T28, caso B1 de S4: sem hora por linha, a hora do cabeçalho é a da 1ª verificação que leu a linha. Lidas
+        depois do turno, as linhas trazem o fato no campo `motivo` do registro de verificações."""
         if "s4" not in casos_b1():
             self.fail("R28: caso B1 de S4 ausente")
         c = self.amb.instala("s4")
         self.sucesso(self.amb.verificar(c.entrada()), "R28")
         primeira = [l for l in self.amb.verificacoes() if l.get("tipo") == "verificacao"]
         self.assertTrue(primeira, "R28")
+        # Caso de borda: a 1ª verificação lê de uma vez os 6 turnos do caso, cujos gatilhos não rodaram.
+        self.assertTrue(primeira[0].get("motivo"), "R28: linhas lidas depois do turno sem o fato no campo `motivo`")
         hora = primeira[0]["data"][:16].replace("T", " ")
         time.sleep(1.1)
         self.amb.rodada(c)

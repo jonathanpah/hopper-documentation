@@ -11,6 +11,7 @@ import hashlib
 import json
 import os
 import re
+import sqlite3
 import time
 import unittest
 from pathlib import Path
@@ -98,6 +99,28 @@ def casos_com_segunda_rodada():
 def corpo_da_entrada(texto):
     """Entrada do redator sem as marcas iniciais de instrução e esquema do Grok Build e do Antigravity."""
     return re.sub(r"^\s*(<instrucao>.*?</instrucao>\s*)?(<esquema>.*?</esquema>\s*)?", "", texto, flags=re.S)
+
+
+def acrescenta_mensagens_do_usuario(c, textos):
+    """Acrescenta mensagens do usuário ao histórico instalado de um caso B1 de S3 (SQLite) ou de S5 (JSONL)."""
+    if str(c.historico).endswith(".sqlite"):
+        con = sqlite3.connect(str(c.historico))
+        try:
+            for n, t in enumerate(textos):
+                valor = {"role": "user", "content": [{"type": "text", "text": "<user_query>\n%s\n</user_query>" % t}]}
+                con.execute("INSERT INTO cursorDiskKV (key, value) VALUES (?, ?)",
+                            ("agentKv:blob:orcamento-%d" % n, json.dumps(valor, ensure_ascii=False).encode("utf-8")))
+            con.commit()
+        finally:
+            con.close()
+        return
+    linhas = [json.loads(l) for l in c.historico.read_text(encoding="utf-8").splitlines() if l.strip()]
+    passo = max(l.get("step_index", 0) for l in linhas) + 1
+    with c.historico.open("a", encoding="utf-8") as f:
+        for n, t in enumerate(textos):
+            f.write(json.dumps({"step_index": passo + n, "source": "USER_EXPLICIT", "type": "USER_INPUT", "status": "DONE",
+                                "created_at": "2026-12-08T23:59:%02dZ" % n,
+                                "content": "<USER_REQUEST>\n%s\n</USER_REQUEST>" % t}, ensure_ascii=False) + "\n")
 
 
 def opcao(argv, nome):
@@ -861,6 +884,33 @@ class Redator(CasoDeAceite):
                     intervalos.append("%s a %s" % (c.M(numeros[0]), c.M(numeros[-1])))
                 self.assertEqual(vistos, [1, 2, 3, 4], "R43")
                 self.assertEqual(blocos(le(c.d(3))), intervalos, "R43: 1 bloco por chamada")
+
+    def test_R43_orcamento_provado_do_xai_e_do_google(self):
+        """T43, revisões de U1, item 6: no Grok Build e no Antigravity, cada entrada ao redator tem até o orçamento
+        provado (`ORCAMENTOS`), abaixo dos 600 mil caracteres, e nenhuma mensagem é dividida."""
+        for nome, tamanho in (("s3", 40000), ("s5", 60000)):
+            with self.subTest(caso=nome):
+                if nome not in casos_b1():
+                    self.fail("R43: caso B1 %s ausente" % nome)
+                amb = self.novo_ambiente()
+                c = amb.instala(nome)
+                textos = [("Mensagem longa %d. " % n + "palavra " * 12000)[:tamanho].rstrip() for n in range(1, 5)]
+                acrescenta_mensagens_do_usuario(c, textos)
+                self.sucesso(amb.rodada(c), "R43")
+                orcamento = ORCAMENTOS[c.fabricante]
+                chamadas = amb.chamadas()
+                self.assertGreaterEqual(len(chamadas), 2, "R43: o trecho não foi dividido pelo orçamento de " + c.fabricante)
+                juntos = ""
+                for chamada in chamadas:
+                    self.assertLessEqual(len(chamada["stdin"]), orcamento,
+                                         "R43: entrada acima do orçamento de " + c.fabricante)
+                    trecho = marca(chamada["stdin"], "trecho_novo") or ""
+                    for t in textos:
+                        if t[:40] in trecho:
+                            self.assertIn(t, trecho, "R43: mensagem dividida")
+                    juntos += trecho
+                for t in textos:
+                    self.assertIn(t, juntos, "R43: mensagem fora das chamadas")
 
     # --- R44 -------------------------------------------------------------------------------------------------------
     def test_R44_falha_no_registro_e_no_documento_1(self):

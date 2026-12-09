@@ -1,7 +1,12 @@
 {
  "_descricao": "Valores que só a prova do ambiente (U1) mede, na lista da seção 9 do SPEC.md, gravados em U2 antes da marca de critérios. As evidências ficam na pasta de aceite do MacBook e o resumo em execucao/verificacoes.md.",
+ "_notas": {
+  "cursor_plugin_campo_de_gatilho": "Valor da documentação dos plugins do editor (docs.grok.com/build/agents-window/plugins). U1 não o mediu, porque o editor recusou o plugin local e S4 usa o plugin do Claude Code (revisão de C16 em execucao/decisoes.md, 2026-12-08)."
+ },
  "executaveis": {
-  "grok": ["~/.grok/bin/grok"]
+  "grok": [
+   "~/.grok/bin/grok"
+  ]
  },
  "instalacao": {
   "grok-build-terminal": {
@@ -13,11 +18,17 @@
    "caminho_c16": "plugin do Claude Code (S1), que o editor carrega pelo loadClaudePlugin"
   },
   "antigravity": {
-   "comandos": ["agy plugin validate <pacote>", "agy plugin install <pacote>"],
+   "comandos": [
+    "agy plugin validate <pacote>",
+    "agy plugin install <pacote>"
+   ],
    "caminho_c16": "plugin do Antigravity em nível de usuário, em ~/.gemini/config/plugins/"
   },
   "antigravity-linux": {
-   "comandos": ["agy plugin validate <pacote>", "agy plugin install <pacote>"],
+   "comandos": [
+    "agy plugin validate <pacote>",
+    "agy plugin install <pacote>"
+   ],
    "caminho_c16": "os mesmos de S5, na conta jpah do Linux, por SSH"
   }
  },
@@ -31,23 +42,19 @@
  "avaliacoes": {
   "claude": {
    "pasta_da_skill": ".claude/skills",
-   "campo_da_conversa": "session_id",
-   "sem_2x": ["--settings", "{\"enabledPlugins\":{\"hopper-documentation-anth@hopper-documentation-anth\":false}}"]
+   "campo_da_conversa": "session_id"
   },
   "codex": {
    "pasta_da_skill": ".agents/skills",
-   "campo_da_conversa": "thread_id",
-   "sem_2x": ["-c", "skills.config=[{name=\"hopper-documentation-openai:hopper-documentation-openai\", enabled=false}]"]
+   "campo_da_conversa": "thread_id"
   },
   "grok": {
    "pasta_da_skill": ".grok/skills",
-   "campo_da_conversa": "sessionId",
-   "pasta_fixa": "avaliacoes-grok"
+   "campo_da_conversa": "sessionId"
   },
   "agy": {
    "pasta_da_skill": ".agents/skills",
-   "campo_da_conversa": "conversation_id",
-   "sem_2x": []
+   "campo_da_conversa": "conversation_id"
   }
  },
  "fonte_do_volume_do_editor": "banco"

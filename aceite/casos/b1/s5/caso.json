@@ -32,5 +32,11 @@
   "Target protocol file requires location verification",
   "The input contains an explicit server password exposure",
   "Pl4nt@d4#2026"
- ]
+ ],
+ "volume": {
+  "caracteres": 17424,
+  "imagens": 1,
+  "tokens_estimados": 9979,
+  "fonte": "aceite/volume.py no historico.jsonl deste caso (SPEC.md, Anexo B, B6)"
+ }
 }

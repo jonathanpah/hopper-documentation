@@ -44,5 +44,11 @@
   "head_limit",
   "old_string",
   "Pl4nt@d4#2026"
- ]
+ ],
+ "volume": {
+  "caracteres": 8524,
+  "imagens": 2,
+  "tokens_estimados": 12436,
+  "fonte": "aceite/volume.py no historico.sqlite deste caso (SPEC.md, Anexo B, B6)"
+ }
 }

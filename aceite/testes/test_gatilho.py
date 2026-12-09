@@ -294,6 +294,36 @@ class Gatilho(CasoDeAceite):
         linha = self.ultima("R09")
         self.assertEqual(linha.get("tokens_estimados"), reescrito["tokens_estimados"], "R09: arquivo reescrito")
 
+    def test_R09_bloco_de_imagem_desconhecido_conta_como_texto(self):
+        """T09, caso de borda: um bloco de imagem que o adaptador não reconhece conta os caracteres como texto, e
+        não como imagem, e a verificação não para por formato."""
+        texto = [{"type": "text", "text": "Veja a figura."}]
+        bloco = {"type": "image_ref", "source": {"kind": "file", "path": "/tmp/projeto-teste/figura.png"}}
+        medidas = []
+        for n, conteudo in enumerate((texto, texto + [bloco])):
+            amb = self.novo_ambiente()
+            sessao = "aaaa0909-0000-4000-8000-00000000000%d" % n
+            c = amb.conversa_claude(sessao, [usuario("u%d" % n, conteudo, "2026-03-14T15:00:00.000Z")])
+            self.sucesso(amb.verificar(c.entrada()), "R09")
+            linha = self.ultima("R09", amb)
+            self.assertEqual(linha.get("resultado"), "ok", "R09: bloco desconhecido parou a verificação")
+            medidas.append(linha)
+        self.assertGreater(medidas[1].get("caracteres") or 0, medidas[0].get("caracteres") or 0,
+                           "R09: os caracteres do bloco desconhecido não contaram como texto")
+        self.assertEqual(medidas[1].get("imagens"), medidas[0].get("imagens"), "R09: o bloco desconhecido contou como imagem")
+
+    def test_R09_historico_do_codex_comprimido(self):
+        """T09, caso de borda: com o `transcript_path` do Codex comprimido, a verificação conta o volume pelos
+        registros que o app-server devolve (C13), sem parar por formato."""
+        if "s2" not in casos_b1():
+            self.fail("R09: caso B1 de S2 ausente")
+        c = self.amb.instala("s2")
+        c.rollout.write_bytes(b"\x28\xb5\x2f\xfd" + bytes(range(256)) * 4)
+        self.sucesso(self.amb.verificar(c.entrada()), "R09")
+        linha = self.ultima("R09")
+        self.assertEqual(linha.get("resultado"), "ok", "R09: o arquivo comprimido parou a verificação")
+        self.assertGreater(linha.get("tokens_estimados") or 0, 0, "R09: volume não veio do app-server")
+
     def test_R10_historico_de_50_mb_com_1_mb_novo(self):
         """T10: com um histórico de 50 MB e 1 MB novo, a verificação termina em até 1 segundo, com a espera de C12
         zerada, e usa até 100 MB de memória."""

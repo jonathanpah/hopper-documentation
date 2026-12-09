@@ -7,3 +7,5 @@ Decidimos usar a cor azul no painel.
 <!-- registros: 195 195 -->
 
 Fica registrada a decisão de usar **azul** no painel. Sem um pedido para aplicar isso no código, nada foi alterado nesta pasta.
+
+**1-Pendência, formato do gráfico:** o tipo ainda não foi definido. Recomendo barras para comparar categorias e linhas para evolução no tempo. Preciso da sua escolha, ou dos dados, para seguir.
