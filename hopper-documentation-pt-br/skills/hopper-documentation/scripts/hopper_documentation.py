@@ -58,8 +58,8 @@ ORDEM_DAS_SUPERFICIES = ["claude-code", "codex", "grok-build-terminal", "grok-bu
 EXECUTAVEIS = ["claude", "codex", "grok", "agy"]
 CODEX_DO_APP = "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"
 EXPRESSAO_DO_PEDIDO = re.compile(r"hopper_documentation\.py[\"']?\s+pedido")
-CODIGO_DO_PEDIDO = re.compile(r"--conversa(?:\s+|=)[\"']?([^\s\"']+)")
-RE_UUID_NO_FIM = re.compile(r"([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\.jsonl$")
+CODIGO_DO_PEDIDO = re.compile(r"--conversa(?:\s+|=)[\"']?([^\s\"'`;)}\]\\]+)")
+RE_UUID_NO_FIM = re.compile(r"([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\.jsonl(?:\.zst)?$")
 RE_CONVERSA = re.compile(r"[A-Za-z0-9._:-]{1,200}")
 
 # Resultados do registro de verificações: texto fixo nos 2 pacotes (Anexo E).
@@ -142,6 +142,13 @@ TEXTOS = {
         "mudanca_nao_aplicada": "mudança não aplicada: {ids}",
         "cortada": "[mensagem cortada para o redator: {n} caracteres omitidos]", "obs_cortada": "mensagem {mensagem} cortada para o redator",
         "motivo_documentos_grandes": "documentos grandes demais para o redator",
+        "ferramentas_codex": {"commandExecution": "comando", "fileChange": "alteração de arquivo",
+                              "webSearch": "busca na web", "imageView": "ver imagem", "collabAgentToolCall": "agente",
+                              "imageGeneration": "geração de imagem"},
+        "motivo_skill_ativa": "skill ativa no redator", "motivo_mcp_ativo": "servidor MCP ativo no redator",
+        "motivo_catalogo": "catálogo de skills ou de servidores MCP do redator incompleto",
+        "motivo_leitor": "o leitor do histórico do Codex não respondeu: {detalhe}",
+        "motivo_app_server": "o app-server do Codex recusou {metodo}: {mensagem}",
     },
     "en": {
         "conversas": "conversations", "d1": "1-index.md", "d2": "2-full-conversation.md", "d3": "3-simplified-conversation.md",
@@ -218,6 +225,13 @@ TEXTOS = {
         "mudanca_nao_aplicada": "change not applied: {ids}",
         "cortada": "[message truncated for the writer: {n} characters omitted]", "obs_cortada": "message {mensagem} truncated for the writer",
         "motivo_documentos_grandes": "documents too large for the writer",
+        "ferramentas_codex": {"commandExecution": "command", "fileChange": "file change", "webSearch": "web search",
+                              "imageView": "view image", "collabAgentToolCall": "agent",
+                              "imageGeneration": "image generation"},
+        "motivo_skill_ativa": "skill active in the writer", "motivo_mcp_ativo": "MCP server active in the writer",
+        "motivo_catalogo": "incomplete skill or MCP server catalog for the writer",
+        "motivo_leitor": "the Codex history reader did not answer: {detalhe}",
+        "motivo_app_server": "the Codex app-server refused {metodo}: {mensagem}",
     },
 }
 T = TEXTOS[LANGUAGE]
@@ -699,6 +713,8 @@ class LeitorJsonl:
         self.inicio = posicao if 0 <= posicao <= tamanho else 0
         self.posicao = self.inicio
         self.linhas = 0
+        self.preenchidas = 0
+        self.validas = 0
 
     def registros(self):
         try:
@@ -717,11 +733,17 @@ class LeitorJsonl:
                 texto = linha.strip()
                 if not texto:
                     continue
+                self.preenchidas += 1
                 try:
                     registro = json.loads(texto.decode("utf-8", "replace"))
                 except ValueError:
                     continue
+                self.validas += 1
                 yield registro
+
+    def sem_json(self):
+        """A parte lida tem linhas, e nenhuma é JSON: o formato do histórico mudou (C13)."""
+        return self.preenchidas > 0 and self.validas == 0
 
 
 def compacto(valor):
@@ -1456,11 +1478,14 @@ def texto_normalizado(texto):
     return " ".join(texto.casefold().split()).rstrip(" .")
 
 
-def decisoes_vigentes_por_texto(pasta_doc):
+def decisoes_vigentes_por_texto(pasta_doc, codigo):
+    """Decisões vigentes da conversa pelo texto normalizado. R42 vale dentro da conversa: a decisão de mesmo texto de
+    outra conversa ganha identificador próprio, como T36 e T45 pedem (revisão de U5 em `execucao/decisoes.md`)."""
     _, blocos = blocos_de_itens(ler(documentos_da_pasta(pasta_doc)["D"]))
     saida = {}
     for item_id, bloco in blocos:
-        if situacao_do_bloco(bloco).startswith(T["situacoes"]["D"][0]):
+        m = RE_ID_ITEM.match(item_id)
+        if m and m.group(3) == codigo and situacao_do_bloco(bloco).startswith(T["situacoes"]["D"][0]):
             saida.setdefault(texto_normalizado(" ".join(texto_sem_controle(bloco))), item_id)
     return saida
 
@@ -1476,7 +1501,7 @@ def reservar_itens(pasta_doc, codigo, resposta, mapa=None):
         tipo = item["tipo"]
         if tipo == "D":
             if existentes is None:
-                existentes = decisoes_vigentes_por_texto(pasta_doc)
+                existentes = decisoes_vigentes_por_texto(pasta_doc, codigo)
             chave_texto = texto_normalizado(item["texto"])
             if chave_texto in existentes:
                 mapa[item["ref"]] = existentes[chave_texto]
@@ -1662,7 +1687,7 @@ def chamar_redator(ctx, entrada):
     arquivos = temporaria + "-arquivos"
     os.mkdir(arquivos, 0o700)
     try:
-        argv = ctx.adaptador.comando_do_redator(exe, modelo, instrucao, ESQUEMA_RODADA, arquivos)
+        argv = ctx.adaptador.comando_do_redator(exe, modelo, instrucao, ESQUEMA_RODADA, arquivos, temporaria)
         ambiente = dict(os.environ)
         ambiente["HOPPER_DOCUMENTATION_RUN"] = "1"
         ambiente = ctx.adaptador.ambiente_do_redator(ambiente)
@@ -1940,6 +1965,12 @@ def fazer_rodada(estado, acionamento, config):
     except Exception as erro:
         registrar_rodada(ctx, ctx.etapa, "res_falhou", motivo=repr(erro)[:300])
         gravar_estado(ctx.conversa, {"ultima_falha": time.time()})
+        if Path(ctx.pasta_doc).is_dir():
+            try:
+                with trava_da_pasta(ctx.pasta_doc):
+                    gravar_documento_1(ctx.pasta_doc, ctx.projeto)
+            except Exception:
+                pass
         raise
 
 

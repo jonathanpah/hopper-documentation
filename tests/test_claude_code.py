@@ -125,7 +125,7 @@ class Redator(unittest.TestCase):
         self.assertEqual(sorted(CLAUDE.VARIAVEIS_QUE_FICAM), ["CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CONFIG_DIR"])
         self.assertEqual(sorted(ambiente), sorted(list(CLAUDE.VARIAVEIS_QUE_FICAM) + ["HOME"]
                                                   + list(CLAUDE.VARIAVEIS_LIGADAS)))
-        argv = CLAUDE.comando_do_redator("/bin/claude", "m", "instrução", {"type": "object"}, "/tmp/x")
+        argv = CLAUDE.comando_do_redator("/bin/claude", "m", "instrução", {"type": "object"}, "/tmp/x", "/tmp/y")
         self.assertEqual(argv[1], "-p")
         self.assertEqual(argv[argv.index("--tools") + 1], "")
 

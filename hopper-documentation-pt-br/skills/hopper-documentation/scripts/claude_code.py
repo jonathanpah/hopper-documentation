@@ -101,6 +101,8 @@ def ler(ident, posicao, estado):
             projeto = registro["cwd"]
         contar(registro, c)
         pedidos_do_registro(registro, pedidos, recusados)
+    if leitor.sem_json():
+        raise N.FormatoNaoReconhecido()
     return {"posicao": leitor.posicao, "linhas": leitor.linhas, "caracteres": c.caracteres, "imagens": c.imagens,
             "pedidos": [codigo for ident_, codigo in pedidos if ident_ is None or ident_ not in recusados],
             "projeto": projeto}
@@ -277,7 +279,7 @@ def mensagens_da_copia(registros, ctx):
 # ---------------------------------------------------------------------------------------------------------------------
 # Redator `claude -p` (Anexo D, R30).
 # ---------------------------------------------------------------------------------------------------------------------
-def comando_do_redator(exe, modelo, instrucao, esquema, arquivos):
+def comando_do_redator(exe, modelo, instrucao, esquema, arquivos, temporaria):
     return [exe, "-p", "--model", modelo, "--effort", N.ESFORCO, "--tools", "", "--strict-mcp-config",
             "--disable-slash-commands", "--no-session-persistence", "--output-format", "json",
             "--json-schema", json.dumps(esquema, ensure_ascii=False), "--system-prompt", instrucao]
