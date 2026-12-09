@@ -8,7 +8,7 @@ Cite só mensagens do trecho novo ou anteriores a ele e itens existentes na past
 
 ## Documento 3, conversa simplificada
 
-O campo `conversa_simplificada` é o corpo de 1 bloco. Ele começa com a linha de assunto e segue com parágrafos curtos. Cada parágrafo termina com as mensagens de origem entre parênteses, separadas por vírgula. Um intervalo usa a forma `M3-e4bad083 a M7-e4bad083`.
+O campo `conversa_simplificada` é o corpo de 1 bloco. Ele começa com a linha de assunto, que aparece 1 vez só, e segue com parágrafos curtos. Cada parágrafo termina com as mensagens de origem entre parênteses, separadas por vírgula. Essa lista tem só mensagens (`M…`), sem identificadores de item. Um intervalo usa a forma `M3-e4bad083 a M7-e4bad083`.
 
 ```markdown
 **Assunto: falha do registro automático.**

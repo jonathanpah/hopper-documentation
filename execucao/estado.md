@@ -18,12 +18,12 @@ Registro durável da execução da spec (`SPEC.md`, decisão C21). Só dados sin
 | U6 | concluída | Adaptador do Grok Build, terminal e editor, com as correções das 2 passadas da revisão de C22 (`revisoes/U6.md`). Testes do executor: 71 de 71 nos 2 pacotes. Testes de aceite: fora de S5, só reprova R47 em S4, pelo defeito D4 do critério (pergunta 3 de `perguntas.md`), e R50, R54 e R55, de U8 (`verificacoes.md`). Os riscos com o Grok Build real ficam para U9. |
 | U7 | concluída | Adaptador do Antigravity, com as correções das 2 passadas da revisão de C22 (`revisoes/U7.md`). Testes do executor: 87 de 87 nos 2 pacotes. Testes de aceite: todos os subtestes de s5 passam; reprovam só R47 em S4 (D4, pergunta 3 de `perguntas.md`) e R50, R54 e R55, de U8 (`verificacoes.md`). Os riscos com o Antigravity real ficam para U9. |
 | U8 | concluída | Pacotes pt-br e en com os 4 manifestos e os catálogos, documentação nos 2 idiomas, `scripts/build.py` e `tests/test_build.py`, com as correções das 2 passadas da revisão de C22 (`revisoes/U8.md`). Testes do executor: 102 de 102 nos 2 pacotes. Testes de aceite (marca `criterios-v3.0.0-3`): 91 de 93 nos 2 pacotes, sem reprovação, com 2 pulados por rodar como root (`verificacoes.md`). |
-| U9 | não iniciada | Depende de U8. |
+| U9 | em andamento | Instalação da 3.0.0 feita nas 2 contas pela sessão do MacBook (ref 24689a3). S1 e S2 reprovaram só em F3, por defeito do programa, corrigido nesta unidade (decisão de U9 em `decisoes.md`). As instalações passam ao commit da correção, e S1 e S2 repetem o roteiro em pasta nova (C20). Pergunta 4 de `perguntas.md` aberta. Chamadas reais: 20 de 60 (`tentativas.md`). |
 | U10 | não iniciada | Depende de U9. Merge e marca `v3.0.0` pedem novo "sim". |
 
 ## Próximo passo
 
-Fazer U9 (instalação e aceite) pela sessão do MacBook, com a autorização da seção 15, item 2. Além do Anexo H e do Anexo F, U9 anota o nome que `agy plugin list` mostra para o plugin e confere a atualização no Codex e no `agy` pela decisão de U1 (`decisoes.md`).
+Seguir U9 pela sessão do MacBook: atualizar as instalações para o commit da correção de F3 pelo Anexo H ("Atualizar durante U9") e pela decisão de U1 sobre o Codex e o `agy`, conferir os arquivos instalados por SHA-256, repetir S1 e S2 em pasta nova e seguir com S3 a S6, o Orca e o app. O nome do plugin no `agy` é "hopper-documentation" (`verificacoes.md`).
 
 ## Pendências para a U10
 

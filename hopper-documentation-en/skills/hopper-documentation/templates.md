@@ -8,7 +8,7 @@ Cite only messages from the new segment or before it and items that exist in the
 
 ## Document 3, simplified conversation
 
-The `conversa_simplificada` field is the body of 1 block. It starts with the subject line and continues with short paragraphs. Each paragraph ends with the source messages in parentheses, separated by commas. A range uses the form `M3-e4bad083 a M7-e4bad083`.
+The `conversa_simplificada` field is the body of 1 block. It starts with the subject line, which appears only once, and continues with short paragraphs. Each paragraph ends with the source messages in parentheses, separated by commas. That list has only messages (`M…`), without item identifiers. A range uses the form `M3-e4bad083 a M7-e4bad083`.
 
 ```markdown
 **Subject: failure of the automatic record.**

@@ -283,6 +283,42 @@ class Resposta(unittest.TestCase):
         with self.assertRaises(N.Falha):
             N.validar_resposta(fora, validas, set(), validas)
 
+    def test_origens_no_fim_dos_paragrafos_do_documento_3(self):
+        """Anexo E e F3: cada parágrafo depois do assunto termina só com mensagens de origem. Os identificadores de
+        item que vêm junto de mensagens saem da lista; um parágrafo sem mensagem no fim pede outra resposta."""
+        validas = {"M1-abcd1234", "M2-abcd1234"}
+        existentes = {"D2-abcd1234", "PD1-abcd1234"}
+        assunto = N.T["assunto"] + "cor do painel.**"
+        resposta = self.resposta(conversa_simplificada=(
+            assunto + "\n\nTexto um (M1-abcd1234, D2-abcd1234).\n\nTexto dois\ncom quebra (M1-abcd1234 a "
+                      "M2-abcd1234, PD1-abcd1234, N1)."))
+        N.validar_resposta(resposta, validas, existentes, validas)
+        self.assertEqual(resposta["conversa_simplificada"], assunto + "\n\nTexto um. (M1-abcd1234)\n\nTexto dois\n"
+                                                                     "com quebra. (M1-abcd1234 a M2-abcd1234)")
+        certo = self.resposta(conversa_simplificada=assunto + "\n\nTexto certo. (M1-abcd1234, M2-abcd1234)")
+        N.validar_resposta(certo, validas, existentes, validas)
+        self.assertEqual(certo["conversa_simplificada"], assunto + "\n\nTexto certo. (M1-abcd1234, M2-abcd1234)")
+        for corpo in ("Texto sem origem.", "Texto só com item (D2-abcd1234).", "Origem no meio (M1-abcd1234) e texto.",
+                      "Lista com texto (M1-abcd1234, ver acima)."):
+            with self.subTest(corpo=corpo):
+                ruim = self.resposta(conversa_simplificada=assunto + "\n\n" + corpo)
+                with self.assertRaises(N.RespostaCorrigivel) as erro:
+                    N.validar_resposta(ruim, validas, existentes, validas)
+                self.assertIn(N.T["motivo_paragrafo_origem"].format(inicio=corpo[:60]), erro.exception.problemas)
+        vazia = self.resposta(nada_relevante=True, conversa_simplificada="")
+        N.validar_resposta(vazia, validas, existentes, validas)
+        so_assunto = self.resposta(conversa_simplificada=assunto + "\n\n")
+        with self.assertRaises(N.RespostaCorrigivel) as erro:
+            N.validar_resposta(so_assunto, validas, existentes, validas)
+        self.assertIn(N.T["motivo_sem_paragrafo"], erro.exception.problemas)
+        for extra in ("", " (M1-abcd1234)"):
+            with self.subTest(extra=extra):
+                dois = self.resposta(conversa_simplificada=(assunto + "\n\nTexto um. (M1-abcd1234)\n\n" + N.T["assunto"]
+                                                            + "outro assunto.**" + extra + "\n\nTexto dois. (M2-abcd1234)"))
+                with self.assertRaises(N.RespostaCorrigivel) as erro:
+                    N.validar_resposta(dois, validas, existentes, validas)
+                self.assertEqual(erro.exception.problemas, [N.T["motivo_assunto_repetido"]])
+
 
 class Ocultacao(unittest.TestCase):
     def test_casos_da_spec(self):

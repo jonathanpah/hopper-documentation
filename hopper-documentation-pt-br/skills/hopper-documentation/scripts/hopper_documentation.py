@@ -129,6 +129,10 @@ TEXTOS = {
         "motivo_origem": "origem inválida: {origem}", "motivo_referencias": "referências inexistentes: {referencias}",
         "motivo_origem_fora": "origem fora do trecho novo: {origem}",
         "motivo_assunto": "linha de assunto ausente em conversa_simplificada",
+        "motivo_sem_paragrafo": "conversa_simplificada sem parágrafo depois da linha de assunto",
+        "motivo_assunto_repetido": "conversa_simplificada com mais de 1 linha de assunto",
+        "motivo_paragrafo_origem": ("parágrafo de conversa_simplificada sem só mensagens de origem entre parênteses no "
+                                    "fim: {inicio}"),
         "regra_origem": "a origem de um item novo ou de uma mudança é uma mensagem de {inicio} a {fim} ou um item existente",
         "nova_tentativa": "Problemas na resposta anterior: {problemas}.",
         "motivo_gravacao": "a pasta do projeto não aceita gravação", "motivo_interrompida": "interrompida em {etapa}",
@@ -215,6 +219,10 @@ TEXTOS = {
         "motivo_origem": "invalid source: {origem}", "motivo_referencias": "nonexistent references: {referencias}",
         "motivo_origem_fora": "source outside the new segment: {origem}",
         "motivo_assunto": "subject line missing in conversa_simplificada",
+        "motivo_sem_paragrafo": "conversa_simplificada without a paragraph after the subject line",
+        "motivo_assunto_repetido": "conversa_simplificada with more than 1 subject line",
+        "motivo_paragrafo_origem": ("paragraph of conversa_simplificada without only source messages in parentheses at "
+                                    "the end: {inicio}"),
         "regra_origem": "the source of a new item or a change is a message from {inicio} to {fim} or an existing item",
         "nova_tentativa": "Problems in the previous response: {problemas}.",
         "motivo_gravacao": "the project folder does not accept writes", "motivo_interrompida": "interrupted at {etapa}",
@@ -1245,6 +1253,11 @@ RE_BLOCO = re.compile(r"^## M(\d+)-([A-Za-z0-9-]+) a M(\d+)-([A-Za-z0-9-]+)$", r
 RE_REF = re.compile(r"(?<![A-Za-z0-9-])N(\d+)(?![A-Za-z0-9-])")
 RE_ID_ITEM = re.compile(r"^(D|F|PD)(\d+)-([A-Za-z0-9-]+)$")
 RE_INTERVALO = re.compile(r"^M(\d+)-([A-Za-z0-9-]+) a M(\d+)-([A-Za-z0-9-]+)$")
+# Fim de parágrafo do documento 3 (Anexo E e F3): só mensagens de origem, separadas por vírgula, entre parênteses.
+RE_ORIGEM_FINAL = re.compile(r"\((M\d+-[A-Za-z0-9-]+(?: a M\d+-[A-Za-z0-9-]+)?(?:, M\d+-[A-Za-z0-9-]+(?: a M\d+-[A-Za-z0-9-]+)?)*)\)$")
+RE_ORIGEM_MENSAGEM = re.compile(r"M\d+-[A-Za-z0-9-]+(?: a M\d+-[A-Za-z0-9-]+)?")
+RE_ORIGEM_ITEM = re.compile(r"(?:(?:D|F|PD)\d+-[A-Za-z0-9-]+|N\d+)")
+RE_PARENTESE_FINAL = re.compile(r"\(([^()]*)\)$")
 RE_REFERENCIA = re.compile(r"\b(?:M|D|F|PD)\d+-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*\b")
 
 
@@ -1332,6 +1345,34 @@ def origem_valida(origem, mensagens_validas, itens_existentes, refs):
     return False
 
 
+def paragrafos_do_documento_3(texto):
+    """Parágrafos de um bloco do documento 3, como F3 os conta: separados por linha em branco, sem os vazios."""
+    return [p.strip() for p in texto.strip().split("\n\n") if p.strip()]
+
+
+def origens_finais_so_com_mensagens(texto):
+    """Acerta a lista de origens no fim de cada parágrafo depois da linha de assunto (Anexo E: o parágrafo termina com
+    as mensagens de origem entre parênteses). Quando a lista tem ao menos 1 mensagem e só mensagens e itens, os
+    identificadores de item (D, F, PD e N) saem, e o ponto depois do parêntese passa para antes dele. Os outros casos
+    ficam como vieram, e a validação pede outra resposta."""
+    paragrafos = paragrafos_do_documento_3(texto)
+    for i, paragrafo in enumerate(paragrafos[1:], 1):
+        ponto = paragrafo.endswith(").")
+        m = RE_PARENTESE_FINAL.search(paragrafo[:-1] if ponto else paragrafo)
+        if not m:
+            continue
+        partes = [x.strip() for x in m.group(1).split(",")]
+        mensagens = [x for x in partes if RE_ORIGEM_MENSAGEM.fullmatch(x)]
+        itens = [x for x in partes if RE_ORIGEM_ITEM.fullmatch(x)]
+        if not mensagens or len(mensagens) + len(itens) != len(partes):
+            continue
+        antes = paragrafo[:m.start()].rstrip()
+        if ponto and antes and antes[-1] not in ".!?":
+            antes += "."
+        paragrafos[i] = (antes + " " if antes else "") + "(" + ", ".join(mensagens) + ")"
+    return "\n\n".join(paragrafos)
+
+
 def validar_resposta(resposta, mensagens_validas, itens_existentes, mensagens_existentes):
     """Confere o esquema completo e as regras do Anexo D antes do diário e da gravação."""
     validar_esquema(resposta, ESQUEMA_RODADA)
@@ -1356,6 +1397,16 @@ def validar_resposta(resposta, mensagens_validas, itens_existentes, mensagens_ex
             problemas.append(T["motivo_situacao"].format(situacao=mudanca["situacao"]))
     if not resposta["nada_relevante"] and not resposta["conversa_simplificada"].startswith(T["assunto"]):
         problemas.append(T["motivo_assunto"])
+    if not resposta["nada_relevante"] and resposta["conversa_simplificada"].strip():
+        resposta["conversa_simplificada"] = origens_finais_so_com_mensagens(resposta["conversa_simplificada"])
+        if len(paragrafos_do_documento_3(resposta["conversa_simplificada"])) < 2:
+            problemas.append(T["motivo_sem_paragrafo"])
+        seguintes = paragrafos_do_documento_3(resposta["conversa_simplificada"])[1:]
+        if any(paragrafo.startswith(T["assunto"]) for paragrafo in seguintes):
+            problemas.append(T["motivo_assunto_repetido"])
+        for paragrafo in seguintes:
+            if not paragrafo.startswith(T["assunto"]) and not RE_ORIGEM_FINAL.search(" ".join(paragrafo.split("\n"))):
+                problemas.append(T["motivo_paragrafo_origem"].format(inicio=paragrafo[:60]))
     origem_invalida = False
     for item in resposta["itens_novos"] + resposta["mudancas"]:
         for origem in item["origem"]:
