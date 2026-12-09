@@ -456,6 +456,29 @@ def ler_resposta(fabricante, saida, arquivo_o):
         texto = arquivo_o.read_text(encoding="utf-8") if arquivo_o.is_file() else ""
         relatorio["arquivo_o_caracteres"] = len(texto)
         return objeto_no_texto(texto), relatorio
+    if fabricante == "google" and '"event"' in saida[:2000]:
+        eventos = []
+        for linha in saida.splitlines():
+            try:
+                eventos.append(json.loads(linha))
+            except ValueError:
+                continue
+        campos = {}
+        for e in eventos:
+            if isinstance(e, dict):
+                nome = str(e.get("event"))
+                interno = e.get(nome) if isinstance(e.get(nome), dict) else {}
+                campos.setdefault(nome, set()).update(["." + k for k in e if k != nome] + list(interno))
+        finais = [e.get("result") for e in eventos if isinstance(e, dict) and e.get("event") == "result"]
+        envelope = finais[-1] if finais and isinstance(finais[-1], dict) else None
+        relatorio_stream = {"eventos": len(eventos), "campos_por_evento": {k: sorted(v) for k, v in campos.items()},
+                            "campos_de_modelo_nos_eventos": chaves_com_modelo(eventos)}
+        if not isinstance(envelope, dict):
+            return None, dict(relatorio_stream, envelope="sem evento result")
+        resposta, relatorio = ler_resposta("google-envelope", json.dumps(envelope), arquivo_o)
+        relatorio.update(relatorio_stream)
+        relatorio["evento_da_resposta"] = "result"
+        return resposta, relatorio
     envelope = ultimo_json(saida)
     if not isinstance(envelope, dict):
         return None, {"envelope": "não é objeto JSON", "saida_caracteres": len(saida)}
@@ -508,6 +531,10 @@ def comando(fabricante, programa, modelo, instrucao, esquema_arquivo, resposta_a
         for nome in ("Read", "Write", "Edit", "Bash", "Grep", "WebFetch", "MCPTool"):
             linha += ["--deny", nome]
         return linha + ["--permission-mode", "dontAsk"]
+    if modo == "stream-json":
+        # agy 1.5.25 lê a entrada padrão só neste modo (U1, revisão por G15 aprovada em 2026-12-08)
+        return [programa, "-p", "", "--input-format", "stream-json", "--output-format", "stream-json",
+                "--model", modelo, "--json-schema", esquema_texto, "--settings", str(regras_agy), "--sandbox"]
     linha = [programa, "-p"] + ([entrada] if modo == "argumento" else [])
     return linha + ["--model", modelo, "--output-format", "json", "--json-schema", esquema_texto,
                     "--settings", str(regras_agy), "--sandbox"]
@@ -611,7 +638,11 @@ def chamar(args):
                                        "modelo": modelo}, ensure_ascii=False) + "\n")
         comeco = time.monotonic()
         try:
-            processo = subprocess.run(linha, input=None if args.modo == "argumento" else entrada.encode("utf-8"),
+            dados_entrada = entrada
+            if args.modo == "stream-json":
+                dados_entrada = json.dumps({"event": "user", "message": {"role": "user", "content": entrada}},
+                                           ensure_ascii=False) + "\n"
+            processo = subprocess.run(linha, input=None if args.modo == "argumento" else dados_entrada.encode("utf-8"),
                                       stdin=subprocess.DEVNULL if args.modo == "argumento" else None,
                                       capture_output=True, cwd=str(temporaria), env=env, timeout=PRAZO)
             codigo, saida, erros = processo.returncode, processo.stdout, processo.stderr
@@ -717,7 +748,7 @@ def main():
     p.add_argument("fabricante", choices=FABRICANTES)
     p.add_argument("--evidencia", default="u1-redator")
     p.add_argument("--projeto", default="teste-redator")
-    p.add_argument("--modo", choices=("entrada-padrao", "argumento"), default="entrada-padrao")
+    p.add_argument("--modo", choices=("entrada-padrao", "argumento", "stream-json"), default="entrada-padrao")
     p.add_argument("--grok-ferramentas")
     p.add_argument("--ensaio", action="store_true")
     args = analisador.parse_args()

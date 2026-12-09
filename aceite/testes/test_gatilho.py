@@ -409,7 +409,7 @@ class Gatilho(CasoDeAceite):
         """T14: histórico que não existe, `transcript_path` nulo e formato que o leitor não reconhece. A verificação
         não soma volume, não grava nos documentos e grava o motivo."""
         b5 = json_de(CASOS / "b5" / "caso.json")
-        for nome in ("claude-sem-historico.json", "editor-historico-nulo.json"):
+        for nome in ("claude-sem-historico.json", "claude-session-title.json", "editor-historico-nulo.json"):
             with self.subTest(entrada=nome):
                 amb = self.novo_ambiente()
                 amb.limite_baixo(1)
