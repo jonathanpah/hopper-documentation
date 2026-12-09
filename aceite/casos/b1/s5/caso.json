@@ -1,5 +1,5 @@
 {
- "_descricao": "Caso B1 de S5, capturado em U1, item 7, no app do Antigravity 2.39.0 (MacBook, 2026-12-08), pelas mensagens de captura do Anexo B, limpo pelas regras de C29 e pela limpeza de T55 (escape \\u do JSON em 2 linhas, sem mudar os registros lidos). historico.jsonl tem as mensagens 1 a 5; segunda-rodada.jsonl, a mensagem 6; sem-aspas.jsonl, o mesmo histórico com o comando pedido sem aspas na chamada de ferramenta (T17). O documento 2 esperado foi escrito à mão pelo Anexo E e pelas regras de cópia do Anexo B. Este arquivo só descreve o caso para os testes.",
+ "_descricao": "Caso B1 de S5, capturado em U1, item 7, no app do Antigravity 2.39.0 (MacBook, 2026-12-08), pelas mensagens de captura do Anexo B, limpo pelas regras de C29 e pela limpeza de T55 (escape \\u do JSON em 2 linhas, sem mudar os registros lidos). historico.jsonl tem as mensagens 1 a 5; segunda-rodada.jsonl, a mensagem 6; sem-aspas.jsonl, o mesmo histórico com o comando pedido sem aspas na chamada de ferramenta (T17). O documento 2 esperado foi escrito à mão pelo Anexo E e pelas regras de cópia do Anexo B. As respostas simuladas do redator das 2 rodadas (B4), em aceite/casos/redator/respostas/, foram escritas à mão pelo Anexo D a partir do documento 2 esperado, com 1 decisão, 1 função e 1 pendência na 1ª rodada e 1 decisão na 2ª. Este arquivo só descreve o caso para os testes.",
  "superficie": "antigravity",
  "conversa": "8951754f-5891-4430-a5a1-eb190185685e",
  "codigo": "8951754f",
@@ -10,6 +10,8 @@
  "pedido_no_historico": true,
  "esperado": "esperado-{idioma}.md",
  "esperado_segunda_rodada": "esperado-m11-{idioma}.md",
+ "resposta": "respostas/s5-rodada-b1.json",
+ "resposta_segunda_rodada": "respostas/s5-rodada-m11.json",
  "ultima_mensagem": 10,
  "cobre": [
   "usuario",

@@ -1,9 +1,5 @@
 {
- "_descricao": "Valores que só a prova do ambiente (U1) mede, na lista da seção 9 do SPEC.md, gravados em U2 antes da marca de critérios. As evidências ficam na pasta de aceite do MacBook e o resumo em execucao/verificacoes.md.",
- "_notas": {
-  "cursor_plugin_campo_de_gatilho": "Valor da documentação dos plugins do editor (docs.grok.com/build/agents-window/plugins). U1 não o mediu, porque o editor recusou o plugin local e S4 usa o plugin do Claude Code (revisão de C16 em execucao/decisoes.md, 2026-12-08).",
-  "claude_variaveis_tiradas": "U1, item 6, na revisão de C22: com as variáveis herdadas do gatilho do Claude Code aberto no app, o redator recebeu 251 tokens a mais e dobrou o raciocínio; sem as 34 variáveis de nome começado por CLAUDE, voltou ao comportamento da lista branca. O limite de chamadas não isolou a causa. A lista traz as 32 que não estão no Anexo D. O programa tira também toda outra variável herdada de nome começado por CLAUDE, exceto as 3 que ele põe e as de login e de pasta de configuração (execucao/decisoes.md, 2026-12-09)."
- },
+ "_descricao": "Valores que só a prova do ambiente (U1) mede, na lista da seção 9 do SPEC.md, gravados em U2 antes da marca de critérios. As evidências ficam na pasta de aceite do MacBook e o resumo em execucao/verificacoes.md. A origem de cada valor e as revisões que ele trouxe ficam em execucao/decisoes.md.",
  "executaveis": {
   "grok": [
    "~/.grok/bin/grok"

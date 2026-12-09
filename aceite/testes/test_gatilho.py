@@ -322,7 +322,27 @@ class Gatilho(CasoDeAceite):
         self.sucesso(self.amb.verificar(c.entrada()), "R09")
         linha = self.ultima("R09")
         self.assertEqual(linha.get("resultado"), "ok", "R09: o arquivo comprimido parou a verificação")
-        self.assertGreater(linha.get("tokens_estimados") or 0, 0, "R09: volume não veio do app-server")
+        leituras = [l for l in self.amb.rpc() if l.get("method") in ("thread/read", "thread/turns/list",
+                                                                     "thread/items/list")]
+        self.assertTrue(leituras, "R09: a verificação não leu os registros pelo app-server")
+        self.assertTrue(all((l.get("params") or {}).get("threadId") == c.conversa for l in leituras),
+                        "R09: leitura de outra conversa no app-server")
+        # Piso pelos registros do app-server (C13): o texto das mensagens do usuário e da IA e as imagens anexadas,
+        # que R09 sempre conta. Os 1.028 bytes comprimidos lidos como texto dariam bem menos que isso.
+        caracteres, imagens = 0, 0
+        for turno in json_de(c.caso["pasta"] / c.caso["app_server"])["turns"]:
+            for item in turno["items"]:
+                if item["type"] == "agentMessage":
+                    caracteres += len(item.get("text", ""))
+                elif item["type"] == "userMessage":
+                    for bloco in item.get("content", []):
+                        if bloco.get("type") == "text":
+                            caracteres += len(bloco["text"])
+                        else:
+                            imagens += 1
+        piso = -(-caracteres * 10 // 35) + 5000 * imagens
+        self.assertGreaterEqual(linha.get("tokens_estimados") or 0, piso,
+                                "R09: volume abaixo do texto e das imagens que o app-server devolve")
 
     def test_R10_historico_de_50_mb_com_1_mb_novo(self):
         """T10: com um histórico de 50 MB e 1 MB novo, a verificação termina em até 1 segundo, com a espera de C12

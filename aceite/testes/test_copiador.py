@@ -467,11 +467,14 @@ class Copiador(CasoDeAceite):
     # --- R28 ---------------------------------------------------------------------------------------------------
     def test_R28_hora_da_primeira_verificacao_quando_o_historico_nao_tem_hora(self):
         """T28, caso B1 de S4: sem hora por linha, a hora do cabeçalho é a da 1ª verificação que leu a linha. Lidas
-        depois do turno, as linhas trazem o fato no campo `motivo` do registro de verificações."""
+        depois do turno, as linhas trazem o fato no campo `motivo` do registro de verificações. A verificação que lê
+        só o turno que acabou de terminar deixa o campo vazio."""
         if "s4" not in casos_b1():
             self.fail("R28: caso B1 de S4 ausente")
         c = self.amb.instala("s4")
-        self.sucesso(self.amb.verificar(c.entrada()), "R28")
+        # A resposta neutra conclui a rodada do pedido do histórico (R17), para que o campo `motivo` não traga uma
+        # falha do redator.
+        self.sucesso(self.amb.verificar(c.entrada(), respostas=[self.amb.neutra()]), "R28")
         primeira = [l for l in self.amb.verificacoes() if l.get("tipo") == "verificacao"]
         self.assertTrue(primeira, "R28")
         # Caso de borda: a 1ª verificação lê de uma vez os 6 turnos do caso, cujos gatilhos não rodaram.
@@ -483,6 +486,12 @@ class Copiador(CasoDeAceite):
         self.assertTrue(cabecalhos, "R28")
         for cab in cabecalhos:
             self.assertTrue(cab.startswith(hora), "R28: %r não começa com a hora da 1ª verificação %r" % (cab, hora))
+        # Controle: a verificação seguinte lê só o turno da 2ª rodada, logo depois do fim dele.
+        self.amb.acrescenta_segunda_rodada(c)
+        self.sucesso(self.amb.verificar(c.entrada(), respostas=[self.amb.neutra()]), "R28")
+        seguinte = [l for l in self.amb.verificacoes() if l.get("tipo") == "verificacao"]
+        self.assertGreater(len(seguinte), len(primeira), "R28")
+        self.assertFalse(seguinte[-1].get("motivo"), "R28: leitura tardia registrada na verificação de 1 turno novo")
 
 
 def sha256_bytes(dados):

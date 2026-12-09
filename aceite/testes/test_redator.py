@@ -76,6 +76,11 @@ ESQUEMA = {
 VARIAVEIS_TIRADAS_CLAUDE = ["CLAUDE_CODE_AUTO_COMPACT_WINDOW", "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE",
                             "CLAUDE_CODE_EFFORT_LEVEL", "ANTHROPIC_MODEL", "CLAUDE_CODE_CHILD_SESSION",
                             "CLAUDE_CODE_EAGER_FLUSH"] + list(AMBIENTE_U1.get("claude_variaveis_tiradas", []))
+# Revisão de 2026-12-09 (G15, `execucao/decisoes.md`): toda outra variável herdada de nome começado por CLAUDE sai,
+# inclusive as 2 que U1 viu herdadas fora da lista e 1 nome que nenhuma medição trouxe; as de login e de pasta de
+# configuração chegam ao redator.
+CLAUDE_HERDADAS_FORA_DA_LISTA = ("CLAUDE_EFFORT", "CLAUDE_PROJECT_DIR", "CLAUDE_CODE_VARIAVEL_SINTETICA")
+CLAUDE_QUE_CHEGAM = ("CLAUDE_CONFIG_DIR", "CLAUDE_CODE_OAUTH_TOKEN")
 VARIAVEIS_DO_GROK = ("GROK_VOICE_MODE", "GROK_WORKFLOWS", "GROK_BACKEND_SEARCH", "GROK_SEND_FEEDBACK_TOOL",
                      "GROK_LSP_TOOLS", "GROK_MANAGED_MCP_GATEWAY_TOOLS_ENABLED")
 REGRAS_DO_AGY = {"permissions": {"deny": ["read_file(*)", "write_file(*)", "command(*)", "mcp(*)", "read_url(*)",
@@ -88,12 +93,20 @@ DATA_DA_RODADA = r"\d{4}-\d{2}-\d{2} \d{2}:\d{2} \+00:00"
 
 
 def casos_com_resposta():
-    """Casos B1 com resposta do redator para a 1ª rodada (S1 e S2 herdados; S3 a S5 capturados em U1)."""
+    """Casos B1 com resposta do redator para a 1ª rodada (S1 e S2 herdados; S3 a S5 capturados em U1, com respostas
+    escritas à mão em U2 pelo Anexo B, B4)."""
     return [n for n in casos_b1() if caso(n).get("resposta")]
 
 
 def casos_com_segunda_rodada():
     return [n for n in casos_com_resposta() if caso(n).get("segunda_rodada") and caso(n).get("resposta_segunda_rodada")]
+
+
+def ultima_da_segunda_rodada(c):
+    """Número da última mensagem da 2ª rodada, pelo documento 2 esperado da 2ª rodada. Em S1 e S2 a 2ª rodada tem 1
+    mensagem; em S3 a S5, a mensagem do usuário e a resposta da IA."""
+    texto = le(c.caso["pasta"] / c.caso["esperado_segunda_rodada"].format(idioma=IDIOMA))
+    return max(int(n) for n in re.findall(r"^## M(\d+)-", texto, re.M))
 
 
 def corpo_da_entrada(texto):
@@ -102,14 +115,22 @@ def corpo_da_entrada(texto):
 
 
 def acrescenta_mensagens_do_usuario(c, textos):
-    """Acrescenta mensagens do usuário ao histórico instalado de um caso B1 de S3 (SQLite) ou de S5 (JSONL)."""
+    """Acrescenta mensagens do usuário ao histórico instalado de um caso B1 de S3 (SQLite) ou de S5 (JSONL), na forma
+    das mensagens reais do caso: em S3, JSON compacto com `<timestamp>`, `<user_query>` e
+    `providerOptions.cursor.requestId`, na chave `agentKv:blob:<SHA-256 do valor>`; em S5, linha `USER_INPUT` com
+    `<USER_REQUEST>` e `<ADDITIONAL_METADATA>`. As linhas entram depois do último `rowid` ou da última linha, que é
+    a posição que a verificação guarda (C06)."""
     if str(c.historico).endswith(".sqlite"):
         con = sqlite3.connect(str(c.historico))
         try:
             for n, t in enumerate(textos):
-                valor = {"role": "user", "content": [{"type": "text", "text": "<user_query>\n%s\n</user_query>" % t}]}
+                valor = {"role": "user", "content": [{"type": "text", "text": (
+                    "<timestamp>Tuesday, Dec 8, 2026, 9:%02d PM (UTC-3)</timestamp>\n<user_query>\n%s\n</user_query>"
+                    % (30 + n, t))}],
+                         "providerOptions": {"cursor": {"requestId": "00000000-0000-4000-8000-%012d" % (430 + n)}}}
+                dados = json.dumps(valor, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
                 con.execute("INSERT INTO cursorDiskKV (key, value) VALUES (?, ?)",
-                            ("agentKv:blob:orcamento-%d" % n, json.dumps(valor, ensure_ascii=False).encode("utf-8")))
+                            ("agentKv:blob:" + hashlib.sha256(dados).hexdigest(), dados))
             con.commit()
         finally:
             con.close()
@@ -118,9 +139,12 @@ def acrescenta_mensagens_do_usuario(c, textos):
     passo = max(l.get("step_index", 0) for l in linhas) + 1
     with c.historico.open("a", encoding="utf-8") as f:
         for n, t in enumerate(textos):
-            f.write(json.dumps({"step_index": passo + n, "source": "USER_EXPLICIT", "type": "USER_INPUT", "status": "DONE",
-                                "created_at": "2026-12-08T23:59:%02dZ" % n,
-                                "content": "<USER_REQUEST>\n%s\n</USER_REQUEST>" % t}, ensure_ascii=False) + "\n")
+            f.write(json.dumps({"step_index": passo + n, "source": "USER_EXPLICIT", "type": "USER_INPUT",
+                                "status": "DONE", "created_at": "2026-12-08T23:59:%02dZ" % n,
+                                "content": "<USER_REQUEST>\n%s\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current "
+                                           "local time is: 2026-12-08T20:59:%02d-03:00.\n</ADDITIONAL_METADATA>"
+                                           % (t, n)},
+                               ensure_ascii=False, separators=(",", ":")) + "\n")
 
 
 def opcao(argv, nome):
@@ -290,8 +314,8 @@ class Redator(CasoDeAceite):
                 chamadas = amb.chamadas()
                 self.assertEqual(len(chamadas), 2, "R29")
                 entrada = corpo_da_entrada(chamadas[1]["stdin"])
-                n = c.M(ultima + 1)
-                self.assertIn("%s a %s." % (n, n), entrada.strip().splitlines()[0], "R29: intervalo da 2ª rodada")
+                n, fim = c.M(ultima + 1), c.M(ultima_da_segunda_rodada(c))
+                self.assertIn("%s a %s." % (n, fim), entrada.strip().splitlines()[0], "R29: intervalo da 2ª rodada")
                 trecho = marca(entrada, "trecho_novo") or ""
                 self.assertIn("## %s · " % n, trecho, "R29")
                 for anterior in (1, ultima):
@@ -340,7 +364,7 @@ class Redator(CasoDeAceite):
             self.assertIn(c.ferramenta, sistema, requisito)
             for nome in ("CLAUDE_CODE_SAFE_MODE", "CLAUDE_CODE_DISABLE_CLAUDE_MDS", "CLAUDE_CODE_DISABLE_AUTO_MEMORY"):
                 self.assertEqual(chamada["env"].get(nome), "1", requisito + ": " + nome)
-            for nome in VARIAVEIS_TIRADAS_CLAUDE:
+            for nome in VARIAVEIS_TIRADAS_CLAUDE + list(CLAUDE_HERDADAS_FORA_DA_LISTA):
                 self.assertNotIn(nome, chamada["variaveis"], requisito + ": variável herdada " + nome)
         elif f == "openai":
             self.assertEqual(argv[0], "exec", requisito)
@@ -410,7 +434,8 @@ class Redator(CasoDeAceite):
                 amb = self.novo_ambiente()
                 c = amb.instala(nome)
                 fabricantes.add(c.fabricante)
-                extra = {v: "valor-herdado" for v in VARIAVEIS_TIRADAS_CLAUDE}
+                extra = {v: "valor-herdado" for v in VARIAVEIS_TIRADAS_CLAUDE + list(CLAUDE_HERDADAS_FORA_DA_LISTA)}
+                extra.update({"CLAUDE_CONFIG_DIR": str(amb.casa / ".claude"), "CLAUDE_CODE_OAUTH_TOKEN": "valor-sintetico"})
                 if c.fabricante == "openai":
                     historico = json_de(amb.historico_codex)
                     historico["opcoes"] = {
@@ -422,6 +447,9 @@ class Redator(CasoDeAceite):
                 self.sucesso(r, "R30")
                 chamada = self.chamada_unica(amb, "R30")
                 self.confere_comando(amb, c, chamada)
+                if c.fabricante == "anthropic":
+                    for nome in CLAUDE_QUE_CHEGAM:
+                        self.assertIn(nome, chamada["variaveis"], "R30: variável de login ou de configuração tirada")
                 escrita = self.ultima_escrita(amb, c, "R30")
                 self.assertEqual(escrita.get("executavel"), str(amb.bin / c.dados_superficie["executavel"]),
                                  "R30: executável no registro de rodadas")
@@ -671,11 +699,11 @@ class Redator(CasoDeAceite):
                 self.assertEqual(corpo.strip(), resposta["conversa_simplificada"].strip(), "R33: corpo do bloco")
                 self.segunda_rodada(amb, c, "R33", respostas=[amb.resposta("respostas/s1-rodada-nada-relevante",
                                                                               conversa=c)])
-                n = c.M(ultima + 1)
+                n, fim = c.M(ultima + 1), c.M(ultima_da_segunda_rodada(c))
                 texto = le(c.d(3))
-                self.assertEqual(blocos(texto), ["%s a %s" % (c.M(1), c.M(ultima)), "%s a %s" % (n, n)], "R33")
+                self.assertEqual(blocos(texto), ["%s a %s" % (c.M(1), c.M(ultima)), "%s a %s" % (n, fim)], "R33")
                 assunto = TEXTO["assunto"] + TEXTO["sem_conteudo"][0].lower() + TEXTO["sem_conteudo"][1:] + "**"
-                self.assertIn("## %s a %s\n\n%s\n\n%s (%s a %s)\n" % (n, n, assunto, TEXTO["sem_conteudo"], n, n),
+                self.assertIn("## %s a %s\n\n%s\n\n%s (%s a %s)\n" % (n, fim, assunto, TEXTO["sem_conteudo"], n, fim),
                               texto, "R33: bloco sem conteúdo novo")
 
     # --- R34 -------------------------------------------------------------------------------------------------------
@@ -764,7 +792,7 @@ class Redator(CasoDeAceite):
                 self.assertNotRegex(texto, r"\bN\d+\b", "R37: referência N sem troca")
                 self.segunda_rodada(amb, c, "R37")
                 texto = le(c.d(7))
-                self.assertIn("- %s: %s\n" % (TEXTO["ultima_coberta"], c.M(ultima + 1)), texto, "R37")
+                self.assertIn("- %s: %s\n" % (TEXTO["ultima_coberta"], c.M(ultima_da_segunda_rodada(c))), texto, "R37")
                 segunda = self.resposta_de(c.caso["resposta_segunda_rodada"], c)
                 self.assertIn(segunda["handoff"]["objetivo"], texto, "R37: documento 7 não foi reescrito")
                 if segunda["handoff"]["objetivo"] != resposta["handoff"]["objetivo"]:
