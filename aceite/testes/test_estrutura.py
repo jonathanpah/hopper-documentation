@@ -1,14 +1,21 @@
-"""Testes de aceite T01 a T04, T19, T48 e T50 (estrutura, skill e pacotes). Critério congelado de U2 (SPEC.md, 5.1,
+"""Testes de aceite T01 a T04, T19, T48 e T50 (estrutura, skill, idioma e pacote). Critério congelado de U2 (SPEC.md, 5.1,
 5.3 e 5.6)."""
 import os
 import re
 import unittest
 
-from apoio import (CASOS, IDIOMA, PACOTE, PROGRAMA_REL, RAIZ, SKILL, TEXTO, AMBIENTE_U1, CasoDeAceite, caso, casos_b1,
-                   copiar_pasta, inventario, itens, json_de, le, registros_de, sha256, usuario)
+from apoio import (CASOS, IDIOMA, PACOTE, RAIZ, SKILL, TEXTO, AMBIENTE_U1, CasoDeAceite, caso, casos_b1,
+                   copiar_pasta, grava_json, inventario, itens, json_de, le, registros_de, sha256, usuario)
 
-PACOTES = ("hopper-documentation-pt-br", "hopper-documentation-en")
-SCRIPTS_DO_ANEXO_C = ("hopper_documentation.py", "claude_code.py", "codex.py", "grok_build.py", "antigravity.py")
+SECOES_DA_SKILL = ["What the skill produces", "How the skill runs"]
+DESCRICAO_DA_SKILL = (
+    "Documents the current conversation in 7 documents (index, full conversation, simplified conversation, decisions, "
+    "implemented functions, pending items and handoff) in the project's docs-by-hopper-documentation folder, in Claude "
+    "Code, Codex, Grok Build and Antigravity. Use only when the user explicitly asks, in any language, to document or "
+    "record the conversation or session, save progress, write a handoff or save what is needed to continue in a new "
+    "session, as in \"documente a conversa\" or \"faça o handoff\". Do not use when the message only mentions "
+    "documentation, to document code, or to explain, review or edit this skill.")
+NOMES = {"pt-br": ("1-indice.md", "4-decisoes.md", "conversas"), "en": ("1-index.md", "4-decisions.md", "conversations")}
 SEM_ROOT = os.name == "posix" and os.geteuid() == 0
 
 
@@ -188,37 +195,45 @@ class Skill(unittest.TestCase):
         """T19: as 2 seções de R19, menos de 500 linhas, nome e descrição do Anexo E (C15)."""
         texto = le(SKILL / "SKILL.md")
         self.assertLess(len(texto.splitlines()), 500, "R19")
-        for secao in TEXTO["secoes_skill"]:
+        for secao in SECOES_DA_SKILL:
             self.assertRegex(texto, r"(?m)^#+ " + re.escape(secao) + r"\s*$", "R19: seção " + secao)
         cabecalho = re.match(r"---\n(.*?)\n---\n", texto, re.S)
         self.assertIsNotNone(cabecalho, "R19: SKILL.md sem cabeçalho")
         self.assertRegex(cabecalho.group(1), r"(?m)^name: hopper-documentation\s*$", "R19")
-        self.assertEqual(descricao_yaml(cabecalho.group(1)), TEXTO["descricao"], "R19: descrição")
+        self.assertEqual(descricao_yaml(cabecalho.group(1)), DESCRICAO_DA_SKILL, "R19: descrição")
 
 
-class Pacotes(unittest.TestCase):
-    def test_R48_scripts_iguais_exceto_a_linha_language(self):
-        """T48: os 2 pacotes têm os arquivos de scripts/ do Anexo C, iguais exceto a linha LANGUAGE do programa."""
-        pastas = [RAIZ / p / PROGRAMA_REL.parent for p in PACOTES]
-        nomes = [sorted(p.name for p in pasta.iterdir() if p.is_file()) for pasta in pastas]
-        self.assertEqual(nomes[0], nomes[1], "R48")
-        for pacote, lista in zip(PACOTES, nomes):
-            self.assertLessEqual(set(SCRIPTS_DO_ANEXO_C), set(lista), "R48: pacote incompleto " + pacote)
-        for nome in nomes[0]:
-            a, b = (le(pasta / nome).splitlines() for pasta in pastas)
-            diferentes = [(x, y) for x, y in zip(a, b) if x != y]
-            self.assertEqual(len(a), len(b), "R48: " + nome)
-            if nome == PROGRAMA_REL.name:
-                self.assertEqual(len(diferentes), 1, "R48: " + repr(diferentes))
-                self.assertTrue(all(re.match(r"LANGUAGE\s*=", x) for par in diferentes for x in par), "R48")
-            else:
-                self.assertEqual(diferentes, [], "R48: " + nome)
+class Idioma(CasoDeAceite):
+    def test_R48_idioma_de_config_e_da_pasta_que_ja_existe(self):
+        """T48: sem a chave `idioma`, a pasta nova sai em inglês; com `idioma`, no idioma escolhido. Uma pasta que já
+        tem documentos mantém o idioma deles quando `idioma` muda, sem criar documentos no outro idioma."""
+        for configurado, esperado in ((None, "en"), ("pt-br", "pt-br"), ("en", "en")):
+            with self.subTest(idioma=configurado):
+                amb = self.novo_ambiente()
+                # A rodada regrava config.json a partir de config_padrao, com o limite baixo.
+                amb.config_padrao.pop("idioma")
+                if configurado:
+                    amb.config_padrao["idioma"] = configurado
+                neutra = amb.respostas / ("neutra-" + esperado + ".json")
+                grava_json(neutra, {"neutra": esperado})
+                c = amb.instala("s1")
+                self.sucesso(amb.rodada(c, respostas=[neutra]), "R48")
+                outro = "pt-br" if esperado == "en" else "en"
+                self.assertLessEqual(set(NOMES[esperado]), set(os.listdir(str(amb.doc))), "R48: " + esperado)
+                self.assertFalse(set(NOMES[outro]) & set(os.listdir(str(amb.doc))), "R48: documentos nos 2 idiomas")
+                amb.config_padrao["idioma"] = outro
+                amb.acrescenta_segunda_rodada(c)
+                self.sucesso(amb.rodada(c, respostas=[neutra]), "R48")
+                self.assertLessEqual(set(NOMES[esperado]), set(os.listdir(str(amb.doc))), "R48")
+                self.assertFalse(set(NOMES[outro]) & set(os.listdir(str(amb.doc))), "R48: a pasta trocou de idioma")
 
+
+class Pacote(unittest.TestCase):
     def test_R50_manifestos_e_catalogos(self):
-        """T50: os 4 manifestos de cada pacote com nome e versão, os arquivos de gatilho que cada um aponta e os 3
+        """T50: os 4 manifestos do pacote com nome e versão, os arquivos de gatilho que cada um aponta e os 3
         catálogos (Anexo C)."""
         campo_editor = AMBIENTE_U1.get("cursor_plugin_campo_de_gatilho", "hooks")
-        for pacote in PACOTES:
+        for pacote in (PACOTE.name,):
             base = RAIZ / pacote
             manifestos = {}
             for nome in (".claude-plugin", ".codex-plugin", ".cursor-plugin", ".antigravity-plugin"):
@@ -237,7 +252,7 @@ class Pacotes(unittest.TestCase):
             for catalogo, destino in ((".agents/plugins/marketplace.json", "./"),
                                       (".claude-plugin/marketplace.json", "./")):
                 self.verifica_catalogo(base / catalogo, destino)
-        self.verifica_catalogo(RAIZ / ".agents" / "plugins" / "marketplace.json", "./hopper-documentation-pt-br")
+        self.verifica_catalogo(RAIZ / ".agents" / "plugins" / "marketplace.json", "./hopper-documentation")
 
     def verifica_catalogo(self, caminho, destino):
         self.assertTrue(caminho.is_file(), "R50: " + str(caminho.relative_to(RAIZ)))

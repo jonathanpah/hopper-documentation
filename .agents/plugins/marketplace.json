@@ -8,7 +8,7 @@
       "name": "hopper-documentation",
       "source": {
         "source": "local",
-        "path": "./hopper-documentation-pt-br"
+        "path": "./hopper-documentation"
       },
       "policy": {
         "installation": "AVAILABLE",

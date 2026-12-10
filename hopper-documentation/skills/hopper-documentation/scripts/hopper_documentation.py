@@ -29,7 +29,6 @@ sys.dont_write_bytecode = True
 sys.modules.setdefault("hopper_documentation", sys.modules[__name__])
 
 INICIO = time.monotonic()
-LANGUAGE = "en"
 VERSAO = "3.0.0"
 PASTA_DOC = "docs-by-hopper-documentation"
 LIMITE_PADRAO = 150000
@@ -148,7 +147,7 @@ TEXTOS = {
         "pedido_conversa": "Pedido registrado para a conversa {codigo}. A documentação roda no fim desta resposta.",
         "busca_nenhuma": "nenhuma conversa com o código {codigo}",
         "busca_mais_de_uma": "mais de 1 conversa com o código {codigo}",
-        "config_dados": "Pasta de dados: ", "config_limite": "Limite em {pasta}: {n} tokens",
+        "config_dados": "Pasta de dados: ", "config_idioma": "Idioma: ", "config_limite": "Limite em {pasta}: {n} tokens",
         "config_executavel": "Executável {nome}: ", "config_nao_encontrado": "não encontrado",
         "config_gatilho": "Último gatilho {superficie}: ", "config_nunca": "nunca",
         "motivo_historico": "histórico não encontrado", "motivo_formato": "formato do histórico não reconhecido",
@@ -166,10 +165,6 @@ TEXTOS = {
         "regra_origem": "a origem de um item novo ou de uma mudança é uma mensagem de {inicio} a {fim} ou um item existente",
         "nova_tentativa": "Problemas na resposta anterior: {problemas}.",
         "motivo_gravacao": "a pasta do projeto não aceita gravação",
-        "ajuda_gatilho": "grava a entrada do gatilho de fim de turno, inicia a verificação e sai",
-        "ajuda_verificar": "lê a parte nova do histórico e faz a rodada pelo limite ou pelo pedido",
-        "ajuda_pedido": "confirma o pedido de documentação; a verificação do fim do turno faz a rodada",
-        "ajuda_config": "mostra a pasta de dados, o limite, os executáveis, os redatores e os gatilhos",
         "motivo_leitura": "não consegui ler {arquivo}",
         "motivo_ancora": "âncora não encontrada: o registro da última mensagem copiada não existe mais no histórico, "
                          "e o histórico não tem hora por registro",
@@ -245,7 +240,7 @@ TEXTOS = {
         "pedido_conversa": "Request recorded for conversation {codigo}. It is documented at the end of this response.",
         "busca_nenhuma": "no conversation with code {codigo}",
         "busca_mais_de_uma": "more than 1 conversation with code {codigo}",
-        "config_dados": "Data folder: ", "config_limite": "Limit in {pasta}: {n} tokens",
+        "config_dados": "Data folder: ", "config_idioma": "Language: ", "config_limite": "Limit in {pasta}: {n} tokens",
         "config_executavel": "Executable {nome}: ", "config_nao_encontrado": "not found",
         "config_gatilho": "Last trigger {superficie}: ", "config_nunca": "never",
         "motivo_historico": "history not found", "motivo_formato": "history format not recognized",
@@ -263,10 +258,6 @@ TEXTOS = {
         "regra_origem": "the source of a new item or a change is a message from {inicio} to {fim} or an existing item",
         "nova_tentativa": "Problems in the previous response: {problemas}.",
         "motivo_gravacao": "the project folder does not accept writes",
-        "ajuda_gatilho": "saves the end-of-turn hook input, starts the check and exits",
-        "ajuda_verificar": "reads the new part of the history and runs the round by the limit or by the request",
-        "ajuda_pedido": "confirms the documentation request; the end-of-turn check runs the round",
-        "ajuda_config": "shows the data folder, the limit, the executables, the writers and the hooks",
         "motivo_leitura": "could not read {arquivo}",
         "motivo_ancora": ("anchor not found: the record of the last copied message no longer exists in the history, and "
                           "the history has no time per record"),
@@ -291,7 +282,22 @@ TEXTOS = {
         "motivo_ocupado": "history locked by another process",
     },
 }
-T = TEXTOS[LANGUAGE]
+# Textos fixos em uso: nomes dos documentos, títulos e mensagens. O idioma vem de config.json (padrão inglês), e uma
+# pasta de documentação que já existe mantém o idioma dela.
+T = TEXTOS["en"]
+
+
+def usar_idioma(idioma):
+    global T
+    T = TEXTOS[idioma]
+
+
+def idioma_da_pasta(pasta_doc, config):
+    """Idioma do índice que já existe na pasta de documentação; em pasta nova, o de config.json."""
+    return next((idioma for idioma, textos in TEXTOS.items() if (Path(pasta_doc) / textos["d1"]).is_file()),
+                config["idioma"])
+
+
 RESULTADOS = {chave: {TEXTOS[i][chave] for i in TEXTOS} for chave in ("res_concluida", "res_falhou", "res_nada_novo")}
 ESQUEMA_HANDOFF = ["objetivo", "pautas_e_estado", "proximo_passo", "decisoes_e_autorizacoes", "restricoes", "descobertas",
                    "pendencias", "lacunas", "como_retomar"]
@@ -573,30 +579,32 @@ def trava_da_pasta(pasta_doc):
 # Configuração e executáveis (C23, Anexo I).
 # ---------------------------------------------------------------------------------------------------------------------
 def configuracao():
-    """Valores de config.json, com o padrão no lugar de cada valor inválido, e os motivos dos valores inválidos."""
-    valores = {"limite_tokens": LIMITE_PADRAO, "limites_por_pasta": {}, "executaveis": {},
+    """Valores de config.json, com o padrão no lugar de cada valor inválido, e os campos dos valores inválidos."""
+    valores = {"idioma": "en", "limite_tokens": LIMITE_PADRAO, "limites_por_pasta": {}, "executaveis": {},
                "redatores": {nome: dict(padrao) for nome, padrao in REDATORES.items()}}
-    motivos = []
+    invalidos = []
     arquivo = pasta_de_dados() / "config.json"
     if not arquivo.is_file():
-        return valores, motivos
+        return valores, invalidos
     try:
         lido = json.loads(arquivo.read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return valores, [T["motivo_config"].format(campo="config.json")]
+        return valores, ["config.json"]
     if not isinstance(lido, dict):
-        return valores, [T["motivo_config"].format(campo="config.json")]
+        return valores, ["config.json"]
 
     def inteiro(v):
         return isinstance(v, int) and not isinstance(v, bool) and v > 0
 
     def invalido(campo):
-        motivos.append(T["motivo_config"].format(campo=campo))
+        invalidos.append(campo)
 
     aceita = {"limites_por_pasta": lambda pasta, limite: os.path.isabs(pasta) and inteiro(limite),
               "executaveis": lambda _nome, caminho: isinstance(caminho, str) and caminho != ""}
     for chave, valor in lido.items():
         if chave == "limite_tokens" and inteiro(valor):
+            valores[chave] = valor
+        elif chave == "idioma" and isinstance(valor, str) and valor in TEXTOS:
             valores[chave] = valor
         elif chave in aceita and isinstance(valor, dict):
             for nome, item in valor.items():
@@ -618,7 +626,7 @@ def configuracao():
                         invalido(f"redatores.{nome}.{campo}")
         else:
             invalido(chave)
-    return valores, list(dict.fromkeys(motivos))
+    return valores, list(dict.fromkeys(invalidos))
 
 
 def limite_efetivo(pasta, config):
@@ -2101,6 +2109,7 @@ class Contexto:
         self.codigo = estado["codigo"]
         self.projeto = estado["projeto"]
         self.pasta_doc = Path(estado["projeto"]) / PASTA_DOC
+        usar_idioma(idioma_da_pasta(self.pasta_doc, config))
         self.historico = estado.get("historico") or ""
         self.acionamento = acionamento
         self.config = config
@@ -2289,8 +2298,9 @@ def verificar(arquivo, linha):
         if caminho and dentro_de(caminho, dados()):
             linha["resultado"] = V_IGNORADA
             return
-    config, motivos_config = configuracao()
-    linha["motivo"] = juntar_motivos(*motivos_config)
+    config, invalidos = configuracao()
+    usar_idioma(config["idioma"])
+    linha["motivo"] = juntar_motivos(*(T["motivo_config"].format(campo=campo) for campo in invalidos))
     adaptador = carregar_adaptador(ident["superficie"])
     trava = Trava("verificacao-" + nome_seguro(conversa))
     if not trava.tentar():
@@ -2358,6 +2368,7 @@ def processar(ident, adaptador, config, linha):
         linha["resultado"] = V_IGNORADA
         return
     pasta_doc = Path(projeto) / PASTA_DOC
+    usar_idioma(idioma_da_pasta(pasta_doc, config))
     mudancas = {"superficie": ident["superficie"], "projeto": str(projeto), "historico": ident["historico"],
                 "posicao": leitura["posicao"]}
     mudancas.update(mudancas_da_leitura(estado, leitura, linha["data"]))
@@ -2435,6 +2446,7 @@ def decidir_e_rodar(estado, pedidos, config, linha):
 
 
 def comando_pedido(opcoes):
+    usar_idioma(idioma_da_pasta(Path.cwd() / PASTA_DOC, configuracao()[0]))
     codigo = opcoes.conversa
     print(T["pedido_conversa"].format(codigo=codigo) if codigo else T["pedido"])
     return 0
@@ -2454,8 +2466,9 @@ def ultimos_gatilhos():
 
 def comando_config(opcoes):
     pasta = opcoes.pasta or os.getcwd()
-    config, motivos = configuracao()
-    linhas = [T["config_dados"] + str(pasta_de_dados()),
+    config, invalidos = configuracao()
+    usar_idioma(config["idioma"])
+    linhas = [T["config_dados"] + str(pasta_de_dados()), T["config_idioma"] + config["idioma"],
               T["config_limite"].format(pasta=pasta, n=limite_efetivo(pasta, config))]
     for nome in EXECUTAVEIS:
         linhas.append(T["config_executavel"].format(nome=nome) + (executavel(nome, config) or T["config_nao_encontrado"]))
@@ -2465,7 +2478,7 @@ def comando_config(opcoes):
     ultimos = ultimos_gatilhos()
     for superficie in ORDEM_DAS_SUPERFICIES:
         linhas.append(T["config_gatilho"].format(superficie=superficie) + (ultimos.get(superficie) or T["config_nunca"]))
-    linhas += [T["config_motivo"] + motivo for motivo in motivos]
+    linhas += [T["config_motivo"] + T["motivo_config"].format(campo=campo) for campo in invalidos]
     print("\n".join(linhas))
     return 0
 
@@ -2482,14 +2495,15 @@ def main(argv):
     leitor = LeitorDeArgumentos(prog="hopper_documentation.py", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     comandos = leitor.add_subparsers(required=True)
-    comandos.add_parser("gatilho", help=T["ajuda_gatilho"]).set_defaults(funcao=comando_gatilho)
-    verificar = comandos.add_parser("verificar", help=T["ajuda_verificar"])
+    comandos.add_parser("gatilho", help="end-of-turn hook: saves its input, starts the check and exits"
+                        ).set_defaults(funcao=comando_gatilho)
+    verificar = comandos.add_parser("verificar", help="reads the new part of the history and runs a round when due")
     verificar.add_argument("--entrada", required=True)
     verificar.set_defaults(funcao=comando_verificar)
-    pedido = comandos.add_parser("pedido", help=T["ajuda_pedido"])
+    pedido = comandos.add_parser("pedido", help="registers a request to document this or another conversation")
     pedido.add_argument("--conversa")
     pedido.set_defaults(funcao=comando_pedido)
-    config = comandos.add_parser("config", help=T["ajuda_config"])
+    config = comandos.add_parser("config", help="shows the effective settings")
     config.add_argument("--pasta")
     config.set_defaults(funcao=comando_config)
     opcoes = leitor.parse_args(argv)

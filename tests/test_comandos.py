@@ -10,7 +10,7 @@ import time
 import unittest
 from pathlib import Path
 
-from carregar import CASOS, EXECUTAR, N, PACOTE
+from carregar import CASOS, EXECUTAR, IDIOMA, N, PACOTE
 
 S1 = CASOS / "b1" / "s1"
 CONVERSA = "3f9c2a71-5b8e-4d0a-9c61-2e7f4b1a8d05"
@@ -52,6 +52,7 @@ class Ambiente:
         self.bin = self.raiz / "bin"
         for pasta in (self.dados, self.projeto, self.casa, self.bin):
             pasta.mkdir()
+        self.configurar({})
         self.historico = self.raiz / (CONVERSA + ".jsonl")
         linhas = []
         for texto in (S1 / "historico.jsonl").read_text(encoding="utf-8").splitlines():
@@ -64,6 +65,14 @@ class Ambiente:
         redator.write_text(REDATOR, encoding="utf-8")
         redator.chmod(0o755)
         self.chamadas = self.raiz / "chamadas.jsonl"
+
+    def configurar(self, valores):
+        """Grava config.json com o idioma dos testes e os valores dados."""
+        (self.dados / "config.json").write_text(json.dumps(dict(valores, idioma=IDIOMA)), encoding="utf-8")
+
+    def arquivos_de_dados(self):
+        """Arquivos que o programa gravou na pasta de dados, sem o config.json do teste."""
+        return sorted(p.name for p in self.dados.iterdir() if p.name != "config.json")
 
     def ambiente(self, **extra):
         env = {"PATH": str(self.bin) + os.pathsep + "/usr/bin:/bin", "HOME": str(self.casa), "TZ": "UTC",
@@ -151,7 +160,7 @@ class Gatilho(unittest.TestCase):
         amb = Ambiente(self)
         r = amb.rodar("gatilho", entrada=amb.entrada(), HOPPER_DOCUMENTATION_RUN="1")
         self.assertEqual((r.returncode, r.stdout), (0, ""))
-        self.assertEqual(list(amb.dados.iterdir()), [])
+        self.assertEqual(amb.arquivos_de_dados(), [])
 
 
 class Verificar(unittest.TestCase):
@@ -180,13 +189,13 @@ class Verificar(unittest.TestCase):
                 r = amb.verificar(texto)
                 self.assertEqual((r.returncode, r.stdout), (0, ""))
                 self.assertEqual(amb.linhas("verificacoes.jsonl")[-1]["resultado"], N.V_NAO_RECONHECIDA)
-        self.assertEqual(sorted(p.name for p in amb.dados.iterdir()), ["verificacoes.jsonl"])
+        self.assertEqual(amb.arquivos_de_dados(), ["verificacoes.jsonl"])
 
     def test_rodada_pelo_limite_com_o_redator_do_fabricante(self):
         """R11, R20, R30 e R34: acima do limite, a rodada copia, chama o redator do Claude Code e grava os 7
         documentos."""
         amb = Ambiente(self)
-        (amb.dados / "config.json").write_text(json.dumps({"limite_tokens": 1000}), encoding="utf-8")
+        amb.configurar({"limite_tokens": 1000})
         r = amb.verificar(amb.entrada())
         self.assertEqual((r.returncode, r.stdout), (0, ""))
         linha = amb.linhas("verificacoes.jsonl")[-1]
@@ -242,7 +251,7 @@ class CopiaEEscrita(unittest.TestCase):
         """R20: sem a âncora no histórico, a cópia vale pela hora exata da âncora, e não pelo minuto gravado no
         documento 2, e não copia de novo o que já está lá."""
         amb = Ambiente(self)
-        (amb.dados / "config.json").write_text(json.dumps({"limite_tokens": 1000}), encoding="utf-8")
+        amb.configurar({"limite_tokens": 1000})
         amb.acrescentar(self.usuario("u9", "2026-03-14T15:04:20.000Z", "Primeira do minuto."),
                         self.usuario("w9", "2026-03-14T15:04:30.000Z", "Segunda do minuto."))
         amb.verificar(amb.entrada())
@@ -264,7 +273,7 @@ class CopiaEEscrita(unittest.TestCase):
         """R20 e F2: a hora exata da âncora fica no estado antes da gravação do documento 2. Depois de uma interrupção
         no meio da cópia, a âncora reescrita não volta ao documento 2."""
         amb = Ambiente(self)
-        (amb.dados / "config.json").write_text(json.dumps({"limite_tokens": 1000}), encoding="utf-8")
+        amb.configurar({"limite_tokens": 1000})
         amb.verificar(amb.entrada())
         amb.acrescentar(self.usuario("u9", "2026-03-14T15:04:20.000Z", "Primeira do minuto."),
                         self.usuario("w9", "2026-03-14T15:04:40.000Z", "Segunda do minuto."))
@@ -288,7 +297,7 @@ class CopiaEEscrita(unittest.TestCase):
         """R20 e F2: sem a hora da âncora no estado, como num documento da versão 2.x, a cópia segue pelo minuto do
         cabeçalho, e o 1º registro da última mensagem, que está no comentário do documento 2, não volta."""
         amb = Ambiente(self)
-        (amb.dados / "config.json").write_text(json.dumps({"limite_tokens": 1000}), encoding="utf-8")
+        amb.configurar({"limite_tokens": 1000})
         amb.verificar(amb.entrada())
         assistente = [{"type": "assistant", "uuid": u, "timestamp": h,
                        "message": {"role": "assistant", "content": [{"type": "text", "text": t}]}}
@@ -318,7 +327,7 @@ class CopiaEEscrita(unittest.TestCase):
         """O redator pode citar qualquer mensagem gravada de outra conversa, inclusive com número maior que o fim do
         trecho desta, sem que a resposta seja recusada por referência inexistente."""
         amb = Ambiente(self)
-        (amb.dados / "config.json").write_text(json.dumps({"limite_tokens": 1000}), encoding="utf-8")
+        amb.configurar({"limite_tokens": 1000})
         outra = amb.projeto / N.PASTA_DOC / N.T["conversas"] / "2026-03-01-aaaa1111"
         outra.mkdir(parents=True)
         mensagem = {"hora": "2026-03-01T10:00:00Z", "autor": "Claude", "texto": "Texto."}
@@ -333,7 +342,7 @@ class CopiaEEscrita(unittest.TestCase):
         """Um documento 4 que não pode ser lido encerra a rodada com o motivo e fica como estava, em vez de ser
         regravado como documento novo."""
         amb = Ambiente(self)
-        (amb.dados / "config.json").write_text(json.dumps({"limite_tokens": 1000}), encoding="utf-8")
+        amb.configurar({"limite_tokens": 1000})
         pasta_doc = amb.projeto / N.PASTA_DOC
         pasta_doc.mkdir()
         conteudo = b"# x\n\n### D1-aaaa1111\nTexto \xff.\n"
@@ -348,7 +357,7 @@ class CopiaEEscrita(unittest.TestCase):
         """R32 e R43: a mensagem maior que o limite da parte vai inteira ao redator quando cabe na entrada; a linha
         do redator do documento 7 mostra os modelos de todas as partes da rodada."""
         amb = Ambiente(self)
-        (amb.dados / "config.json").write_text(json.dumps({"limite_tokens": 1000}), encoding="utf-8")
+        amb.configurar({"limite_tokens": 1000})
         grande = "Texto longo. " * 150
         amb.acrescentar(self.usuario("u9", "2026-03-14T15:05:00.000Z", grande))
         amb.verificar(amb.entrada(), HOPPER_DOCUMENTATION_LIMITE_DA_PARTE="400", REDATOR_ASSUNTO=N.T["assunto"],
@@ -372,7 +381,7 @@ class CopiaEEscrita(unittest.TestCase):
         """R43: a mensagem maior que o espaço da entrada vai cortada, com aviso, e a entrada fica no orçamento de 600
         mil caracteres; o documento 2 guarda a mensagem inteira."""
         amb = Ambiente(self)
-        (amb.dados / "config.json").write_text(json.dumps({"limite_tokens": 1000}), encoding="utf-8")
+        amb.configurar({"limite_tokens": 1000})
         grande = "Texto longo. " * 54000
         amb.acrescentar(self.usuario("u9", "2026-03-14T15:05:00.000Z", grande))
         amb.verificar(amb.entrada())
@@ -392,7 +401,7 @@ class CopiaEEscrita(unittest.TestCase):
         """R43 e R44: quando as partes fixas não deixam espaço para o trecho, a escrita falha com o motivo e o
         redator não é chamado; a cópia fica feita."""
         amb = Ambiente(self)
-        (amb.dados / "config.json").write_text(json.dumps({"limite_tokens": 1000}), encoding="utf-8")
+        amb.configurar({"limite_tokens": 1000})
         amb.verificar(amb.entrada(), HOPPER_DOCUMENTATION_ORCAMENTO="2000")
         self.assertEqual(amb.chamadas_feitas(), [])
         escrita = [l for l in amb.linhas("rodadas.jsonl") if l.get("etapa") == "escrita"][-1]
@@ -409,28 +418,28 @@ class PedidoEConfig(unittest.TestCase):
         self.assertEqual((r.returncode, r.stdout), (0, N.T["pedido"] + "\n"))
         r = amb.rodar("pedido", "--conversa", "abc12345")
         self.assertEqual((r.returncode, r.stdout), (0, N.T["pedido_conversa"].format(codigo="abc12345") + "\n"))
-        self.assertEqual(list(amb.dados.iterdir()), [])
+        self.assertEqual(amb.arquivos_de_dados(), [])
 
     def test_config_mostra_dados_limite_executaveis_e_gatilhos(self):
         """R57 e C23: o comando `config` mostra a pasta de dados, o limite da pasta e os executáveis achados."""
         amb = Ambiente(self)
-        (amb.dados / "config.json").write_text(json.dumps({"limites_por_pasta": {str(amb.projeto): 2000}}),
-                                               encoding="utf-8")
+        amb.configurar({"limites_por_pasta": {str(amb.projeto): 2000}})
         r = amb.rodar("config", "--pasta", str(amb.projeto))
         self.assertEqual(r.returncode, 0)
         linhas = r.stdout.splitlines()
         self.assertEqual(linhas[0], N.T["config_dados"] + str(amb.dados))
-        self.assertEqual(linhas[1], N.T["config_limite"].format(pasta=amb.projeto, n=2000))
+        self.assertEqual(linhas[1], N.T["config_idioma"] + IDIOMA)
+        self.assertEqual(linhas[2], N.T["config_limite"].format(pasta=amb.projeto, n=2000))
         self.assertIn(N.T["config_executavel"].format(nome="claude") + str(amb.bin / "claude"), linhas)
-        self.assertEqual(len(linhas), 2 + 2 * len(N.EXECUTAVEIS) + len(N.ORDEM_DAS_SUPERFICIES))
+        self.assertEqual(len(linhas), 3 + 2 * len(N.EXECUTAVEIS) + len(N.ORDEM_DAS_SUPERFICIES))
 
     def test_modelo_e_esforco_do_redator_em_config(self):
         """C23: `redatores` troca o modelo e o esforço de 1 ferramenta e mantém o padrão das outras; o esforço do agy
         e um valor inválido voltam ao padrão, e o comando `config` mostra os valores efetivos e os motivos."""
         amb = Ambiente(self)
-        (amb.dados / "config.json").write_text(json.dumps({"redatores": {
+        amb.configurar({"redatores": {
             "claude": {"modelo": "claude-opus-5-5", "esforco": "medium"}, "agy": {"esforco": "high"},
-            "codex": {"modelo": "-x"}}}), encoding="utf-8")
+            "codex": {"modelo": "-x"}}})
         linhas = amb.rodar("config").stdout.splitlines()
         linha = N.T["linha_redator"]
         self.assertIn(N.T["config_redator"].format(nome="claude") + linha.format(modelo="claude-opus-5-5",
@@ -440,8 +449,8 @@ class PedidoEConfig(unittest.TestCase):
         self.assertIn(N.T["config_redator"].format(nome="agy") + "gemini-4-hydrogen-high", linhas)
         for campo in ("redatores.agy.esforco", "redatores.codex.modelo"):
             self.assertIn(N.T["config_motivo"] + N.T["motivo_config"].format(campo=campo), linhas)
-        (amb.dados / "config.json").write_text(json.dumps({"limite_tokens": 1000, "redatores": {
-            "claude": {"modelo": "claude-opus-5-5", "esforco": "medium"}}}), encoding="utf-8")
+        amb.configurar({"limite_tokens": 1000, "redatores": {
+            "claude": {"modelo": "claude-opus-5-5", "esforco": "medium"}}})
         amb.verificar(amb.entrada(), REDATOR_ASSUNTO=N.T["assunto"], REDATOR_MODELOS="claude-opus-5-5")
         argv = amb.chamadas_feitas()[0]["argv"]
         self.assertEqual(argv[argv.index("--model") + 1], "claude-opus-5-5")

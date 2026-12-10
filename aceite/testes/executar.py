@@ -1,7 +1,7 @@
 """Roda o programa do pacote em teste com as trocas dos testes (C31). O programa não lê nenhuma destas variáveis: este
 arquivo carrega o programa como módulo, troca as constantes e chama `main`, como faria o gatilho.
 
-- `HOPPER_DOCUMENTATION_PACOTE`: pasta do pacote em teste, com padrão `hopper-documentation-pt-br`.
+- `HOPPER_DOCUMENTATION_PACOTE`: pasta do pacote em teste, com padrão `hopper-documentation`.
 - `HOPPER_DOCUMENTATION_ESCALA_DE_TEMPO`: número, padrão 1, que multiplica todas as esperas e tempos-limite.
 - `HOPPER_DOCUMENTATION_LIMITE_DA_PARTE` e `HOPPER_DOCUMENTATION_ORCAMENTO`: caracteres, para os limites de R43.
 - `HOPPER_DOCUMENTATION_INTERROMPER_EM`: `meio-da-copia`, `depois-da-copia`, `depois-do-diario` ou `meio-da-gravacao`.
@@ -118,7 +118,7 @@ def preparar(nucleo):
 
 
 def carregar():
-    pacote = Path(os.environ.get("HOPPER_DOCUMENTATION_PACOTE", "hopper-documentation-pt-br"))
+    pacote = Path(os.environ.get("HOPPER_DOCUMENTATION_PACOTE", "hopper-documentation"))
     programa = (pacote if pacote.is_absolute() else RAIZ / pacote) / PROGRAMA_REL
     especificacao = importlib.util.spec_from_file_location("hopper_documentation", str(programa))
     nucleo = importlib.util.module_from_spec(especificacao)

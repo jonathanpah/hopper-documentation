@@ -1,14 +1,14 @@
 # hopper-documentation
 
-[English](../hopper-documentation-en/README.md) | **Português (Brasil)**
+[English](README.md) | **Português (Brasil)**
 
-Plugin que documenta cada conversa de IA em 7 documentos Markdown, no Claude Code, no Codex, no Grok Build (terminal e editor) e no Antigravity. Com eles, outra pessoa ou outra sessão continua o trabalho sem reler a conversa.
+Plugin que documenta cada conversa de IA em 7 documentos Markdown, no Claude Code, no Codex, no Grok Build (terminal e editor) e no Antigravity, em macOS e Linux. Com eles, outra pessoa ou outra sessão continua o trabalho sem reler a conversa. Os documentos ficam em inglês ou em português do Brasil.
 
-Leia a [skill](skills/hopper-documentation/SKILL.md), as [regras de escrita](skills/hopper-documentation/regras-de-escrita.md), os [modelos dos documentos](skills/hopper-documentation/modelos.md) ou o [índice dos documentos](index.md).
+Leia a [skill](hopper-documentation/skills/hopper-documentation/SKILL.md), as [regras de escrita](hopper-documentation/skills/hopper-documentation/regras-de-escrita.md), os [modelos dos documentos](hopper-documentation/skills/hopper-documentation/modelos.md) ou o [índice dos documentos](index.md). A versão 3.0.0 substitui o `hopper-documentation-anth` e o `hopper-documentation-openai` 2.1.0. Veja o [registro de mudanças](CHANGELOG.md).
 
 ## O que fica gravado
 
-Dentro da pasta em que a conversa foi aberta, o plugin mantém 1 pasta `docs-by-hopper-documentation/`.
+Dentro da pasta em que a conversa foi aberta, o plugin mantém 1 pasta `docs-by-hopper-documentation/`. Para ter os documentos em português, como no exemplo abaixo, ponha `"idioma": "pt-br"` no `config.json` (veja [Configuração](#configuração)). Sem essa chave, os nomes, os títulos e os textos fixos ficam em inglês. Uma pasta que já tem documentos mantém o idioma deles.
 
 ```text
 docs-by-hopper-documentation/
@@ -64,10 +64,10 @@ git init -q "$DEST"
 git -C "$DEST" fetch -q --depth 1 https://github.com/jonathanpah/hopper-documentation.git v3.0.0
 git -C "$DEST" checkout -q FETCH_HEAD
 ln -sfn "$DEST" "$BASE/atual"
-PACOTE="$BASE/atual/hopper-documentation-pt-br"
+PACOTE="$BASE/atual/hopper-documentation"
 ```
 
-Instale em cada ferramenta que você usa. As 2 versões de idioma se instalam com o mesmo nome. Instale só uma delas em cada ferramenta.
+Instale em cada ferramenta que você usa.
 
 | Ferramenta | Comandos | Como conferir |
 | --- | --- | --- |
@@ -76,7 +76,7 @@ Instale em cada ferramenta que você usa. As 2 versões de idioma se instalam co
 | Grok Build, terminal e editor | Os comandos do Claude Code. O Grok Build carrega o plugin do Claude Code. | No terminal, `grok inspect` lista o gatilho `Stop` deste plugin. Nos 2, a lista de skills mostra `hopper-documentation`. |
 | Antigravity | `agy plugin validate "$PACOTE"` e `agy plugin install "$PACOTE"` | `agy plugin list` mostra o plugin. |
 
-Se uma sessão da ferramenta já estava aberta, abra uma sessão nova. Depois, rode o comando `config` e confira a pasta de dados, o limite e os executáveis.
+Se uma sessão da ferramenta já estava aberta, abra uma sessão nova. Depois, rode o comando `config` e confira a pasta de dados, o idioma, o limite e os executáveis.
 
 ```sh
 python3 "$PACOTE/skills/hopper-documentation/scripts/hopper_documentation.py" config
@@ -90,10 +90,11 @@ python3 "$PACOTE/skills/hopper-documentation/scripts/hopper_documentation.py" co
 
 ## Configuração
 
-A pasta de dados fica em `~/.local/state/hopper-documentation/`, ou em `$XDG_STATE_HOME/hopper-documentation/` quando essa variável existe. A variável `HOPPER_DOCUMENTATION_DADOS`, quando existe, escolhe outra pasta e vale antes das 2. Ela precisa existir também no ambiente em que a ferramenta roda o gatilho. Quando o gatilho roda sem ela, como pode acontecer em um app aberto fora do terminal, os gatilhos gravam na pasta padrão, e o comando `config` mostra `nunca` no último gatilho da ferramenta. O arquivo `config.json` dessa pasta aceita 4 campos, todos opcionais.
+A pasta de dados fica em `~/.local/state/hopper-documentation/`, ou em `$XDG_STATE_HOME/hopper-documentation/` quando essa variável existe. A variável `HOPPER_DOCUMENTATION_DADOS`, quando existe, escolhe outra pasta e vale antes das 2. Ela precisa existir também no ambiente em que a ferramenta roda o gatilho. Quando o gatilho roda sem ela, como pode acontecer em um app aberto fora do terminal, os gatilhos gravam na pasta padrão, e o comando `config` mostra `nunca` no último gatilho da ferramenta. O arquivo `config.json` dessa pasta aceita 5 campos, todos opcionais.
 
 ```json
 {
+  "idioma": "pt-br",
   "limite_tokens": 150000,
   "limites_por_pasta": {"/Users/user/projetos/relatorio": 300000},
   "executaveis": {"claude": "/opt/homebrew/bin/claude"},
@@ -101,6 +102,7 @@ A pasta de dados fica em `~/.local/state/hopper-documentation/`, ou em `$XDG_STA
 }
 ```
 
+- `idioma`: idioma dos documentos, `en` (padrão) ou `pt-br`. Vale para as pastas de documentação novas. Uma pasta que já tem documentos mantém o idioma deles.
 - `limite_tokens`: volume pendente, em tokens estimados, que dispara a rodada. Um limite maior faz menos chamadas ao modelo, com documentos atualizados com menos frequência.
 - `limites_por_pasta`: limite de uma pasta de projeto e das subpastas dela, com o caminho absoluto, sem `~`. Vale a pasta mais longa que contém o projeto.
 - `executaveis`: caminho de `claude`, `codex`, `grok` ou `agy`. Use quando o gatilho roda sem o `PATH` do terminal e o comando `config` mostra `não encontrado`.
@@ -127,14 +129,13 @@ A pasta de dados guarda também os registros `verificacoes.jsonl` (1 linha por v
 
 ## Testes
 
-Os testes de aceite da spec ficam em `aceite/` na raiz do repositório, e os testes do executor ficam em `tests/`. Os 2 rodam com Python 3.9 ou mais novo, a partir da raiz do repositório, e a variável `HOPPER_DOCUMENTATION_PACOTE` escolhe o pacote.
+Os testes de aceite da spec ficam em `aceite/`, e os testes do executor ficam em `tests/`. Os 2 rodam com Python 3.9 ou mais novo, a partir da raiz do repositório, e a variável `HOPPER_DOCUMENTATION_IDIOMA` escolhe o idioma dos documentos, `pt-br` (padrão) ou `en`.
 
 ```sh
-(cd aceite/testes && TZ=UTC HOPPER_DOCUMENTATION_PACOTE=hopper-documentation-pt-br python3 -m unittest discover -s . -p 'test_*.py')
-HOPPER_DOCUMENTATION_PACOTE=hopper-documentation-pt-br python3 -m unittest discover -s tests
-python3 scripts/build.py
+(cd aceite/testes && TZ=UTC HOPPER_DOCUMENTATION_IDIOMA=pt-br python3 -m unittest discover -s . -p 'test_*.py')
+HOPPER_DOCUMENTATION_IDIOMA=pt-br python3 -m unittest discover -s tests
 ```
 
 ## Licença
 
-MIT. Veja `LICENSE`.
+MIT. Veja [LICENSE](LICENSE). [Como contribuir](CONTRIBUTING.pt-br.md) · [Segurança](SECURITY.pt-br.md) · [Código de conduta](CODE_OF_CONDUCT.pt-br.md)

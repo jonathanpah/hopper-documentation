@@ -1,7 +1,8 @@
 """Carrega o programa do pacote em teste no próprio processo, para os testes do executor (SPEC.md, glossário).
 
-O pacote vem de `HOPPER_DOCUMENTATION_PACOTE`, como nos testes de aceite; o padrão é o pacote em português. A pasta
-de dados fica em uma pasta temporária criada aqui, para que nenhum teste grave na pasta pessoal.
+O pacote vem de `HOPPER_DOCUMENTATION_PACOTE` e o idioma de `HOPPER_DOCUMENTATION_IDIOMA`, como nos testes de
+aceite; o idioma padrão dos testes é o português. A pasta de dados fica em uma pasta temporária criada aqui, para que
+nenhum teste grave na pasta pessoal. Os testes que rodam o programa como processo gravam o idioma em config.json.
 """
 import atexit
 import importlib.util
@@ -13,10 +14,10 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[1]
 CASOS = RAIZ / "aceite" / "casos"
-PACOTE = Path(os.environ.get("HOPPER_DOCUMENTATION_PACOTE", "hopper-documentation-pt-br"))
+PACOTE = Path(os.environ.get("HOPPER_DOCUMENTATION_PACOTE", "hopper-documentation"))
 if not PACOTE.is_absolute():
     PACOTE = RAIZ / PACOTE
-IDIOMA = "en" if PACOTE.name.endswith("-en") else "pt-br"
+IDIOMA = os.environ.get("HOPPER_DOCUMENTATION_IDIOMA", "pt-br")
 SCRIPTS = PACOTE / "skills" / "hopper-documentation" / "scripts"
 DADOS = Path(tempfile.mkdtemp(prefix="hopper-executor-"))
 atexit.register(shutil.rmtree, str(DADOS), True)
@@ -39,4 +40,5 @@ if str(SCRIPTS) not in sys.path:
 N = modulo("hopper_documentation", SCRIPTS / "hopper_documentation.py")
 os.environ["HOPPER_DOCUMENTATION_ESCALA_DE_TEMPO"] = "0"
 modulo("executar", EXECUTAR).preparar(N)
+N.usar_idioma(IDIOMA)
 CLAUDE = N.carregar_adaptador("claude-code")

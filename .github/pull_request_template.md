@@ -8,7 +8,7 @@ Describe the changes a reviewer needs to understand. Identify explicitly any cha
 
 ## Verification
 
-State what you checked, the observed result, and relevant tool versions. Include the result of `scripts/build.py`, the executor tests and the acceptance tests on both packages. For wording-only edits, explain how you checked that the meaning was preserved.
+State what you checked, the observed result, and relevant tool versions. Include the result of the executor tests and the acceptance tests in both languages. For wording-only edits, explain how you checked that the meaning was preserved.
 
 ## Limitations
 

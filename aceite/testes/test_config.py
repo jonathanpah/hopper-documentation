@@ -19,7 +19,9 @@ SUPERFICIES_DO_REGISTRO = ["claude-code", "codex", "grok-build-terminal", "grok-
 LIMITE_PADRAO = 150000
 VALORES_EN = {"não encontrado": "not found", "nunca": "never"}
 FABRICANTE_DO_EXECUTAVEL = {"claude": "anthropic", "codex": "openai", "grok": "xai", "agy": "google"}
-LINHAS_FIXAS = 2 + 2 * len(EXECUTAVEIS) + len(SUPERFICIES_DO_REGISTRO)
+# Pasta de dados, idioma e limite vêm antes dos executáveis (Anexo E).
+ANTES_DOS_EXECUTAVEIS = 3
+LINHAS_FIXAS = ANTES_DOS_EXECUTAVEIS + 2 * len(EXECUTAVEIS) + len(SUPERFICIES_DO_REGISTRO)
 
 
 def redator_padrao(nome, modelo=None, esforco=ESFORCO):
@@ -64,24 +66,24 @@ class Config(CasoDeAceite):
             texto = self.valor(linhas, prefixo + " ", requisito)
             self.assertTrue(texto.endswith(" tokens"), requisito + ": " + texto)
             return numero(texto[:-len(" tokens")])
-        texto = self.valor(linhas, None, requisito, 1)
-        self.assertIn(str(pasta), linhas[1], requisito)
+        texto = self.valor(linhas, None, requisito, 2)
+        self.assertIn(str(pasta), linhas[2], requisito)
         return numero(texto.split(" ")[0])
 
     def executavel(self, linhas, nome, requisito):
         c = TEXTO["config"]
         return self.valor(linhas, c["executavel"].format(nome=nome) if c else None, requisito,
-                          2 + EXECUTAVEIS.index(nome))
+                          ANTES_DOS_EXECUTAVEIS + EXECUTAVEIS.index(nome))
 
     def redator(self, linhas, nome, requisito):
         c = TEXTO["config"]
         return self.valor(linhas, c["redator"].format(nome=nome) if c else None, requisito,
-                          2 + len(EXECUTAVEIS) + EXECUTAVEIS.index(nome))
+                          ANTES_DOS_EXECUTAVEIS + len(EXECUTAVEIS) + EXECUTAVEIS.index(nome))
 
     def ultimo_gatilho(self, linhas, superficie, requisito):
         c = TEXTO["config"]
         return self.valor(linhas, c["gatilho"].format(superficie=superficie) if c else None, requisito,
-                          2 + 2 * len(EXECUTAVEIS) + SUPERFICIES_DO_REGISTRO.index(superficie))
+                          ANTES_DOS_EXECUTAVEIS + 2 * len(EXECUTAVEIS) + SUPERFICIES_DO_REGISTRO.index(superficie))
 
     # --- R57 -------------------------------------------------------------------------------------------------------
     def test_R57_linhas_do_comando_config(self):
@@ -93,16 +95,19 @@ class Config(CasoDeAceite):
         c = TEXTO["config"]
         if c:
             self.assertEqual(linhas[0], c["dados"] + str(amb.dados), "R57")
-            self.assertTrue(linhas[1].startswith(c["limite"].format(pasta=amb.projeto, n="").rsplit(" ", 2)[0]), "R57")
+            self.assertEqual(linhas[1], c["idioma"] + "pt-br", "R57")
+            self.assertTrue(linhas[2].startswith(c["limite"].format(pasta=amb.projeto, n="").rsplit(" ", 2)[0]), "R57")
+            antes = ANTES_DOS_EXECUTAVEIS
             for i, nome in enumerate(EXECUTAVEIS):
-                self.assertTrue(linhas[2 + i].startswith(c["executavel"].format(nome=nome)), "R57: ordem %r" % linhas)
-                self.assertTrue(linhas[2 + len(EXECUTAVEIS) + i].startswith(c["redator"].format(nome=nome)),
+                self.assertTrue(linhas[antes + i].startswith(c["executavel"].format(nome=nome)), "R57: ordem %r" % linhas)
+                self.assertTrue(linhas[antes + len(EXECUTAVEIS) + i].startswith(c["redator"].format(nome=nome)),
                                 "R57: ordem %r" % linhas)
             for i, s in enumerate(SUPERFICIES_DO_REGISTRO):
-                self.assertTrue(linhas[2 + 2 * len(EXECUTAVEIS) + i].startswith(c["gatilho"].format(superficie=s)),
+                self.assertTrue(linhas[antes + 2 * len(EXECUTAVEIS) + i].startswith(c["gatilho"].format(superficie=s)),
                                 "R57: ordem %r" % linhas)
         else:
             self.assertTrue(linhas[0].endswith(": " + str(amb.dados)), "R57")
+            self.assertEqual(linhas[1], "Language: en", "R57")
         self.assertEqual(self.limite(linhas, amb.projeto, "R57"), LIMITE_PADRAO, "R57")
         for nome in EXECUTAVEIS:
             self.assertEqual(self.executavel(linhas, nome, "R57"), str(amb.bin / nome), "R57")
@@ -212,7 +217,7 @@ class Executaveis(CasoDeAceite):
             achadas = [l[len(prefixo):] for l in linhas if l.startswith(prefixo)]
             self.assertEqual(len(achadas), 1, "R56: %r" % linhas)
             return achadas[0]
-        indice = 2 + EXECUTAVEIS.index(nome)
+        indice = ANTES_DOS_EXECUTAVEIS + EXECUTAVEIS.index(nome)
         self.assertGreater(len(linhas), indice, "R56: %r" % linhas)
         self.assertIn(": ", linhas[indice], "R56")
         return linhas[indice].split(": ", 1)[1]

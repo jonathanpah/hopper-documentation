@@ -1,6 +1,6 @@
 ---
 name: hopper-documentation
-description: Documents the current conversation in 7 documents (index, full conversation, simplified conversation, decisions, implemented functions, pending items and handoff) in the project's docs-by-hopper-documentation folder, in Claude Code, Codex, Grok Build and Antigravity. Use only when the user explicitly asks to document or record the conversation or session, save progress, write a handoff or save what is needed to continue in a new session. Do not use when the message only mentions documentation, to document code, or to explain, review or edit this skill.
+description: Documents the current conversation in 7 documents (index, full conversation, simplified conversation, decisions, implemented functions, pending items and handoff) in the project's docs-by-hopper-documentation folder, in Claude Code, Codex, Grok Build and Antigravity. Use only when the user explicitly asks, in any language, to document or record the conversation or session, save progress, write a handoff or save what is needed to continue in a new session, as in "documente a conversa" or "faça o handoff". Do not use when the message only mentions documentation, to document code, or to explain, review or edit this skill.
 ---
 
 # hopper-documentation
@@ -15,7 +15,9 @@ The skill records the conversation in 7 Markdown documents in the project's `doc
 - The decisions, implemented functions and pending items have an identifier, a source and a status. Implemented functions include any completed delivery.
 - The handoff brings the goal, current state, next step, decisions, constraints, findings, pending items, gaps and how to resume.
 
-The program copies the full conversation without AI. Documents 3 to 7 come from the writer of the tool's maker, called without tools and following [writing-rules.md](writing-rules.md) and [templates.md](templates.md). The program checks the response, numbers the items and writes the documents.
+The program copies the full conversation without AI. Documents 3 to 7 come from the writer of the tool's maker, called without tools and following the writing rules and templates of the documents' language: [writing-rules.md](writing-rules.md) and [templates.md](templates.md) in English, [regras-de-escrita.md](regras-de-escrita.md) and [modelos.md](modelos.md) in Portuguese. The program checks the response, numbers the items and writes the documents.
+
+The documents are in English unless `config.json` sets `"idioma": "pt-br"`. A folder that already has documents keeps their language.
 
 ## How the skill runs
 

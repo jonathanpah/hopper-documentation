@@ -1,10 +1,10 @@
 # Como contribuir com o hopper-documentation
 
-Contribuições podem corrigir falhas, esclarecer as regras de escrita, dar suporte a novas versões das ferramentas ou melhorar a documentação. O plugin e a documentação ficam em inglês em `hopper-documentation-en/` e em português brasileiro em `hopper-documentation-pt-br/`. A especificação (`SPEC.md`), os critérios de aceite congelados (`aceite/`), os testes do executor (`tests/`) e as políticas e os modelos compartilhados do GitHub ficam na raiz do repositório. Mantenha os 2 pacotes equivalentes, porque cada versão inclui os 2 idiomas.
+Contribuições podem corrigir falhas, esclarecer as regras de escrita, dar suporte a novas versões das ferramentas ou melhorar a documentação. O plugin fica em `hopper-documentation/`, com os textos fixos, as regras de escrita e os modelos em inglês e em português do Brasil. A especificação (`SPEC.md`), os critérios de aceite congelados (`aceite/`), os testes do executor (`tests/`), a documentação e as políticas e os modelos compartilhados do GitHub ficam na raiz do repositório. Uma mudança nas regras de escrita ou nos modelos vale para os 2 idiomas.
 
 ## Comece pelo problema
 
-Em caso de suspeita de vulnerabilidade, siga a [Política de segurança](SECURITY.md) e relate de forma privada.
+Em caso de suspeita de vulnerabilidade, siga a [Política de segurança](SECURITY.pt-br.md) e relate de forma privada.
 
 Use um relato de bug para uma falha reproduzível e uma proposta para uma mudança específica. Use as [Discussions](https://github.com/jonathanpah/hopper-documentation/discussions) para perguntas ou ideias iniciais. Procure nas issues existentes antes de abrir outra.
 
@@ -17,7 +17,6 @@ Para mudanças nas regras de escrita ou nos modelos, explique a regra atual, o p
 - O documento 2 só recebe acréscimos. Uma resposta do modelo que não passa na validação não é gravada.
 - O gatilho de fim de turno não pode atrasar a ferramenta. As falhas ficam registradas no documento 1 e na pasta de dados.
 - O que é próprio de uma ferramenta fica no adaptador dela. O núcleo não depende de uma ferramenta só.
-- Uma mudança de código vale para os 2 pacotes. Os programas só diferem na linha `LANGUAGE`.
 - Mantenha o programa apenas com a biblioteca padrão do Python e compatível com Python 3.9.
 - `SPEC.md`, `aceite/` e `.github/workflows/verificar.yml` são critérios congelados. Eles só mudam com a aprovação do mantenedor. Quando um teste de aceite reprova, corrija o pacote, não o teste.
 - Diferencie o comportamento observado das afirmações da documentação e das suposições. Não afirme ganhos de velocidade ou de custo sem medições comparáveis.
@@ -25,7 +24,7 @@ Para mudanças nas regras de escrita ou nos modelos, explique a regra atual, o p
 ## Abra um pull request
 
 1. Faça um fork do repositório e crie um branch para uma única mudança coerente.
-2. Na raiz do repositório, rode `python3 scripts/build.py`, os testes do executor e os testes de aceite nos 2 pacotes, como na seção Testes do README de cada pacote. Adicione ou atualize testes do executor para o comportamento que você mudar.
+2. Na raiz do repositório, rode os testes do executor e os testes de aceite nos 2 idiomas, como na seção Testes do README. Adicione ou atualize testes do executor para o comportamento que você mudar.
 3. Abra um pull request para `main`. Explique o problema, o comportamento resultante, a verificação e as limitações.
 
 Um pull request propõe uma mudança. Ele não altera este repositório até que o mantenedor faça o merge.
@@ -42,4 +41,4 @@ Use conversas sintéticas e pastas descartáveis. Nunca envie senhas, tokens de 
 
 Jonathan Honorio mantém o projeto e decide se uma mudança é aceita. A revisão não implica promessa de prazo de resposta nem de aceitação. Um lançamento identifica uma versão escolhida e descreve as mudanças e as limitações conhecidas dela.
 
-Ao enviar uma contribuição, você concorda que ela é fornecida sob a [Licença MIT](LICENSE) deste repositório. Siga o [Código de conduta](CODE_OF_CONDUCT.md).
+Ao enviar uma contribuição, você concorda que ela é fornecida sob a [Licença MIT](LICENSE) deste repositório. Siga o [Código de conduta](CODE_OF_CONDUCT.pt-br.md).

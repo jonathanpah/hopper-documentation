@@ -27,8 +27,7 @@ from pathlib import Path
 import ocultacao_de_referencia
 from apoio import RAIZ
 
-PACOTES = (("hopper-documentation-pt-br", "regras-de-escrita.md", "modelos.md"),
-           ("hopper-documentation-en", "writing-rules.md", "templates.md"))
+PACOTE = "hopper-documentation"
 INVENTARIO_RAIZ = """
 .agents/plugins/marketplace.json
 .github/ISSUE_TEMPLATE/bug-report.yml
@@ -39,10 +38,14 @@ INVENTARIO_RAIZ = """
 AGENTS.md
 CHANGELOG.md
 CODE_OF_CONDUCT.md
+CODE_OF_CONDUCT.pt-br.md
 CONTRIBUTING.md
+CONTRIBUTING.pt-br.md
 LICENSE
 README.md
+README.pt-br.md
 SECURITY.md
+SECURITY.pt-br.md
 SPEC.md
 index.md
 aceite/MANIFESTO.sha256
@@ -54,11 +57,7 @@ aceite/volume.py
 aceite/avaliacoes/**
 aceite/casos/**
 aceite/testes/**
-scripts/build.py
 tests/**
-hopper-documentation-pt-br/CODE_OF_CONDUCT.md
-hopper-documentation-pt-br/CONTRIBUTING.md
-hopper-documentation-pt-br/SECURITY.md
 """.split()
 INVENTARIO_PACOTE = """
 .agents/plugins/marketplace.json
@@ -72,23 +71,20 @@ hooks/claude-code.json
 hooks/codex.json
 hooks/grok-build-editor.json
 LICENSE
-README.md
-index.md
 skills/hopper-documentation/LICENSE
 skills/hopper-documentation/SKILL.md
 skills/hopper-documentation/agents/openai.yaml
-skills/hopper-documentation/<regras>
-skills/hopper-documentation/<modelos>
+skills/hopper-documentation/modelos.md
+skills/hopper-documentation/regras-de-escrita.md
+skills/hopper-documentation/templates.md
+skills/hopper-documentation/writing-rules.md
 skills/hopper-documentation/scripts/hopper_documentation.py
 skills/hopper-documentation/scripts/claude_code.py
 skills/hopper-documentation/scripts/codex.py
 skills/hopper-documentation/scripts/grok_build.py
 skills/hopper-documentation/scripts/antigravity.py
 """.split()
-INVENTARIO = list(INVENTARIO_RAIZ)
-for _pacote, _regras, _modelos in PACOTES:
-    INVENTARIO += [_pacote + "/" + p.replace("<regras>", _regras).replace("<modelos>", _modelos)
-                   for p in INVENTARIO_PACOTE]
+INVENTARIO = INVENTARIO_RAIZ + [PACOTE + "/" + p for p in INVENTARIO_PACOTE]
 
 TESTE_T55 = ("aceite/testes/test_repositorio.py", "aceite/testes/ocultacao_de_referencia.py")
 VALOR_SINTETICO = "Pl4nt@d4#2026"

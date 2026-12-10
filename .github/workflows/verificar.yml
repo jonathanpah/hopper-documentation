@@ -31,14 +31,14 @@ jobs:
           echo "critérios congelados conferem com a marca $marca"
 
   testes:
-    name: testes (${{ matrix.os }}, Python ${{ matrix.python }}, ${{ matrix.pacote }})
+    name: testes (${{ matrix.os }}, Python ${{ matrix.python }}, ${{ matrix.idioma }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, macos-latest]
         python: ["3.9", "3.13"]
-        pacote: [hopper-documentation-pt-br, hopper-documentation-en]
+        idioma: [pt-br, en]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -48,7 +48,7 @@ jobs:
           python-version: ${{ matrix.python }}
       - name: Testes de aceite
         env:
-          HOPPER_DOCUMENTATION_PACOTE: ${{ matrix.pacote }}
+          HOPPER_DOCUMENTATION_IDIOMA: ${{ matrix.idioma }}
           TZ: UTC
         shell: bash
         run: |
@@ -57,7 +57,7 @@ jobs:
       - name: Testes do executor
         if: always()
         env:
-          HOPPER_DOCUMENTATION_PACOTE: ${{ matrix.pacote }}
+          HOPPER_DOCUMENTATION_IDIOMA: ${{ matrix.idioma }}
           TZ: UTC
         shell: bash
         run: |
@@ -69,8 +69,8 @@ jobs:
         run: |
           cat aceite.log executor.log 2>/dev/null | grep -E '^(FAIL|ERROR): test_' | sed -E 's/^(FAIL|ERROR): (test_[A-Za-z0-9]+)[^ ]* .*/\1 \2/' | sort | uniq -c || true
 
-  pacotes-e-conferidor:
-    name: pacotes, conferidor e inventário
+  conferidor-e-inventario:
+    name: conferidor e inventário
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -84,11 +84,6 @@ jobs:
           TZ: UTC
         shell: bash
         run: cd aceite/testes && python3 -m unittest test_conferidor -v
-      - name: Conferência dos pacotes (scripts/build.py)
-        if: always()
-        shell: bash
-        run: |
-          if [ -f scripts/build.py ]; then python3 scripts/build.py; else echo "scripts/build.py não existe"; exit 1; fi
       - name: Inventário e dados reais (T54 e T55)
         if: always()
         shell: bash

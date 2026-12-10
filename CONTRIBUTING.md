@@ -1,6 +1,6 @@
 # Contributing to hopper-documentation
 
-Contributions can fix failures, clarify the writing rules, support new tool versions or improve the documentation. The English plugin and documentation are in `hopper-documentation-en/`, and the Brazilian Portuguese ones are in `hopper-documentation-pt-br/`. The specification (`SPEC.md`), the frozen acceptance criteria (`aceite/`), the executor tests (`tests/`) and the shared GitHub policies and templates stay at the repository root. Keep both packages equivalent, because one release covers both languages.
+Contributions can fix failures, clarify the writing rules, support new tool versions or improve the documentation. The plugin is in `hopper-documentation/`, with the fixed texts, writing rules and templates in English and Brazilian Portuguese. The specification (`SPEC.md`), the frozen acceptance criteria (`aceite/`), the executor tests (`tests/`), the documentation and the shared GitHub policies and templates stay at the repository root. A change to the writing rules or templates applies to both languages.
 
 ## Start with the problem
 
@@ -17,7 +17,6 @@ For changes to the writing rules or templates, explain the current rule, the pro
 - Document 2 only receives additions. An answer from the model that fails validation is not written.
 - The end-of-turn hook must not delay the tool. Failures are recorded in document 1 and in the data folder.
 - What is specific to one tool stays in its adapter. The core does not depend on a single tool.
-- A code change applies to both packages. The programs differ only in the `LANGUAGE` line.
 - Keep the program on the Python standard library, compatible with Python 3.9.
 - `SPEC.md`, `aceite/` and `.github/workflows/verificar.yml` are frozen criteria. They change only with the maintainer's approval. When an acceptance test fails, fix the package, not the test.
 - Distinguish observed behavior from documentation claims and assumptions. Do not claim speed or cost improvements without comparable measurements.
@@ -25,7 +24,7 @@ For changes to the writing rules or templates, explain the current rule, the pro
 ## Open a pull request
 
 1. Fork the repository and create a branch for one coherent change.
-2. From the repository root, run `python3 scripts/build.py`, the executor tests and the acceptance tests on both packages, as in the Tests section of each package's README. Add or update executor tests for the behavior you change.
+2. From the repository root, run the executor tests and the acceptance tests in both languages, as in the Tests section of the README. Add or update executor tests for the behavior you change.
 3. Open a pull request to `main`, explaining the problem, the resulting behavior, the verification and the limitations.
 
 A pull request proposes a change. It does not change this repository until the maintainer merges it.

@@ -11,7 +11,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from carregar import CASOS, EXECUTAR, N, PACOTE
+from carregar import CASOS, EXECUTAR, IDIOMA, N, PACOTE
 
 GROK = N.carregar_adaptador("grok-build-terminal")
 PEDIDO = 'python3 "/x/skills/hopper-documentation/scripts/hopper_documentation.py" pedido'
@@ -432,6 +432,7 @@ class NovaLeituraDurante(unittest.TestCase):
         dados, projeto, casa, bin_ = raiz / "dados", raiz / "projeto", raiz / "casa", raiz / "bin"
         for pasta in (dados, projeto, casa, bin_):
             pasta.mkdir()
+        (dados / "config.json").write_text(json.dumps({"idioma": IDIOMA}), encoding="utf-8")
         historico = casa / ".grok" / "agent-host" / "sessions" / CONVERSA / "session.sqlite"
         historico.parent.mkdir(parents=True)
         banco(historico, usuario("<user_query>\nRode o pedido\n</user_query>"),

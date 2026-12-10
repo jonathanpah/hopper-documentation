@@ -2,8 +2,8 @@
 """Avaliações de acionamento de C27 (SPEC.md). Só biblioteca padrão, Python 3.9.
 
 Roda, na sessão do MacBook, os casos de `aceite/avaliacoes/<idioma>/<caso>/` em cada ferramenta pelo modo sem janela.
-Cada caso roda em uma pasta de teste nova, dentro da pasta indicada em `--pasta`, com a skill do pacote do idioma
-copiada para o caminho de projeto que U1, item 3, registrou em `aceite/ambiente-u1.json` (chave `avaliacoes`), e com
+Cada caso roda em uma pasta de teste nova, dentro da pasta indicada em `--pasta`, com a skill do pacote, que é a mesma
+nos 2 idiomas, copiada para o caminho de projeto que U1, item 3, registrou em `aceite/ambiente-u1.json` (chave `avaliacoes`), e com
 `HOPPER_DOCUMENTATION_RUN=1` no ambiente, para que o gatilho saia sem rodada e sem chamada ao redator.
 
 Quando a ferramenta só lê a skill do projeto em pasta confiável e a confiança vale só para a pasta exata (Grok Build,
@@ -213,7 +213,7 @@ def prepara_pasta(base, ferramenta, idioma, caso, tentativa, valores):
     else:
         pasta = base / ("%s-%s-%s-%d" % (ferramenta, idioma, caso.name, tentativa))
         pasta.mkdir(parents=True)
-    origem = RAIZ / ("hopper-documentation-" + idioma) / "skills" / "hopper-documentation"
+    origem = RAIZ / "hopper-documentation" / "skills" / "hopper-documentation"
     shutil.copytree(str(origem), str(pasta / valores["pasta_da_skill"] / "hopper-documentation"),
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     return pasta.resolve()

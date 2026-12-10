@@ -15,7 +15,7 @@ from apoio import (AMBIENTE_U1, CASOS, EXECUTAR, IDIOMA, RAIZ, TEXTO, CasoDeAcei
                    inventario, json_de, le, linhas_json, registros_de, rollout_de_thread, sem_hora_do_historico, usuario,
                    volume_esperado)
 
-PACOTES = ("hopper-documentation-pt-br", "hopper-documentation-en")
+PACOTES = ("hopper-documentation",)
 SEM_ROOT = os.name == "posix" and os.geteuid() == 0
 CONVERSA_B5 = "cccc0000-0000-4000-8000-0000000000c5"
 # Chaves com que uma ferramenta lê na saída do gatilho um pedido para bloquear ou continuar o turno.
@@ -92,7 +92,7 @@ class Gatilho(CasoDeAceite):
         return linhas[-1]
 
     def test_R05_arquivos_de_gatilho_do_pacote(self):
-        """T05: os 4 arquivos de gatilho de cada pacote têm o texto do Anexo H, com as mudanças de ambiente-u1.json,
+        """T05: os 4 arquivos de gatilho do pacote têm o texto do Anexo H, com as mudanças de ambiente-u1.json,
         síncronos, com tempo-limite de 10 segundos e sem `async`."""
         for pacote in PACOTES:
             for arquivo, esperado in GATILHOS.items():
