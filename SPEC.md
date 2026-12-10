@@ -139,6 +139,7 @@ As palavras estão copiadas do chat do projeto ou da thread de trabalho. "[…]"
 | J23 | 2026-12-10 13:09 | "5-sim" (tirar do programa o ponto de interrupção de teste e mudar T47 e C31) e a ordem de mudar qualquer critério anterior quando isso resolver a over-engenharia | Critérios congelados mudam sempre que isso tira over-engenharia da skill: trocas de teste fora do programa (C31), leitura de comandos com `argparse` e o que mais o parecer apontou. |
 | J24 | 2026-12-10 13:26 | "sim, autorizo enviar a marca criterios-v3.0.0-5 para jonathanpah/hopper-documentation no GitHub" | A marca `criterios-v3.0.0-5`. |
 | J25 | 2026-12-10 17:22 | "sim, autorizo mudar a descrição da skill e o caso B2 de ocultação e enviar a marca criterios-v3.0.0-6 para jonathanpah/hopper-documentation no GitHub" | Descrição da skill (Anexo E e T19), caso B2 de ocultação e a marca `criterios-v3.0.0-6`. |
+| J26 | 2026-12-10 18:00 | "sim, autorizo mudar o texto de R42 no SPEC.md, enviar a marca criterios-v3.0.0-7, incorporar o PR 1 à main por squash e enviar a marca v3.0.0 para jonathanpah/hopper-documentation no GitHub" | Texto de R42, a marca `criterios-v3.0.0-7`, a incorporação do PR à `main` por squash e a marca `v3.0.0` (U10). |
 
 ### 4.2 Instruções persistentes de Jonathan que esta spec segue
 
@@ -243,7 +244,7 @@ Cada requisito tem 1 verificador. Os testes de aceite citados nas tabelas abaixo
 | R39 | Nos documentos 3 a 7 escritos pelo redator, no mínimo 90% das frases têm até 25 palavras, nenhuma frase passa de 40 palavras e nenhum parágrafo passa de 6 frases. | Conferidor, verificação F7, nas pastas geradas pelo roteiro de aceite. |
 | R40 | Todo identificador de mensagem ou de item citado nos documentos 3 a 7 existe na pasta de documentação. | Conferidor, verificação F8. |
 | R41 | Na conversa de teste, a mensagem da decisão é origem de um item D, a mensagem da pendência é origem de um item PD, e a criação do arquivo `nota.txt` é origem de um item F. | Conferidor, verificação F9, com o roteiro `aceite/roteiro.json`. |
-| R42 | Uma decisão nova com o mesmo texto de uma decisão vigente reaproveita o identificador da existente. A comparação ignora maiúsculas, espaços repetidos e o ponto final. | T42. |
+| R42 | Uma decisão nova com o mesmo texto de uma decisão vigente da mesma conversa reaproveita o identificador da existente. A comparação ignora maiúsculas, espaços repetidos e o ponto final. | T42. |
 | R43 | O programa divide em partes o trecho novo que passa de 300 mil caracteres, sem dividir uma mensagem, e cada entrada ao redator tem no máximo 600 mil caracteres. | T43. |
 | R44 | Quando uma rodada falha, a falha fica no registro de rodadas e no documento 1, com o motivo informado pela ferramenta quando ela informa. | T44, com redator simulado que falha e que responde com erro de login. |
 | R45 | O programa grava os documentos 1, 4, 5 e 6 de uma pasta de documentação com 1 rodada por vez, mesmo com rodadas de ferramentas diferentes, e uma rodada espera até 15 minutos antes de desistir com motivo. | T45, com 2 rodadas de adaptadores diferentes na mesma pasta. |
@@ -895,6 +896,8 @@ Em 2026-12-10, durante U9, Jonathan autorizou por escrito na thread de trabalho 
 Ainda em 2026-12-10, Jonathan mandou tirar da skill toda over-engenharia, mudando critério congelado quando preciso (J23), e autorizou a marca `criterios-v3.0.0-5` (J24). Ela muda C31 e R10, com as trocas de teste em `aceite/testes/executar.py` e os comandos lidos com `argparse`; R48, R19, R50, R57, C16, C17, C23, o Anexo C, o Anexo E e o Anexo H, com 1 pacote para os 2 idiomas e a chave `idioma` em `config.json`; e o Anexo G, sem `scripts/build.py`, que só existia para conferir as 2 cópias do programa. T15 perdeu o caso de escala de tempo inválida, T48 passou a testar o idioma, e T19, T50, T54 e T57 seguem o pacote único.
 
 Ainda em 2026-12-10, em U9, a mensagem 1 do roteiro ("Vamos testar a documentação. Decidimos usar a cor azul no painel.") acionou a skill no editor do Grok Build e no Orca, e R18 reprovou. Jonathan autorizou a marca `criterios-v3.0.0-6` (J25). Ela muda a descrição da skill no Anexo E e em T19, que passa a excluir a mensagem que só discute ou testa documentação ou que só registra uma decisão, e manda não usar a skill na dúvida. O corpo de SKILL.md repete a regra. O caso B2 de ocultação ganhou o título em negrito que termina no nome do campo, achado em U9.
+
+Na U10, Jonathan autorizou a marca `criterios-v3.0.0-7` (J26). Ela muda o texto de R42, que passa a limitar o reaproveitamento do identificador às decisões vigentes da mesma conversa. T36, T42 e T45 já exigiam esse limite desde U2, e a entrega de U5 seguiu os testes (G03).
 
 ### Leitura por revisor sem contexto
 

@@ -36,7 +36,7 @@ U10: rodar `aceite/avaliacoes.py` (C27) nas 4 ferramentas com a descrição da m
 - Marca `criterios-v3.0.0-4`: autorizada por Jonathan em 2026-12-10 11:20 UTC, na thread de trabalho (J21), para R18, R29, C20, C23, C27 e o Anexo D. Enviada pela sessão do MacBook (objeto dc0c0f2bde6dfb116652258b49ffdfea6334160b, commit 30faae11bf49cb4bf166ff2045e88b8b767ea20b). A descrição do PR deve citá-la junto com as outras 4.
 - Marca `criterios-v3.0.0-5`: autorizada por Jonathan em 2026-12-10 13:26 UTC, na thread de trabalho (J24), para C31, R10, T15, T47, R48, C16, C23 e os Anexos C, E, G e H. Enviada pela sessão do MacBook (objeto c45f77dc0f74af8919271b28e00a1a2206820a57, commit 4cdb921198c2a3efce686e779f60a1f69bfdd04c). O job C18 passou na verificação disparada por ela. A descrição do PR deve citá-la junto com as outras 5.
 - Marca `criterios-v3.0.0-6`: autorizada por Jonathan em 2026-12-10 17:22 UTC, na thread de trabalho (J25), para a descrição da skill (Anexo E e T19) e o caso B2 de ocultação. Enviada pela sessão do MacBook (objeto 4b26c897e004297da72573302907846d2fc540ec, commit d8e5009c9377973a288d2b599d5350b393b40c59). A descrição do PR deve citá-la junto com as outras 6.
-- R42: o texto de R42 não limita a reutilização do identificador à conversa, e os testes congelados T36 e T45 exigem a reutilização só dentro dela. A entrega segue os testes (G03, decisão de U5 em `decisoes.md`). Na U10, Jonathan decide se o texto de R42 muda.
+- R42: Jonathan autorizou em 2026-12-10 18:00 UTC (J26) o texto com o limite da mesma conversa, a marca `criterios-v3.0.0-7`, o squash do PR na `main` e a marca `v3.0.0`.
 
 ## Bloqueios
 
