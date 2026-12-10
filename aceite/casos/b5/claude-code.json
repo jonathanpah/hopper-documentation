@@ -1,0 +1,14 @@
+{
+ "session_id": "{conversa}",
+ "transcript_path": "{historico}",
+ "cwd": "{projeto}",
+ "scratchpad_dir": "{casa}/rascunho",
+ "prompt_id": "00000000-0000-4000-8000-000000000001",
+ "permission_mode": "default",
+ "effort": "high",
+ "hook_event_name": "Stop",
+ "stop_hook_active": false,
+ "last_assistant_message": "Pronto.",
+ "background_tasks": [],
+ "session_crons": []
+}

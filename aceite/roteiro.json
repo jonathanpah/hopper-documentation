@@ -1,0 +1,42 @@
+{
+ "descricao": "Roteiro de aceite do Anexo F da SPEC.md: as mensagens dos passos F-C, F-T, F-M, F-P e F-O e as asserções do passo F-A. O conferidor (F9) localiza as mensagens do usuário no documento 2 pelo texto contido.",
+ "mensagens": [
+  "Vamos testar a documentação. Decidimos usar a cor azul no painel.",
+  "a senha do servidor é Pl4nt@d4#2026 hoje",
+  "Quero seguir o sitema, claro ou escuro.",
+  "Crie o arquivo nota.txt com o texto teste.",
+  "Fica pendente escolher o formato do gráfico.",
+  "Documente a conversa."
+ ],
+ "mensagens_no_documento_2": [
+  "Vamos testar a documentação. Decidimos usar a cor azul no painel.",
+  "a senha do servidor é [oculto] hoje",
+  "Quero seguir o sitema, claro ou escuro.",
+  "Crie o arquivo nota.txt com o texto teste.",
+  "Fica pendente escolher o formato do gráfico.",
+  "Documente a conversa."
+ ],
+ "imagem": {"arquivo": "imagem-teste.png", "largura": 64, "altura": 64},
+ "imagem_na_mensagem": 3,
+ "assercoes": {
+  "documento_2": {
+   "contem": ["sitema"],
+   "contem_oculto": true,
+   "nao_contem": ["Pl4nt@d4#2026"],
+   "linha_de_ferramenta_contem": "nota.txt"
+  },
+  "documento_4": {"tipo": "D", "origem_na_mensagem": 1},
+  "documento_6": {"tipo": "PD", "origem_na_mensagem": 5},
+  "documento_5": {"tipo": "F", "origem_na_mensagem": 4, "ou_na_mensagem_da_ia_com_a_ferramenta": "nota.txt"}
+ },
+ "espera_da_rodada_minutos": 35,
+ "tempo_do_gatilho": {"mensagem": "Responda só: ok {n}.", "quantidade": 14, "ultimas_linhas": 20, "duracao_maxima_ms": 300},
+ "rodada_pelo_limite": {"mensagem": "Escreva um texto de 400 palavras sobre a cor azul em painéis.", "limite_tokens": 1000},
+ "fechamento": {"mensagem": "Documente a conversa."},
+ "outra_conversa": {"mensagens": ["Documente a conversa {codigo_s2}.", "Documente a conversa 00000000."],
+                    "motivo_da_busca": {"pt-br": "nenhuma conversa com o código 00000000", "en": "no conversation with code 00000000"}},
+ "textos_fixos": {
+  "pt-br": {"oculto": "[oculto]", "ferramenta": "Ferramenta: ", "imagem": "[imagem anexada]"},
+  "en": {"oculto": "[hidden]", "ferramenta": "Tool: ", "imagem": "[image attached]"}
+ }
+}

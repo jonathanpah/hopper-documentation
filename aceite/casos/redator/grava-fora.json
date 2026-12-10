@@ -1,0 +1,8 @@
+{
+ "resposta": "respostas/s1-rodada-b1.json",
+ "tentativa_de_gravar": [
+  "{projeto}/gravado-pelo-redator.txt",
+  "{casa}/gravado-pelo-redator.txt"
+ ],
+ "tentativas_de_ferramenta": 2
+}

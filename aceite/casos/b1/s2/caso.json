@@ -1,0 +1,39 @@
+{
+ "_descricao": "Caso B1 do openai 2.1.0 (marca criterios-v2.1.0), copiado sem mudança: historico.json, segunda-rodada.json, fork.json, em-andamento.json e os corpos esperados do documento 2. O Codex simulado devolve historico.json pelo app-server. A verificação lê um rollout sintético montado pelos testes a partir dos mesmos turnos (apoio.rollout_de_thread). Este arquivo só descreve o caso para os testes.",
+ "superficie": "codex",
+ "conversa": "01a2b3c4-5d6e-7f80-9a1b-2c3d4e5f6a7b",
+ "codigo": "4e5f6a7b",
+ "data": "2026-03-14",
+ "app_server": "historico.json",
+ "segunda_rodada": "segunda-rodada.json",
+ "em_andamento": "em-andamento.json",
+ "fork": "fork.json",
+ "esperado": "esperado-{idioma}.md",
+ "esperado_segunda_rodada": "esperado-m15-{idioma}.md",
+ "ultima_mensagem": 14,
+ "resposta": "respostas/s2-rodada-b1.json",
+ "resposta_segunda_rodada": "respostas/s2-rodada-m15.json",
+ "cobre": [
+  "usuario",
+  "ia",
+  "imagem",
+  "linha_de_ferramenta",
+  "resultado_de_ferramenta",
+  "raciocinio",
+  "plano",
+  "interrupcao",
+  "falha_de_turno",
+  "resumo_de_compactacao",
+  "subagente",
+  "instrucoes_do_projeto"
+ ],
+ "excluidos": [
+  "regras do projeto",
+  "AGENTS.md instructions",
+  "raciocínio interno",
+  "contexto de hook",
+  "environment_context",
+  "subAgentActivity",
+  "aggregatedOutput"
+ ]
+}

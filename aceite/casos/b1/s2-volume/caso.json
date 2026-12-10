@@ -1,0 +1,15 @@
+{
+ "_descricao": "Caso de verificação de S2 (C29), capturado em U1, item 7, no Codex (MacBook, 2026-12-08), pelas mensagens de captura do Anexo B, limpo pelas regras de C29 (caminhos e contas trocados, e os textos que citam serviços de terceiros ou arquivos fora da pasta de teste trocados por um texto fixo) e pela limpeza de T55 (1 imagem trocada por uma imagem mínima e 2 conteúdos cifrados trocados por um texto fixo, sem mudar o volume). rollout.jsonl tem as mensagens 1 a 6 e prova a leitura do volume (R09) e do pedido (R17) no formato real do Codex. O volume foi contado por aceite/volume.py. Este arquivo só descreve o caso para os testes.",
+ "superficie": "codex",
+ "conversa": "01a25824-d209-7940-84b1-7a055088dfae",
+ "codigo": "01a25824",
+ "data": "2026-12-09",
+ "rollout": "rollout.jsonl",
+ "pedido_no_historico": true,
+ "volume": {
+  "caracteres": 24712,
+  "imagens": 1,
+  "tokens_estimados": 12061,
+  "fonte": "aceite/volume.py no rollout.jsonl deste caso (SPEC.md, Anexo B, B6)"
+ }
+}

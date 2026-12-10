@@ -1,0 +1,18 @@
+{
+  "name": "hopper-documentation",
+  "version": "3.0.0",
+  "description": "Documents the conversation in 7 documents in the project's docs-by-hopper-documentation folder, in Claude Code, Codex, Grok Build and Antigravity.",
+  "author": {
+    "name": "Jonathan Honorio"
+  },
+  "homepage": "https://github.com/jonathanpah/hopper-documentation",
+  "repository": "https://github.com/jonathanpah/hopper-documentation",
+  "license": "MIT",
+  "keywords": [
+    "documentation",
+    "handoff",
+    "continuity",
+    "conversation"
+  ],
+  "hooks": "./hooks/grok-build-editor.json"
+}
