@@ -896,7 +896,8 @@ def codigo_do_pedido(comando):
 
 
 # ---------------------------------------------------------------------------------------------------------------------
-# Ocultação de segredos (C13, copiada do clone de leitura do hopper-documentation, commit 8c2e438).
+# Ocultação de segredos (R23). Os nomes em inglês são os da versão anterior, de onde o trecho veio, e os da
+# referência dos testes de aceite, para que as 2 cópias se comparem linha a linha.
 # ---------------------------------------------------------------------------------------------------------------------
 KEY_BEGIN = re.compile(r"-----BEGIN [^-]*PRIVATE KEY(?: BLOCK)?-----")
 KEY_END = re.compile(r"-----END [^-]*PRIVATE KEY(?: BLOCK)?-----")
