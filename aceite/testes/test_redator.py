@@ -5,11 +5,9 @@ Os testes herdados vêm de `aceite/testes/test_redator.py` e `test_execucao.py` 
 marca de critérios de cada um, com a rodada feita pela verificação (C31) no lugar do comando `rodada` da versão 2.x.
 Os testes que percorrem os casos B1 rodam em cada superfície que tem caso com resposta do redator (Anexo B, B4).
 """
-import copy
 import fcntl
 import hashlib
 import json
-import os
 import re
 import sqlite3
 import time

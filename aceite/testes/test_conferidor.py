@@ -1,7 +1,7 @@
 """Critérios do Anexo F para o conferidor e os casos dele, sem usar o programa. Critério congelado de U2 (SPEC.md,
 Anexo F e G04).
 
-A pasta `valida` passa em F1 a F8 e F10, e `valida-en` também, no pacote em inglês. Cada pasta `invalida-F<n>` reprova
+A pasta `valida` passa em F1 a F8 e F10, e `valida-en` também, em inglês. Cada pasta `invalida-F<n>` reprova
 na verificação F<n>; as demais verificações só podem reprovar por falta do mesmo objeto, e cada exceção fica em
 `MESMO_OBJETO`, com o motivo. `valida-roteiro` passa em F1 a F10 com o roteiro e a conversa indicada, e a outra conversa
 da pasta, que repete as mensagens do roteiro sem os itens, reprova em F9.

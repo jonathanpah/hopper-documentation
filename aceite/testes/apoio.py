@@ -16,7 +16,6 @@ import json
 import os
 import re
 import shutil
-import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -274,7 +273,7 @@ def inventario(raiz, excluir=()):
 
 
 def traduz_resposta(valor):
-    """Troca os textos fixos do pacote em português pelos do pacote em inglês numa resposta do redator."""
+    """Troca os textos fixos em português pelos textos em inglês em uma resposta do redator."""
     if IDIOMA == "pt-br":
         return valor
     if isinstance(valor, list):
@@ -510,7 +509,7 @@ class Ambiente:
 
     # --- respostas do redator --------------------------------------------------------------------------------
     def resposta(self, nome, conversa=None, de=None):
-        """Arquivo de resposta para o redator simulado, traduzido para o pacote em inglês e com o código da
+        """Arquivo de resposta para o redator simulado, traduzido quando os testes rodam em inglês e com o código da
         conversa trocado quando a resposta foi escrita para outro caso."""
         origem = CASOS / "redator" / (nome if nome.endswith(".json") else nome + ".json")
         valor = json_de(origem)

@@ -18,6 +18,7 @@ import os
 import re
 import sys
 import time
+import types
 from pathlib import Path
 
 # O gatilho roda a cada turno e sai em até 300 ms, com a partida do Python (R06). Os módulos que só a rodada usa são
@@ -89,7 +90,7 @@ MENSAGEM = rf"M\d+-{CODIGO}"
 ORIGEM = rf"{MENSAGEM}(?: a {MENSAGEM})?"
 ITEM = rf"(?:D|F|PD)\d+-{CODIGO}"
 
-# Resultados do registro de verificações: texto fixo nos 2 pacotes (Anexo E).
+# Resultados do registro de verificações: texto fixo nos 2 idiomas (Anexo E).
 V_OK, V_SEM_LINHAS, V_ANDAMENTO, V_IGNORADA = "ok", "sem linhas novas", "em andamento", "ignorada"
 V_NAO_RECONHECIDA, V_SEM_HISTORICO = "entrada não reconhecida", "histórico não encontrado"
 V_DESLIGADO, V_FORMATO, V_ERRO = "histórico desligado na ferramenta", "formato do histórico não reconhecido", "erro"
@@ -596,15 +597,12 @@ def configuracao():
     def inteiro(v):
         return isinstance(v, int) and not isinstance(v, bool) and v > 0
 
-    def invalido(campo):
-        invalidos.append(campo)
-
+    invalido = invalidos.append
+    simples = {"limite_tokens": inteiro, "idioma": lambda v: isinstance(v, str) and v in TEXTOS}
     aceita = {"limites_por_pasta": lambda pasta, limite: os.path.isabs(pasta) and inteiro(limite),
               "executaveis": lambda _nome, caminho: isinstance(caminho, str) and caminho != ""}
     for chave, valor in lido.items():
-        if chave == "limite_tokens" and inteiro(valor):
-            valores[chave] = valor
-        elif chave == "idioma" and isinstance(valor, str) and valor in TEXTOS:
+        if chave in simples and simples[chave](valor):
             valores[chave] = valor
         elif chave in aceita and isinstance(valor, dict):
             for nome, item in valor.items():
@@ -2136,10 +2134,9 @@ def registrar_rodada(ctx, etapa, resultado, motivo="", intervalo="", resumo="", 
 
 
 def registrar_busca(codigo, motivo):
-    anexar("rodadas.jsonl", {"data": iso(agora()), "conversa": codigo, "ferramenta": "", "pasta_do_projeto": "",
-                             "acionamento": "pedido", "etapa": "busca", "resultado": T["res_falhou"], "motivo": motivo,
-                             "intervalo": "", "resumo": "", "modelos": {}, "outro_modelo": False, "executavel": "",
-                             "tentativas_de_ferramenta": "", "observacoes": []})
+    """Linha da busca que não achou 1 conversa pelo código (R17), no formato das linhas de rodada."""
+    busca = types.SimpleNamespace(conversa=codigo, ferramenta="", projeto="", acionamento="pedido")
+    registrar_rodada(busca, "busca", "res_falhou", motivo=motivo)
 
 
 def fazer_rodada(estado, acionamento, config):
@@ -2151,27 +2148,21 @@ def fazer_rodada(estado, acionamento, config):
             escrever(ctx)
         gravar_estado(ctx.conversa, {"pendente": 0, "ultima_falha": None})
         return True
-    except Falha as erro:
-        registrar_rodada(ctx, ctx.etapa, "res_falhou", motivo=str(erro) or erro.__class__.__name__,
-                         observacoes=ctx.observacoes)
+    except Exception as erro:
+        # A falha prevista (Falha) vira motivo legível; a imprevista segue para o registro de verificações.
+        prevista = isinstance(erro, Falha)
+        registrar_rodada(ctx, ctx.etapa, "res_falhou", observacoes=ctx.observacoes,
+                         motivo=(str(erro) or erro.__class__.__name__) if prevista else repr(erro)[:300])
         gravar_estado(ctx.conversa, {"ultima_falha": time.time()})
         if not isinstance(erro, FalhaSemIndice) and Path(ctx.pasta_doc).is_dir():
             try:
                 with trava_da_pasta(ctx.pasta_doc):
                     gravar_documento_1(ctx.pasta_doc, ctx.projeto)
-            except (Falha, OSError):
-                pass
-        return False
-    except Exception as erro:
-        registrar_rodada(ctx, ctx.etapa, "res_falhou", motivo=repr(erro)[:300])
-        gravar_estado(ctx.conversa, {"ultima_falha": time.time()})
-        if Path(ctx.pasta_doc).is_dir():
-            try:
-                with trava_da_pasta(ctx.pasta_doc):
-                    gravar_documento_1(ctx.pasta_doc, ctx.projeto)
             except Exception:
                 pass
-        raise
+        if not prevista:
+            raise
+        return False
 
 
 def rodada_do_pedido(codigo, proprio, config):

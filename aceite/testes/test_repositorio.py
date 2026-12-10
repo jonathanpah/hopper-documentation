@@ -143,8 +143,8 @@ def achados_de_padroes(texto):
 
 
 def achados_de_ocultacao(texto):
-    """(linha, tipo) de cada linha que a ocultação de R23 trocaria. O marcador do pacote em inglês vale como o do
-    pacote em português, porque os 2 marcam um valor já ocultado."""
+    """(linha, tipo) de cada linha que a ocultação de R23 trocaria. O marcador em inglês vale como o marcador em
+    português, porque os 2 marcam um valor já ocultado."""
     achados = []
     for numero, linha in enumerate(texto.replace("[hidden]", "[oculto]").splitlines(), 1):
         if ocultacao_de_referencia.ocultar(linha) != ocultacao_de_referencia.printable(linha):

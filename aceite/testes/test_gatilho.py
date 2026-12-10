@@ -1,5 +1,4 @@
 """Testes de aceite T05 a T15 (gatilho e verificação). Critério congelado de U2 (SPEC.md, 5.2)."""
-import copy
 import json
 import os
 import signal
@@ -10,12 +9,11 @@ import time
 import unittest
 from pathlib import Path
 
-from apoio import (AMBIENTE_U1, CASOS, EXECUTAR, IDIOMA, RAIZ, TEXTO, CasoDeAceite, caso, casos_b1, casos_de_volume,
+from apoio import (AMBIENTE_U1, CASOS, EXECUTAR, IDIOMA, PACOTE, TEXTO, CasoDeAceite, casos_b1, casos_de_volume,
                    entrada_b5, espera, grava_json,
-                   inventario, json_de, le, linhas_json, registros_de, rollout_de_thread, sem_hora_do_historico, usuario,
+                   inventario, json_de, le, linhas_json, registros_de, sem_hora_do_historico, usuario,
                    volume_esperado)
 
-PACOTES = ("hopper-documentation",)
 SEM_ROOT = os.name == "posix" and os.geteuid() == 0
 CONVERSA_B5 = "cccc0000-0000-4000-8000-0000000000c5"
 # Chaves com que uma ferramenta lê na saída do gatilho um pedido para bloquear ou continuar o turno.
@@ -94,13 +92,12 @@ class Gatilho(CasoDeAceite):
     def test_R05_arquivos_de_gatilho_do_pacote(self):
         """T05: os 4 arquivos de gatilho do pacote têm o texto do Anexo H, com as mudanças de ambiente-u1.json,
         síncronos, com tempo-limite de 10 segundos e sem `async`."""
-        for pacote in PACOTES:
-            for arquivo, esperado in GATILHOS.items():
-                caminho = RAIZ / pacote / arquivo
-                self.assertTrue(caminho.is_file(), "R05: " + pacote + "/" + arquivo)
-                valor = json_de(caminho)
-                self.assertEqual(valor, esperado, "R05: " + pacote + "/" + arquivo)
-                self.assertFalse(tem_chave(valor, "async"), "R05: " + arquivo)
+        for arquivo, esperado in GATILHOS.items():
+            caminho = PACOTE / arquivo
+            self.assertTrue(caminho.is_file(), "R05: " + arquivo)
+            valor = json_de(caminho)
+            self.assertEqual(valor, esperado, "R05: " + arquivo)
+            self.assertFalse(tem_chave(valor, "async"), "R05: " + arquivo)
 
     def test_R06_gatilho_grava_a_entrada_inicia_a_verificacao_e_sai_rapido(self):
         """T06: 20 execuções do gatilho, cada uma em até 300 ms com a partida do Python, saída vazia e código 0, com

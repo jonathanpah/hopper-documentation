@@ -4,8 +4,8 @@ decisão C23, Anexo E e Anexo I).
 T56 confere a ordem de busca dos executáveis do Anexo I pelo comando `config` e pelo registro de rodadas. Os itens 4
 a 6 da ordem são caminhos do sistema que os testes não criam: quando a máquina tem um deles, o teste espera esse
 caminho no lugar de `não encontrado`. T57 confere as linhas do comando `config`, 1 por linha, na ordem do Anexo E,
-inclusive o redator de cada ferramenta e os motivos dos valores inválidos de `redatores` (C23, J22). No pacote em
-inglês, que traduz o texto fixo, os testes conferem os valores na mesma ordem.
+inclusive o redator de cada ferramenta e os motivos dos valores inválidos de `redatores` (C23, J22). Em inglês,
+com o texto fixo traduzido, os testes conferem os valores na mesma ordem.
 """
 import datetime
 import json
@@ -47,7 +47,7 @@ class Config(CasoDeAceite):
         return linhas_de(r)
 
     def valor(self, linhas, prefixo, requisito, indice=None):
-        """Valor da linha que começa pelo prefixo do Anexo E. No pacote em inglês, o valor da linha `indice`."""
+        """Valor da linha que começa pelo prefixo do Anexo E. Em inglês, o valor da linha `indice`."""
         if TEXTO["config"]:
             achadas = [l[len(prefixo):] for l in linhas if l.startswith(prefixo)]
             self.assertEqual(len(achadas), 1, "%s: linha '%s' em %r" % (requisito, prefixo, linhas))

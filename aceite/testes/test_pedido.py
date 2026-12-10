@@ -1,10 +1,8 @@
 """Testes de aceite T16 e T17 (pedido do usuário). Critério congelado de U2 (SPEC.md, 5.3)."""
-import json
 import time
 import unittest
 
-from apoio import (CASOS, TEXTO, CasoDeAceite, caso, casos_b1, comando_do_pedido, inventario, le, registros_de,
-                   registros_de_pedido, usuario)
+from apoio import (TEXTO, CasoDeAceite, casos_b1, comando_do_pedido, inventario, le, registros_de_pedido, usuario)
 
 
 class Pedido(CasoDeAceite):
