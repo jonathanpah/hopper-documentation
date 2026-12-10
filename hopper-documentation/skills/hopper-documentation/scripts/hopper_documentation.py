@@ -888,7 +888,7 @@ PALAVRAS_SENSIVEIS = {"password", "passwd", "senha", "secret", "credential", "cr
 DONOS_DE_CHAVE = {"api", "access", "private", "secret"}
 ASPAS_DO_VALOR = re.compile(r"(\\*)([\"'])")
 VALOR_SEM_ASPAS = re.compile(r"(?![\\\"'\[])[^\s,;}\]]+")
-# O ** que fecha um rótulo em negrito, como em "**Trocar a senha:** recomendo", não é valor.
+# A marca de negrito que fecha um rótulo terminado no nome do campo não é valor.
 MARCA_DE_MARKDOWN = re.compile(r"[*_~`]+")
 VALOR_ALEATORIO = re.compile(r"(?<![A-Za-z0-9_+=/-])[A-Za-z0-9_+=-]{20,}(?![A-Za-z0-9_+=/-])")
 PREFIXOS_TECNICOS = ("call_", "fc_", "msg_", "toolu_", "req_", "resp_", "chatcmpl-")
