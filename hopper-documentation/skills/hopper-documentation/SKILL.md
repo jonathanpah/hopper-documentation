@@ -1,6 +1,6 @@
 ---
 name: hopper-documentation
-description: Documents the current conversation in 7 documents (index, full conversation, simplified conversation, decisions, implemented functions, pending items and handoff) in the project's docs-by-hopper-documentation folder, in Claude Code, Codex, Grok Build and Antigravity. Use only when the user explicitly asks, in any language, to document or record the conversation or session, save progress, write a handoff or save what is needed to continue in a new session, as in "documente a conversa" or "faça o handoff". Do not use when the message only mentions documentation, to document code, or to explain, review or edit this skill.
+description: Documents the current conversation in 7 documents (index, full conversation, simplified conversation, decisions, implemented functions, pending items and handoff) in the project's docs-by-hopper-documentation folder, in Claude Code, Codex, Grok Build and Antigravity. The plugin already documents every conversation by itself, so use this skill only when the user explicitly asks, in any language, to document or record this conversation or session, save progress, write a handoff or save what is needed to continue in a new session, as in "documente a conversa" or "faça o handoff". Do not use when the message only mentions, discusses or tests documentation, states a decision, asks to document code, or asks to explain, review or edit this skill. When in doubt, do not use it.
 ---
 
 # hopper-documentation
@@ -23,7 +23,9 @@ The documents are in English unless `config.json` sets `"idioma": "pt-br"`. A fo
 
 The documentation runs by itself at the end of each AI response, through the plugin's end-of-turn hook. The hook only measures the new volume of the conversation. The writer runs when that volume passes the limit or when the user asks.
 
-When the user asks to document or record the conversation, save progress, write a handoff or save what is needed to continue in a new session:
+Only an explicit request runs the command. A message that only mentions, discusses or tests documentation, or that states a decision, is not a request: answer it normally, and the plugin documents it by itself later. When in doubt, do not run the command.
+
+When the user explicitly asks to document or record this conversation, save progress, write a handoff or save what is needed to continue in a new session:
 
 1. Run the command below, with `<this skill's folder>` replaced by the folder that contains this `SKILL.md`.
 

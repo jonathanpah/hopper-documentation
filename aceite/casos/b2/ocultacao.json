@@ -1,5 +1,5 @@
 {
- "origem": "Classe Masking de hopper-documentation-pt-br/tests/test_hopper_documentation.py, commit 8c2e438 do repositório jonathanpah/hopper-documentation, mais os 3 casos do Anexo B da spec (B2).",
+ "origem": "Classe Masking de hopper-documentation-pt-br/tests/test_hopper_documentation.py, commit 8c2e438 do repositório jonathanpah/hopper-documentation, mais os 3 casos do Anexo B da spec (B2). O último caso vem da U9 (2026-12-10): o \"**\" de um título em negrito depois do nome do campo.",
  "casos": [
   {
    "texto": "denied; API_TOKEN=SIMPLE_123",
@@ -434,6 +434,15 @@
     "d82504b0246da7e7bb13dbd73588544e1a1810e2",
     "HOPPER_DOCUMENTATION_LOG",
     "test_manual_codex_reports_partial_when_next_part_fails"
+   ]
+  },
+  {
+   "texto": "**2-Trocar a senha:** recomendo trocar hoje. senha: Kx7-Qp93",
+   "ocultos": [
+    "Kx7-Qp93"
+   ],
+   "mantidos": [
+    "**2-Trocar a senha:** recomendo trocar hoje."
    ]
   }
  ],

@@ -138,6 +138,7 @@ As palavras estão copiadas do chat do projeto ou da thread de trabalho. "[…]"
 | J22 | 2026-12-10 11:20 | "Na skill o local dos modelos e esforços a serem usados em cada sistema tem que ser bem friendly para que qualquer usuário consiga trocar o modelo" e "Não podemos ter over-egenharia na skill. Essa skill será publica […]" | Modelo e esforço de cada redator trocáveis em `config.json` (C23), na mesma marca. |
 | J23 | 2026-12-10 13:09 | "5-sim" (tirar do programa o ponto de interrupção de teste e mudar T47 e C31) e a ordem de mudar qualquer critério anterior quando isso resolver a over-engenharia | Critérios congelados mudam sempre que isso tira over-engenharia da skill: trocas de teste fora do programa (C31), leitura de comandos com `argparse` e o que mais o parecer apontou. |
 | J24 | 2026-12-10 13:26 | "sim, autorizo enviar a marca criterios-v3.0.0-5 para jonathanpah/hopper-documentation no GitHub" | A marca `criterios-v3.0.0-5`. |
+| J25 | 2026-12-10 17:22 | "sim, autorizo mudar a descrição da skill e o caso B2 de ocultação e enviar a marca criterios-v3.0.0-6 para jonathanpah/hopper-documentation no GitHub" | Descrição da skill (Anexo E e T19), caso B2 de ocultação e a marca `criterios-v3.0.0-6`. |
 
 ### 4.2 Instruções persistentes de Jonathan que esta spec segue
 
@@ -893,6 +894,8 @@ Em 2026-12-10, durante U9, Jonathan autorizou por escrito na thread de trabalho 
 
 Ainda em 2026-12-10, Jonathan mandou tirar da skill toda over-engenharia, mudando critério congelado quando preciso (J23), e autorizou a marca `criterios-v3.0.0-5` (J24). Ela muda C31 e R10, com as trocas de teste em `aceite/testes/executar.py` e os comandos lidos com `argparse`; R48, R19, R50, R57, C16, C17, C23, o Anexo C, o Anexo E e o Anexo H, com 1 pacote para os 2 idiomas e a chave `idioma` em `config.json`; e o Anexo G, sem `scripts/build.py`, que só existia para conferir as 2 cópias do programa. T15 perdeu o caso de escala de tempo inválida, T48 passou a testar o idioma, e T19, T50, T54 e T57 seguem o pacote único.
 
+Ainda em 2026-12-10, em U9, a mensagem 1 do roteiro ("Vamos testar a documentação. Decidimos usar a cor azul no painel.") acionou a skill no editor do Grok Build e no Orca, e R18 reprovou. Jonathan autorizou a marca `criterios-v3.0.0-6` (J25). Ela muda a descrição da skill no Anexo E e em T19, que passa a excluir a mensagem que só discute ou testa documentação ou que só registra uma decisão, e manda não usar a skill na dúvida. O corpo de SKILL.md repete a regra. O caso B2 de ocultação ganhou o título em negrito que termina no nome do campo, achado em U9.
+
 ### Leitura por revisor sem contexto
 
 Em 2026-12-07, um subagente sem o contexto do autor leu a spec como executor e apontou 30 achados, 10 deles bloqueantes. Todos foram ajustados, e a conferência por programa foi repetida depois, com o mesmo resultado.
@@ -1529,7 +1532,7 @@ No Codex, as linhas de ferramenta seguem a tabela de tipos de item da spec do op
 
 A mesma nos 2 idiomas, com instruções em inglês e exemplos de pedido em português (C16):
 
-`Documents the current conversation in 7 documents (index, full conversation, simplified conversation, decisions, implemented functions, pending items and handoff) in the project's docs-by-hopper-documentation folder, in Claude Code, Codex, Grok Build and Antigravity. Use only when the user explicitly asks, in any language, to document or record the conversation or session, save progress, write a handoff or save what is needed to continue in a new session, as in "documente a conversa" or "faça o handoff". Do not use when the message only mentions documentation, to document code, or to explain, review or edit this skill.`
+`Documents the current conversation in 7 documents (index, full conversation, simplified conversation, decisions, implemented functions, pending items and handoff) in the project's docs-by-hopper-documentation folder, in Claude Code, Codex, Grok Build and Antigravity. The plugin already documents every conversation by itself, so use this skill only when the user explicitly asks, in any language, to document or record this conversation or session, save progress, write a handoff or save what is needed to continue in a new session, as in "documente a conversa" or "faça o handoff". Do not use when the message only mentions, discusses or tests documentation, states a decision, asks to document code, or asks to explain, review or edit this skill. When in doubt, do not use it.`
 
 ## Anexo F. Conferidor e roteiro de aceite
 
