@@ -1,0 +1,11 @@
+{
+ "session_id": "{conversa}",
+ "turn_id": "019c0000-0000-7000-8000-000000000001",
+ "transcript_path": "{historico}",
+ "cwd": "{projeto}",
+ "hook_event_name": "Stop",
+ "model": "gpt-6-luna",
+ "permission_mode": "default",
+ "stop_hook_active": false,
+ "last_assistant_message": "Pronto."
+}

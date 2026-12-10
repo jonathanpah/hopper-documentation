@@ -1,0 +1,22 @@
+{
+ "_descricao": "Caso B3 (SPEC.md, Anexo B): pasta de documentação da versão 2.x escrita à mão pelo Anexo E do anth 2.1.0, com 1 conversa do Claude Code (documentos 2, 3 e 7, âncora em M6) e 1 conversa do Codex (documentos 3 e 7, sem Ferramenta e Assunto), formato antigo na raiz e docs-by-hopper-documentation-openai ao lado. O histórico da conversa do Claude Code é o do caso b1/s1, com a segunda rodada (M7).",
+ "conversa_claude": "3f9c2a71-5b8e-4d0a-9c61-2e7f4b1a8d05",
+ "codigo_claude": "3f9c2a71",
+ "data_claude": "2026-03-14",
+ "historico": [
+  "../b1/s1/historico.jsonl",
+  "../b1/s1/segunda-rodada.jsonl"
+ ],
+ "codigo_codex": "0d4be7a9",
+ "data_codex": "2026-03-13",
+ "assunto_codex": {
+  "pt-br": "relatório semanal em barras",
+  "en": "weekly bar report"
+ },
+ "resposta": "respostas/s1-rodada-m7.json",
+ "antigos": [
+  "docs-by-hopper-documentation/index.md",
+  "docs-by-hopper-documentation/handoff-20260310-120000-3f9c2a71.md"
+ ],
+ "pasta_openai": "docs-by-hopper-documentation-openai"
+}

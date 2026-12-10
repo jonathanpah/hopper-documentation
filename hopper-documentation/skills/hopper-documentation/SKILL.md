@@ -1,0 +1,41 @@
+---
+name: hopper-documentation
+description: Documents the current conversation in 7 documents (index, full conversation, simplified conversation, decisions, implemented functions, pending items and handoff) in the project's docs-by-hopper-documentation folder, in Claude Code, Codex, Grok Build and Antigravity. The plugin already documents every conversation by itself, so use this skill only when the user explicitly asks, in any language, to document or record this conversation or session, save progress, write a handoff or save what is needed to continue in a new session, as in "documente a conversa" or "faça o handoff". Do not use when the message only mentions, discusses or tests documentation, states a decision, asks to document code, or asks to explain, review or edit this skill. When in doubt, do not use it.
+---
+
+# hopper-documentation
+
+## What the skill produces
+
+The skill records the conversation in 7 Markdown documents in the project's `docs-by-hopper-documentation` folder. Each conversation has 1 subfolder, named with the date of the first message and the conversation code. Documents 1, 4, 5 and 6 stay at the root of the folder and cover every conversation of the project, from any tool.
+
+- The index brings the reading order and 1 row per conversation, with the tool, the last run and the subject.
+- The full conversation receives the messages by appending. The program hides secrets and summarizes each tool use in 1 line.
+- The simplified conversation rewrites each segment in short sentences, with the source of each paragraph.
+- The decisions, implemented functions and pending items have an identifier, a source and a status. Implemented functions include any completed delivery.
+- The handoff brings the goal, current state, next step, decisions, constraints, findings, pending items, gaps and how to resume.
+
+The program copies the full conversation without AI. Documents 3 to 7 come from the writer of the tool's maker, called without tools and following the writing rules and templates of the documents' language: [writing-rules.md](writing-rules.md) and [templates.md](templates.md) in English, [regras-de-escrita.md](regras-de-escrita.md) and [modelos.md](modelos.md) in Portuguese. The program checks the response, numbers the items and writes the documents.
+
+The documents are in English unless `config.json` sets `"idioma": "pt-br"`. A folder that already has documents keeps their language.
+
+## How the skill runs
+
+The documentation runs by itself at the end of each AI response, through the plugin's end-of-turn hook. The hook only measures the new volume of the conversation. The writer runs when that volume passes the limit or when the user asks.
+
+Only an explicit request runs the command. A message that only mentions, discusses or tests documentation, or that states a decision, is not a request: answer it normally, and the plugin documents it by itself later. When in doubt, do not run the command.
+
+When the user explicitly asks to document or record this conversation, save progress, write a handoff or save what is needed to continue in a new session:
+
+1. Run the command below, with `<this skill's folder>` replaced by the folder that contains this `SKILL.md`.
+
+   ```sh
+   python3 "<this skill's folder>/scripts/hopper_documentation.py" pedido
+   ```
+
+   To document another conversation, add `--conversa <code>` with the code the user gives, as in "document conversation 57f1a26f". The code has 8 or 12 characters and appears in the table of the folder's index. The other conversation must have run on this same machine and account.
+
+2. Repeat to the user the line the command prints, without changing the text.
+3. Continue the response normally, without waiting for the documentation. It runs at the end of this response, and the result appears in the folder's index.
+
+Leave writing the documents to the program and do not edit the documents by hand. A request to explain, review or edit this skill, or to explain what a handoff is, asks only for that analysis or change, without running the command.

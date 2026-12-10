@@ -1,0 +1,15 @@
+{
+  "name": "hopper-documentation",
+  "description": "Catalog of the hopper-documentation plugin.",
+  "owner": {
+    "name": "Jonathan Honorio",
+    "url": "https://github.com/jonathanpah"
+  },
+  "plugins": [
+    {
+      "name": "hopper-documentation",
+      "source": "./",
+      "description": "Documents the conversation in 7 documents in the project's docs-by-hopper-documentation folder, in Claude Code, Codex, Grok Build and Antigravity."
+    }
+  ]
+}

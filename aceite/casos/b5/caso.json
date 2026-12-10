@@ -1,0 +1,22 @@
+{
+ "_descricao": "Entradas do gatilho do caso B5 (SPEC.md, Anexo B). Os marcadores {conversa}, {historico}, {projeto}, {casa} e {dados} são trocados pelos testes. Em redator.json, a pasta do projeto fica dentro da pasta de dados, e o histórico do caso usa a mesma pasta no cwd dos registros.",
+ "validas": [
+  "claude-code.json",
+  "codex.json",
+  "grok-build-terminal.json",
+  "grok-build-editor.json",
+  "antigravity.json"
+ ],
+ "invalidas": {
+  "vazia.json": "entrada não reconhecida",
+  "texto.txt": "entrada não reconhecida",
+  "sem-campos.json": "entrada não reconhecida",
+  "claude-sem-historico.json": "histórico não encontrado",
+  "editor-historico-nulo.json": "histórico desligado na ferramenta",
+  "redator.json": "ignorada",
+  "claude-session-title.json": "histórico não encontrado"
+ },
+ "_origem": {
+  "claude-session-title.json": "Capturado em U1, em 2026-12-08, no Claude Code 2.1.339: Stop do claude -p que um gatilho de título de conversa abre a cada pedido. O histórico nunca é gravado. Limpo por C29; session_id, transcript_path e cwd viraram marcadores."
+ }
+}

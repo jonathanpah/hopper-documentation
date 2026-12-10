@@ -1,0 +1,5 @@
+{
+ "resposta": "respostas/s1-rodada-b1.json",
+ "modelo": "modelo-diferente-do-pedido",
+ "tokens_de_saida": 900
+}

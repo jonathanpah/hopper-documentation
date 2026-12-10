@@ -1,0 +1,91 @@
+{
+ "_descricao": "Valores que só a prova do ambiente (U1) mede, na lista da seção 9 do SPEC.md, gravados em U2 antes da marca de critérios. As evidências ficam na pasta de aceite do MacBook e o resumo em execucao/verificacoes.md. A origem de cada valor e as revisões que ele trouxe ficam em execucao/decisoes.md.",
+ "executaveis": {
+  "grok": [
+   "~/.grok/bin/grok"
+  ]
+ },
+ "instalacao": {
+  "grok-build-terminal": {
+   "comandos": [],
+   "caminho_c16": "plugin do Claude Code (S1), que o terminal carrega"
+  },
+  "grok-build-editor": {
+   "comandos": [],
+   "caminho_c16": "plugin do Claude Code (S1), que o editor carrega pelo loadClaudePlugin"
+  },
+  "antigravity": {
+   "comandos": [
+    "agy plugin validate <pacote>",
+    "agy plugin install <pacote>"
+   ],
+   "caminho_c16": "plugin do Antigravity em nível de usuário, em ~/.gemini/config/plugins/"
+  },
+  "antigravity-linux": {
+   "comandos": [
+    "agy plugin validate <pacote>",
+    "agy plugin install <pacote>"
+   ],
+   "caminho_c16": "os mesmos de S5, na conta jpah do Linux, por SSH"
+  }
+ },
+ "cursor_plugin_campo_de_gatilho": "hooks",
+ "gatilhos": {},
+ "grok_campo_do_texto": "result",
+ "claude_variaveis_tiradas": [
+  "CLAUDECODE",
+  "CLAUDE_AGENT_SDK_MCP_NO_PREFIX",
+  "CLAUDE_AGENT_SDK_VERSION",
+  "CLAUDE_CODE_ACCOUNT_UUID",
+  "CLAUDE_CODE_BRIDGE_CHILD_HELD_TO_AUTO",
+  "CLAUDE_CODE_CHILD_NOTES_DIR",
+  "CLAUDE_CODE_DESKTOP_APP_VERSION",
+  "CLAUDE_CODE_DISABLE_CRON",
+  "CLAUDE_CODE_DISABLE_TERMINAL_TITLE",
+  "CLAUDE_CODE_EMIT_STARTUP_TIMING",
+  "CLAUDE_CODE_EMIT_TOOL_USE_SUMMARIES",
+  "CLAUDE_CODE_ENABLE_ASK_USER_QUESTION_TOOL",
+  "CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING",
+  "CLAUDE_CODE_ENTRYPOINT",
+  "CLAUDE_CODE_EXECPATH",
+  "CLAUDE_CODE_HOST_SESSION_ID",
+  "CLAUDE_CODE_HOST_SHORT_SCRATCHPAD",
+  "CLAUDE_CODE_HOST_SHORT_TEMP_DIRS",
+  "CLAUDE_CODE_MESSAGING_SOCKET",
+  "CLAUDE_CODE_MESSAGING_TOKEN",
+  "CLAUDE_CODE_ORGANIZATION_UUID",
+  "CLAUDE_CODE_SDK_HAS_HOST_AUTH_REFRESH",
+  "CLAUDE_CODE_SESSION_ATTENDED",
+  "CLAUDE_CODE_SESSION_ID",
+  "CLAUDE_CODE_SIMPLE",
+  "CLAUDE_CODE_STARTER_READS_FOLDER_SETTINGS",
+  "CLAUDE_CODE_STARTER_SAVES_NOTHING",
+  "CLAUDE_CODE_STARTUP_FAILURE_RESULTS",
+  "CLAUDE_CODE_TERMINAL_MCP_TOOLS",
+  "CLAUDE_CODE_USER_EMAIL",
+  "CLAUDE_PID",
+  "CLAUDE_PREVIEW_CLASSIFIER_FLOOR"
+ ],
+ "modelos": {
+  "google": "gemini-4-hydrogen-high"
+ },
+ "avaliacoes": {
+  "claude": {
+   "pasta_da_skill": ".claude/skills",
+   "campo_da_conversa": "session_id"
+  },
+  "codex": {
+   "pasta_da_skill": ".agents/skills",
+   "campo_da_conversa": "thread_id"
+  },
+  "grok": {
+   "pasta_da_skill": ".grok/skills",
+   "campo_da_conversa": "sessionId"
+  },
+  "agy": {
+   "pasta_da_skill": ".agents/skills",
+   "campo_da_conversa": "conversation_id"
+  }
+ },
+ "fonte_do_volume_do_editor": "banco"
+}
