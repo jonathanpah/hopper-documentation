@@ -15,22 +15,19 @@ Comandos (C31):
   config [--pasta <p>]       mostra a pasta de dados, o limite, os executáveis e o último gatilho de cada superfície
 """
 import base64
-import copy
 import datetime as dt
 import fcntl
 import hashlib
-import importlib
 import json
 import math
 import os
 import re
-import shutil
-import signal
-import subprocess
 import sys
-import tempfile
 import time
 from pathlib import Path
+
+# O gatilho roda a cada turno e sai em até 300 ms, com a partida do Python (R06). Os módulos que só a rodada usa são
+# importados dentro das funções que os usam.
 
 # Os adaptadores são importados da pasta do plugin, que fica igual aos arquivos publicados, sem __pycache__.
 sys.dont_write_bytecode = True
@@ -478,6 +475,7 @@ def nome_seguro(texto):
 
 def gravar_atomico(caminho, conteudo):
     """Grava por arquivo temporário na mesma pasta e renomeação, com o conteúdo no disco antes da troca."""
+    import tempfile
     caminho = Path(caminho)
     fd, temporario = tempfile.mkstemp(prefix="." + caminho.name + ".", suffix=".tmp", dir=str(caminho.parent))
     try:
@@ -733,6 +731,7 @@ def carregar_adaptador(superficie):
     do redator (`comando_do_redator`, `ambiente_do_redator`, `entrada_completa`, `interpretar_saida`). Quando a entrada
     vai ao redator em outra forma, como o evento JSON do Antigravity, ele também mede a entrada (`tamanho_da_entrada`,
     `tamanho_no_texto`); sem essas 2 funções, vale o número de caracteres."""
+    import importlib
     pasta = str(Path(__file__).resolve().parent)
     if pasta not in sys.path:
         sys.path.insert(0, pasta)
@@ -1417,6 +1416,7 @@ def origens_finais_so_com_mensagens(texto):
 def normalizar_resposta(resposta):
     """Cópia da resposta com os ajustes que não pedem outra chamada: a lista de origens no fim dos parágrafos do
     documento 3 e os campos de pendência vazios nos itens que não são pendências."""
+    import copy
     resposta = copy.deepcopy(resposta)
     if not resposta["nada_relevante"] and resposta["conversa_simplificada"].strip():
         resposta["conversa_simplificada"] = origens_finais_so_com_mensagens(resposta["conversa_simplificada"])
@@ -1883,6 +1883,10 @@ def gravar_documento_1(pasta_doc, projeto):
 # ---------------------------------------------------------------------------------------------------------------------
 def chamar_redator(ctx, entrada):
     """Chama o redator do fabricante sem janela, em pasta temporária vazia dentro da pasta de dados (C10, R30, R31)."""
+    import shutil
+    import signal
+    import subprocess
+    import tempfile
     nome = SUPERFICIES[ctx.superficie]["executavel"]
     exe = executavel(nome, ctx.config)
     if not exe:
@@ -2240,6 +2244,7 @@ def comando_gatilho(_opcoes):
         base = dados()
     except DadosIndisponiveis:
         return 0
+    import subprocess
     try:
         entradas = subpasta("entradas")
         arquivo = entradas / f"{time.time_ns()}-{os.getpid()}.json"
