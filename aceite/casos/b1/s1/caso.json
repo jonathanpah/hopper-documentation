@@ -1,0 +1,46 @@
+{
+ "_descricao": "Caso B1 do anth 2.1.0 (marca criterios-v2.1.0), copiado sem mudança: historico.jsonl, segunda-rodada.jsonl e os corpos esperados do documento 2. Este arquivo só descreve o caso para os testes.",
+ "superficie": "claude-code",
+ "conversa": "3f9c2a71-5b8e-4d0a-9c61-2e7f4b1a8d05",
+ "codigo": "3f9c2a71",
+ "data": "2026-03-14",
+ "historico": "historico.jsonl",
+ "segunda_rodada": "segunda-rodada.jsonl",
+ "esperado": "esperado-{idioma}.md",
+ "esperado_segunda_rodada": "esperado-m7-{idioma}.md",
+ "ultima_mensagem": 6,
+ "resposta": "respostas/s1-rodada-b1.json",
+ "resposta_segunda_rodada": "respostas/s1-rodada-m7.json",
+ "volume": {
+  "caracteres": 600,
+  "imagens": 1,
+  "tokens_estimados": 5273,
+  "fonte": "SPEC.md, Anexo B, B6, exemplo calculado à mão"
+ },
+ "cobre": [
+  "usuario",
+  "ia",
+  "imagem",
+  "linha_de_ferramenta",
+  "resultado_de_ferramenta",
+  "raciocinio",
+  "lembrete",
+  "notificacao",
+  "mensagem_na_fila",
+  "interrupcao",
+  "resumo_de_compactacao",
+  "subagente",
+  "relato_de_agente"
+ ],
+ "excluidos": [
+  "lembrete interno",
+  "system-reminder",
+  "raciocínio interno",
+  "File created",
+  "tarefa concluída",
+  "task-notification",
+  "Resumo da compactação",
+  "resumo anterior",
+  "texto de subagente"
+ ]
+}

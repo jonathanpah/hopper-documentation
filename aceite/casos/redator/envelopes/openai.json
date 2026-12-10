@@ -1,0 +1,30 @@
+{
+ "_fonte": "U1, item 6 (2026-12-08): saída real do redator, limpa por C29 e recebida pelo canal de C29. Os tokens de saída viram {{TOKENS}}. Os eventos de `codex exec --json` não trazem o modelo.",
+ "eventos": [
+  {
+   "type": "thread.started",
+   "thread_id": "00000000-0000-4000-8000-0000000000aa"
+  },
+  {
+   "type": "turn.started"
+  },
+  {
+   "type": "item.completed",
+   "item": {
+    "id": "item_0",
+    "type": "agent_message",
+    "text": "{{TEXTO}}"
+   }
+  },
+  {
+   "type": "turn.completed",
+   "usage": {
+    "input_tokens": 183545,
+    "cached_input_tokens": 0,
+    "cache_write_input_tokens": 0,
+    "output_tokens": "{{TOKENS}}",
+    "reasoning_output_tokens": 913
+   }
+  }
+ ]
+}
