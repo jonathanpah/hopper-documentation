@@ -136,6 +136,7 @@ TEXTOS = {
         "regra_origem": "a origem de um item novo ou de uma mudança é uma mensagem de {inicio} a {fim} ou um item existente",
         "nova_tentativa": "Problemas na resposta anterior: {problemas}.",
         "motivo_gravacao": "a pasta do projeto não aceita gravação", "motivo_interrompida": "interrompida em {etapa}",
+        "motivo_leitura": "não consegui ler {arquivo}",
         "motivo_ancora": "âncora não encontrada: o registro da última mensagem copiada não existe mais no histórico, "
                          "e o histórico não tem hora por registro",
         "aviso_ponto": ("âncora não encontrada: o registro da última mensagem copiada não existe mais no histórico; a "
@@ -226,6 +227,7 @@ TEXTOS = {
         "regra_origem": "the source of a new item or a change is a message from {inicio} to {fim} or an existing item",
         "nova_tentativa": "Problems in the previous response: {problemas}.",
         "motivo_gravacao": "the project folder does not accept writes", "motivo_interrompida": "interrupted at {etapa}",
+        "motivo_leitura": "could not read {arquivo}",
         "motivo_ancora": ("anchor not found: the record of the last copied message no longer exists in the history, and "
                           "the history has no time per record"),
         "aviso_ponto": ("anchor not found: the record of the last copied message no longer exists in the history; the copy "
@@ -461,10 +463,14 @@ def gravar_atomico(caminho, conteudo):
 
 
 def ler(caminho):
+    """Texto do arquivo, ou "" quando ele não existe. Outro erro de leitura encerra a rodada, para que nenhum documento
+    seja regravado a partir de um texto vazio."""
     try:
         return Path(caminho).read_text(encoding="utf-8")
-    except (OSError, ValueError):
+    except FileNotFoundError:
         return ""
+    except (OSError, ValueError) as erro:
+        raise Falha(T["motivo_leitura"].format(arquivo=Path(caminho).name)) from erro
 
 
 def anexar(nome, valor):
@@ -1968,6 +1974,10 @@ def escrever(ctx):
     limite_da_parte = inteiro_do_ambiente("HOPPER_DOCUMENTATION_LIMITE_DA_PARTE", LIMITE_DA_PARTE)
     modelos_total, observacoes = {}, []
     executavel_usado, tentativas, resumo = "", "", ""
+    with trava_da_pasta(ctx.pasta_doc):
+        documentos_2 = (Path(ctx.pasta_doc) / T["conversas"]).glob("*/" + T["d2"])
+        de_outras = {f"M{m['n']}-{m['codigo']}" for caminho in documentos_2 for m in Documento2(caminho).mensagens()
+                     if m["codigo"] != ctx.codigo}
     restantes = list(novas)
     while restantes:
         with trava_da_pasta(ctx.pasta_doc):
@@ -1994,11 +2004,8 @@ def escrever(ctx):
                 observacoes.append(T["obs_cortada"].format(mensagem=f"M{a}-{ctx.codigo}"))
             entrada = entrada_do_redator(ctx, pasta, intervalo, trecho)
             itens_existentes = {i["id"] for i in todos_os_itens(ctx.pasta_doc)}
-            mensagens_existentes = set()
-            for caminho in (Path(ctx.pasta_doc) / T["conversas"]).glob("*/" + T["d2"]):
-                for m in Documento2(caminho).mensagens():
-                    if m["n"] <= b:
-                        mensagens_existentes.add(f"M{m['n']}-{m['codigo']}")
+            # Das outras conversas, vale toda mensagem gravada; desta, só as que o redator já viu.
+            mensagens_existentes = de_outras | {f"M{m['n']}-{ctx.codigo}" for m in gravadas if m["n"] <= b}
         mensagens_validas = {f"M{m['n']}-{ctx.codigo}" for m in parte}
         resposta, info = chamar_redator_validado(ctx, entrada, mensagens_validas, itens_existentes,
                                                  mensagens_existentes, intervalo)

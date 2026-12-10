@@ -20,7 +20,7 @@ PEDIDO = 'python3 "/x/skills/hopper-documentation/scripts/hopper_documentation.p
 
 # Redator simulado: grava os argumentos e a entrada e devolve 1 resposta no envelope do `claude -p`. Sem
 # REDATOR_ASSUNTO, a resposta não tem conteúdo novo; com ele, tem a conversa simplificada. REDATOR_MODELOS dá o
-# modelo de cada chamada, em ordem, separado por vírgula.
+# modelo de cada chamada, em ordem, separado por vírgula. REDATOR_CITA é acrescentado a cada campo do handoff.
 REDATOR = r'''#!/usr/bin/env python3
 import json, os, sys
 entrada = sys.stdin.read()
@@ -30,7 +30,7 @@ with open(caminho, "a", encoding="utf-8") as f:
     f.write(json.dumps({"argv": sys.argv[1:], "run": os.environ.get("HOPPER_DOCUMENTATION_RUN", ""),
                         "entrada": entrada}) + "\n")
 ref = "(M1-%s)" % os.environ["REDATOR_CODIGO"]
-handoff = {k: "Sem mudança. " + ref for k in ("objetivo", "pautas_e_estado", "proximo_passo", "decisoes_e_autorizacoes",
+handoff = {k: "Sem mudança. " + ref + os.environ.get("REDATOR_CITA", "") for k in ("objetivo", "pautas_e_estado", "proximo_passo", "decisoes_e_autorizacoes",
                                                "restricoes", "descobertas", "pendencias", "lacunas", "como_retomar")}
 assunto = os.environ.get("REDATOR_ASSUNTO", "")
 resposta = {"nada_relevante": not assunto, "resumo": "Sem conteúdo novo",
@@ -313,6 +313,36 @@ class CopiaEEscrita(unittest.TestCase):
         self.assertEqual((texto.count("Parte um."), texto.count("Parte dois."), texto.count(nova.strip())), (1, 1, 1))
         copia = [l for l in amb.linhas("rodadas.jsonl") if l.get("etapa") == "copia"][-1]
         self.assertIn(N.T["aviso_ponto"], copia["observacoes"])
+
+    def test_mensagem_de_outra_conversa_vale_mesmo_alem_do_fim_do_trecho(self):
+        """O redator pode citar qualquer mensagem gravada de outra conversa, inclusive com número maior que o fim do
+        trecho desta, sem que a resposta seja recusada por referência inexistente."""
+        amb = Ambiente(self)
+        (amb.dados / "config.json").write_text(json.dumps({"limite_tokens": 1000}), encoding="utf-8")
+        outra = amb.projeto / N.PASTA_DOC / N.T["conversas"] / "2026-03-01-aaaa1111"
+        outra.mkdir(parents=True)
+        mensagem = {"hora": "2026-03-01T10:00:00Z", "autor": "Claude", "texto": "Texto."}
+        blocos = "\n".join(N.bloco_de_mensagem(n, "aaaa1111", mensagem) for n in range(1, 31))
+        (outra / N.T["d2"]).write_text("# %s · aaaa1111\n\n%s" % (N.T["titulo_d2"], blocos), encoding="utf-8")
+        amb.verificar(amb.entrada(), REDATOR_ASSUNTO=N.T["assunto"], REDATOR_CITA=" M30-aaaa1111")
+        self.assertEqual(len(amb.chamadas_feitas()), 1)
+        escrita = [l for l in amb.linhas("rodadas.jsonl") if l.get("etapa") == "escrita"][-1]
+        self.assertEqual(escrita["resultado"], N.T["res_concluida"])
+
+    def test_documento_de_itens_ilegivel_falha_sem_regravar(self):
+        """Um documento 4 que não pode ser lido encerra a rodada com o motivo e fica como estava, em vez de ser
+        regravado como documento novo."""
+        amb = Ambiente(self)
+        (amb.dados / "config.json").write_text(json.dumps({"limite_tokens": 1000}), encoding="utf-8")
+        pasta_doc = amb.projeto / N.PASTA_DOC
+        pasta_doc.mkdir()
+        conteudo = b"# x\n\n### D1-aaaa1111\nTexto \xff.\n"
+        (pasta_doc / N.T["d4"]).write_bytes(conteudo)
+        amb.verificar(amb.entrada(), REDATOR_ASSUNTO=N.T["assunto"])
+        escrita = [l for l in amb.linhas("rodadas.jsonl") if l.get("etapa") == "escrita"][-1]
+        self.assertEqual((escrita["resultado"], escrita["motivo"]),
+                         (N.T["res_falhou"], N.T["motivo_leitura"].format(arquivo=N.T["d4"])))
+        self.assertEqual((pasta_doc / N.T["d4"]).read_bytes(), conteudo)
 
     def test_mensagem_maior_que_a_parte_vai_inteira_e_o_documento_7_soma_as_partes(self):
         """R32 e R43: a mensagem maior que o limite da parte vai inteira ao redator quando cabe na entrada; a linha
