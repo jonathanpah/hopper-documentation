@@ -376,6 +376,11 @@ class Ocultacao(unittest.TestCase):
         for c in casos["casos_da_spec"]:
             self.assertEqual(N.ocultar(c["texto"]), c["esperado_" + IDIOMA], c["texto"])
 
+    def test_negrito_depois_de_senha_nao_e_valor(self):
+        """O ** que fecha um rótulo em negrito fica, e a senha dita depois continua oculta."""
+        texto = "**2-Trocar a senha:** recomendo trocar hoje. senha: Kx7-Qp93"
+        self.assertEqual(N.ocultar(texto), "**2-Trocar a senha:** recomendo trocar hoje. senha: " + N.T["oculto"])
+
 
 if __name__ == "__main__":
     unittest.main()

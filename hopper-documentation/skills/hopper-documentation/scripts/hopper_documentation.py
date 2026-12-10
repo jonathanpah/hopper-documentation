@@ -888,6 +888,8 @@ PALAVRAS_SENSIVEIS = {"password", "passwd", "senha", "secret", "credential", "cr
 DONOS_DE_CHAVE = {"api", "access", "private", "secret"}
 ASPAS_DO_VALOR = re.compile(r"(\\*)([\"'])")
 VALOR_SEM_ASPAS = re.compile(r"(?![\\\"'\[])[^\s,;}\]]+")
+# O ** que fecha um rótulo em negrito, como em "**Trocar a senha:** recomendo", não é valor.
+MARCA_DE_MARKDOWN = re.compile(r"[*_~`]+")
 VALOR_ALEATORIO = re.compile(r"(?<![A-Za-z0-9_+=/-])[A-Za-z0-9_+=-]{20,}(?![A-Za-z0-9_+=/-])")
 PREFIXOS_TECNICOS = ("call_", "fc_", "msg_", "toolu_", "req_", "resp_", "chatcmpl-")
 URL_COM_LOGIN = re.compile(r"(?i)(?<![a-z0-9+.-])([a-z][a-z0-9+.-]*://[^\s:/@]+:)[^\s@/]+(?=@)")
@@ -1007,7 +1009,7 @@ def ocultar(texto):
             posicao = fim_do_valor(texto, aspas.end(), len(aspas.group(1)), aspas.group(2))
             continue
         sem_aspas = VALOR_SEM_ASPAS.match(texto, chave.end())
-        if sem_aspas:
+        if sem_aspas and not MARCA_DE_MARKDOWN.fullmatch(sem_aspas.group(0)):
             partes.append(texto[posicao:chave.end()] + T["oculto"])
             posicao = sem_aspas.end()
     texto = "".join(partes) + texto[posicao:]
