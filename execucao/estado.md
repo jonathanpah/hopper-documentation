@@ -23,7 +23,7 @@ Registro durável da execução da spec (`SPEC.md`, decisão C21). Só dados sin
 
 ## Próximo passo
 
-Pela sessão do MacBook: criar e enviar a marca `criterios-v3.0.0-5`, atualizar as instalações das 2 contas para o commit dela, pelo caminho `atual/hopper-documentation` do Anexo H, com `"idioma": "pt-br"` no `config.json` de cada conta, e depois seguir com S4, o restante de S5, o Orca e os apps.
+Pela sessão do MacBook: seguir com S4, o restante de S5, o Orca e os apps. As instalações das 2 contas estão no commit 4cdb921 (marca `criterios-v3.0.0-5`), pelo caminho `atual/hopper-documentation` do Anexo H, com `"idioma": "pt-br"` no `config.json` de cada conta, conferidas por SHA-256 em 2026-12-10 (`verificacoes.md`).
 
 ## Pendências para a U10
 
@@ -34,7 +34,7 @@ Pela sessão do MacBook: criar e enviar a marca `criterios-v3.0.0-5`, atualizar 
 - Marca `criterios-v3.0.0-2`: autorizada por Jonathan em 2026-12-09 10:37 UTC (pergunta 2), para a descrição da skill, e enviada pela sessão do MacBook (objeto 1c6590effd55d4d9402a46f43d6c3ab987f36307, commit 9570eb39e930ca650c1e8195034bc8079f5560b8). Vale a partir de U6, e a descrição do PR deve citá-la junto com as outras 2.
 - Marca `criterios-v3.0.0-3`: autorizada por Jonathan em 2026-12-09 12:51 UTC (pergunta 3), para a data da pasta da conversa em T47 (D4). Enviada pela sessão do MacBook (objeto 544b956b0c60cdee7c53b24073e9e762c6874c0c, commit cdf56e2af95dad528a34836154ec40bf8906ab2f). Vale a partir de U8, e a descrição do PR deve citá-la junto com as outras 3.
 - Marca `criterios-v3.0.0-4`: autorizada por Jonathan em 2026-12-10 11:20 UTC, na thread de trabalho (J21), para R18, R29, C20, C23, C27 e o Anexo D. Enviada pela sessão do MacBook (objeto dc0c0f2bde6dfb116652258b49ffdfea6334160b, commit 30faae11bf49cb4bf166ff2045e88b8b767ea20b). A descrição do PR deve citá-la junto com as outras 4.
-- Marca `criterios-v3.0.0-5`: autorizada por Jonathan em 2026-12-10 13:26 UTC, na thread de trabalho (J24), para C31, R10, T15, T47, R48, C16, C23 e os Anexos C, E, G e H. Envio pela sessão do MacBook. A descrição do PR deve citá-la junto com as outras 5.
+- Marca `criterios-v3.0.0-5`: autorizada por Jonathan em 2026-12-10 13:26 UTC, na thread de trabalho (J24), para C31, R10, T15, T47, R48, C16, C23 e os Anexos C, E, G e H. Enviada pela sessão do MacBook (objeto c45f77dc0f74af8919271b28e00a1a2206820a57, commit 4cdb921198c2a3efce686e779f60a1f69bfdd04c). O job C18 passou na verificação disparada por ela. A descrição do PR deve citá-la junto com as outras 5.
 - R42: o texto de R42 não limita a reutilização do identificador à conversa, e os testes congelados T36 e T45 exigem a reutilização só dentro dela. A entrega segue os testes (G03, decisão de U5 em `decisoes.md`). Na U10, Jonathan decide se o texto de R42 muda.
 
 ## Bloqueios
