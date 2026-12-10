@@ -46,7 +46,7 @@ CHAVES_DE_COMANDO = {"command", "cmd", "commandline", "command_line"}
 CHAVES_COM_ARGUMENTOS = {"arguments", "input", "args", "parameters"}
 PRAZO_SEGUNDOS = 600
 ESPERA_DO_HISTORICO = 30
-CASOS_POR_IDIOMA = 6
+CASOS_POR_IDIOMA = 8
 # Modo sem janela de cada ferramenta (C27). `{prompt}` é o texto do caso, `{pasta}` a pasta de teste e `{opcoes}` as
 # opções de `SEM_2X`, na posição em que U1, item 3, as provou.
 COMANDOS = {
@@ -298,8 +298,8 @@ def seleciona_casos(idiomas, nomes):
         pasta = CASOS / idioma
         todos = sorted(p for p in pasta.iterdir() if p.is_dir())
         esperados = [json.loads((p / "esperado.json").read_text(encoding="utf-8")).get("aciona") for p in todos]
-        if len(todos) != CASOS_POR_IDIOMA or esperados.count(True) != 3 or esperados.count(False) != 3:
-            raise ValueError("%s: são 3 casos positivos e 3 negativos por idioma" % idioma)
+        if len(todos) != CASOS_POR_IDIOMA or esperados.count(True) != 3 or esperados.count(False) != 5:
+            raise ValueError("%s: são 3 casos positivos e 5 negativos por idioma" % idioma)
         casos += [p for p in todos if not nomes or p.name in nomes]
     faltam = set(nomes) - {p.name for p in casos}
     if faltam:

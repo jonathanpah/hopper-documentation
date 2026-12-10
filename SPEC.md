@@ -67,7 +67,7 @@ Cada coisa tem um único nome nesta spec.
 | Pasta da conversa | `<pasta de documentação>/conversas/<AAAA-MM-DD>-<código da conversa>/`. No pacote em inglês, a subpasta se chama `conversations/`. |
 | Pasta de dados | O valor de `HOPPER_DOCUMENTATION_DADOS`, quando definido. Senão, `$XDG_STATE_HOME/hopper-documentation/`, com `~/.local/state` quando `XDG_STATE_HOME` não existe. É a mesma para as 4 ferramentas da conta (C04). |
 | Estado da conversa | O arquivo `<pasta de dados>/conversas/<ferramenta>-<identificador>.json`, com a superfície, a pasta do projeto, a posição, o volume pendente, a hora da última falha e as horas vistas das linhas sem horário (C06). |
-| Configuração | O arquivo `<pasta de dados>/config.json`, com as chaves `limite_tokens`, `limites_por_pasta` e `executaveis`. Sem o arquivo, valem os padrões do Anexo E. |
+| Configuração | O arquivo `<pasta de dados>/config.json`, com as chaves `limite_tokens`, `limites_por_pasta`, `executaveis` e `redatores`. Sem o arquivo, valem os padrões do Anexo E. |
 | Registro de verificações | O arquivo `<pasta de dados>/verificacoes.jsonl`, com 1 linha por verificação (Anexo E). |
 | Registro de rodadas | O arquivo `<pasta de dados>/rodadas.jsonl`, com 1 linha por etapa de rodada (Anexo E). |
 | Saída bruta | O arquivo `<pasta de dados>/saidas/<código>-<AAAAMMDD-HHMMSS>.log`, com a saída do redator de uma rodada. |
@@ -110,7 +110,7 @@ Cada coisa tem um único nome nesta spec.
 
 ### 4.1 Decisões desta versão
 
-As palavras estão copiadas do chat do projeto. "[…]" marca um corte. As escolhas feitas em cartão de decisão trazem a opção escolhida.
+As palavras estão copiadas do chat do projeto ou da thread de trabalho. "[…]" marca um corte. As escolhas feitas em cartão de decisão trazem a opção escolhida.
 
 | Nº | Data e hora (UTC) | Palavras de Jonathan | Decisão |
 | --- | --- | --- | --- |
@@ -132,6 +132,10 @@ As palavras estão copiadas do chat do projeto. "[…]" marca um corte. As escol
 | J16 | 2026-12-07 09:37 | "cara, opera meu codex e o codex opera o grok build (cursor)" […] "nao vamos avançar sem testar grok build" | O aceite de S4 usa o Codex do app operando o editor pela tela (C26). |
 | J17 | 2026-12-08 01:41 e 01:45 | "Os modelos são Sonnet 5.5 (high), gpt-6-luna (high), grok-4.6 (high) e gemini-4-hydrogen-high." e, depois da pergunta de confirmação, "ok" | Redatores com esforço high, no lugar dos modelos de J11 (C10). |
 | J18 | 2026-12-08 01:41 e 01:45 | "n funciona no orca?" e, depois da recomendação de testar dentro do Orca, "ok" | O aceite inclui 1 conversa de teste do Claude Code aberto dentro do Orca (passo F-R). |
+| J19 | 2026-12-10 02:28 | "preciso de um modelo que não me faca decidir nada. na dúvida, fica salvo." | Nada é apagado: o item que fica fora das listas enviadas ao redator continua nos documentos 4 a 6 (Anexo D). |
+| J20 | 2026-12-10 09:42 | "Eu não estou muito preocupado com o histórico. Eu estou muito preocupado com o futuro e se estamos gastando muitos tokens e se estamos com over-engenharia nesse processo." | Teto nas listas enviadas ao redator, sem conferência e sem revisão periódica (Anexo D). |
+| J21 | 2026-12-10 11:20 | "Sim, autorizo mudar SPEC.md e aceite/ para a memória ativa com teto de 80 mil caracteres, sem conferência e sem revisão periódica (R29 e Anexo D), para a skill disparar só com pedido explícito (descrição, R18 e C27) e para o limite de 80 chamadas reais (C20), e enviar a marca criterios-v3.0.0-4 para jonathanpah/hopper-documentation no GitHub" | R18, R29, C20, C27, Anexos D e E e a marca `criterios-v3.0.0-4`. |
+| J22 | 2026-12-10 11:20 | "Na skill o local dos modelos e esforços a serem usados em cada sistema tem que ser bem friendly para que qualquer usuário consiga trocar o modelo" e "Não podemos ter over-egenharia na skill. Essa skill será publica […]" | Modelo e esforço de cada redator trocáveis em `config.json` (C23), na mesma marca. |
 
 ### 4.2 Instruções persistentes de Jonathan que esta spec segue
 
@@ -202,7 +206,7 @@ Cada requisito tem 1 verificador. Os testes de aceite citados nas tabelas abaixo
 | --- | --- | --- |
 | R16 | O comando `pedido` imprime 1 linha com o texto fixo do Anexo E, termina em até 1 segundo, não grava nenhum arquivo e não chama IA. | T16. |
 | R17 | Quando a parte nova do histórico tem uma chamada de ferramenta de comando cujo texto casa com a expressão `hopper_documentation\.py["']?\s+pedido` de C09, a verificação do mesmo turno faz a rodada da conversa sem esperar o limite. Com `--conversa <código>`, ela faz a rodada da conversa indicada, de qualquer ferramenta da mesma conta, e falha com motivo quando o código não acha 1 conversa só. | T17, com os casos B1 de cada superfície acrescidos de 1 pedido com o caminho entre aspas e de 1 pedido sem aspas. Roteiro de aceite, passos F-C e F-O. |
-| R18 | A skill roda o comando `pedido` quando o usuário pede para documentar ou registrar a conversa, salvar o progresso ou fazer um handoff, e não roda quando o pedido é explicar, revisar ou editar a skill, ou explicar o que é um handoff. | Avaliações de acionamento, nas 4 ferramentas (C27). Roteiro de aceite, passo F-C, nas 6 superfícies. |
+| R18 | A skill roda o comando `pedido` só quando o usuário pede de forma explícita para documentar ou registrar a conversa ou a sessão, salvar o progresso, fazer um handoff ou deixar o necessário para continuar em outra sessão. Ela não roda quando a mensagem só cita documentação, pede documentação de código ou pede para explicar, revisar ou editar a skill, ou para explicar o que é um handoff. | Avaliações de acionamento, nas 4 ferramentas (C27). Roteiro de aceite, passo F-C, nas 6 superfícies. |
 | R19 | O SKILL.md de cada pacote tem as seções "O que a skill produz" e "Como a skill roda" (no inglês, "What the skill produces" e "How the skill runs"), com menos de 500 linhas. | T19. |
 
 ### 5.4 Conversa integral (documento 2)
@@ -223,8 +227,8 @@ Cada requisito tem 1 verificador. Os testes de aceite citados nas tabelas abaixo
 
 | ID | Requisito | Verificador |
 | --- | --- | --- |
-| R29 | A cada rodada com trecho novo, o programa envia ao redator só o trecho novo, as decisões vigentes, as funções implementadas da conversa, as pendências abertas, o documento 7 anterior da conversa, as regras de escrita e os modelos, no formato de entrada do Anexo D. | T29: redator simulado que registra a entrada recebida. |
-| R30 | O programa chama o redator do fabricante da superfície com o comando, o modelo e o esforço do Anexo D, sem ferramentas, e descarta a resposta que não cumpre o esquema do Anexo D. | T30, com o comando e o ambiente montados para cada fabricante. U1, item 6, e U9, com resposta real. |
+| R29 | A cada rodada com trecho novo, o programa envia ao redator só o trecho novo, as decisões vigentes, as funções concluídas da conversa, as pendências abertas, o documento 7 anterior da conversa, as regras de escrita e os modelos, no formato de entrada do Anexo D. Quando as 3 listas passam do teto do Anexo D, vão os primeiros itens da fila do Anexo D, com o aviso de lista parcial. | T29: redator simulado que registra a entrada recebida, abaixo e acima do teto. |
+| R30 | O programa chama o redator do fabricante da superfície com o comando do Anexo D e o modelo e o esforço da configuração, sem ferramentas, e descarta a resposta que não cumpre o esquema do Anexo D. | T30, com o comando e o ambiente montados para cada fabricante. U1, item 6, e U9, com resposta real. |
 | R31 | O redator roda em uma pasta temporária vazia dentro da pasta de dados, apagada no fim da chamada, e nenhuma chamada ao redator cria ou altera arquivo fora da pasta de dados e da pasta de configuração da ferramenta. | T31, com redator simulado que tenta gravar fora. Roteiro de aceite, passo F-X. |
 | R32 | O programa grava a resposta válida qualquer que seja o modelo que a ferramenta informar. Quando a ferramenta informa outro modelo, a linha "Redator" do documento 7 avisa, e o registro de rodadas marca `outro_modelo` e guarda os tokens de saída por modelo. | T32. |
 | R33 | A cada rodada com trecho novo, o programa acrescenta ao documento 3 um bloco por intervalo de mensagens, no formato do Anexo E. | T33. Conferidor, verificação F3. |
@@ -256,7 +260,7 @@ Cada requisito tem 1 verificador. Os testes de aceite citados nas tabelas abaixo
 | R54 | A branch `main` contém só os arquivos do inventário do Anexo C. | T54, teste de inventário, que ignora `execucao/**` em branches diferentes da `main`. |
 | R55 | Nenhum arquivo versionado contém endereço de e-mail, endereço IP, caminho com nome de usuário real ou valor que a ocultação de R23 trocaria, exceto os casos sintéticos de B2 e o valor sintético `Pl4nt@d4#2026` em `aceite/casos/**` e `aceite/roteiro.json`. | T55, com a lista de padrões do Anexo C. |
 | R56 | O programa encontra o executável de cada ferramenta pela ordem do Anexo I, inclusive quando o gatilho roda sem o `PATH` do terminal. | T56. U1, item 4. |
-| R57 | O comando `config` mostra a pasta de dados, o limite efetivo de uma pasta, o executável escolhido para cada ferramenta e a data do último gatilho de cada valor do campo `superficie` do registro de verificações, no formato do Anexo E. | T57. |
+| R57 | O comando `config` mostra a pasta de dados, o limite efetivo de uma pasta, o executável escolhido para cada ferramenta, o modelo e o esforço do redator de cada ferramenta, a data do último gatilho de cada valor do campo `superficie` do registro de verificações e o motivo de cada valor inválido da configuração, no formato do Anexo E. | T57. |
 
 ## 6. Casos de borda
 
@@ -322,7 +326,7 @@ Os demais requisitos não têm caso de borda além do comportamento descrito no 
 | N09 | O executor ou a sessão do MacBook fazer uma ação da seção 10 sem o "sim" de Jonathan. |
 | N10 | O executor alterar critérios congelados sem Jonathan (G03). |
 | N11 | O executor alterar os repositórios `hopper-documentation-anth` e `hopper-documentation-openai` (I01). |
-| N12 | Usar outro modelo como redator quando o modelo do fabricante não está disponível. |
+| N12 | Trocar sozinho o modelo do redator, por exemplo por um modelo de reserva quando o modelo da configuração não está disponível. |
 | N13 | Alterar ou apagar gatilhos de outros plugins e de outras ferramentas nas configurações da conta (I06). |
 | N14 | Gravar no Git conversas reais, caminhos com nome de usuário real, endereços de e-mail ou endereços IP. |
 | N15 | Documentar a conversa do próprio redator. |
@@ -640,8 +644,8 @@ Fontes lidas de 2026-12-06 a 2026-12-07, salvo outra data indicada. "Provas" sã
 - Prova: T16, T17 e roteiro de aceite, passos F-C e F-O.
 
 **C10. Redator de cada fabricante.**
-- Atende a: R30, R31, N08, N12, J03, J12, J17.
-- Decisão: a rodada usa o redator do fabricante da superfície, com os comandos do Anexo D. Claude Code: `claude -p` com `claude-sonnet-5-5`, esforço `high`, as opções e variáveis da decisão C03 do anth 2.1.0 e `--strict-mcp-config`. Codex: `codex exec` com `gpt-6-luna`, esforço `high`, e as demais opções da decisão C03 do openai 2.1.0, que usava `xhigh`. Grok Build, no terminal e no editor: `grok -p -m grok-4.6 --effort high --output-format json`, com as ferramentas tiradas pelo nome, regras `deny`, `--permission-mode dontAsk` e as 6 variáveis da prova 2. Antigravity: `agy -p --model gemini-4-hydrogen-high --output-format json --json-schema`, com o nome exato do modelo que `agy models` mostrar em U1, item 6, com regras `deny` em arquivo passado por `--settings` e `--sandbox`. Os modelos e os esforços são os de J17. No Grok Build, a instrução e o esquema vão no início da entrada, porque a instrução de sistema não valeu para o `grok-4.7` na prova 2, e U1, item 6, confere o `grok-4.6`. No Antigravity, a instrução vai no início da entrada, como na prova 2, que isolou o `agy` assim, e o esquema vai por `--json-schema`. Todos rodam em uma pasta temporária vazia dentro da pasta de dados, apagada no fim, com tempo-limite de 30 minutos e com `HOPPER_DOCUMENTATION_RUN=1` no ambiente. A verificação ignora a conversa cuja pasta do projeto fica dentro da pasta de dados (K12). Sem o modelo do fabricante, a rodada falha e não usa outro.
+- Atende a: R30, R31, N08, N12, J03, J12, J17, J22.
+- Decisão: a rodada usa o redator do fabricante da superfície, com os comandos do Anexo D. Claude Code: `claude -p` com `claude-sonnet-5-5`, esforço `high`, as opções e variáveis da decisão C03 do anth 2.1.0 e `--strict-mcp-config`. Codex: `codex exec` com `gpt-6-luna`, esforço `high`, e as demais opções da decisão C03 do openai 2.1.0, que usava `xhigh`. Grok Build, no terminal e no editor: `grok -p -m grok-4.6 --effort high --output-format json`, com as ferramentas tiradas pelo nome, regras `deny`, `--permission-mode dontAsk` e as 6 variáveis da prova 2. Antigravity: `agy -p --model gemini-4-hydrogen-high --output-format json --json-schema`, com o nome exato do modelo que `agy models` mostrar em U1, item 6, com regras `deny` em arquivo passado por `--settings` e `--sandbox`. Os modelos e os esforços padrão são os de J17, e o usuário troca cada um na chave `redatores` de `config.json` (C23, J22). No Grok Build, a instrução e o esquema vão no início da entrada, porque a instrução de sistema não valeu para o `grok-4.7` na prova 2, e U1, item 6, confere o `grok-4.6`. No Antigravity, a instrução vai no início da entrada, como na prova 2, que isolou o `agy` assim, e o esquema vai por `--json-schema`. Todos rodam em uma pasta temporária vazia dentro da pasta de dados, apagada no fim, com tempo-limite de 30 minutos e com `HOPPER_DOCUMENTATION_RUN=1` no ambiente. A verificação ignora a conversa cuja pasta do projeto fica dentro da pasta de dados (K12). Sem o modelo da configuração, a rodada falha e não usa outro.
 - Alternativas: o mesmo redator para as 4 ferramentas; redator da xAI pela API, com chave (recusado por Jonathan em J12).
 - Fontes: desenho, seção 6; prova 2 (Antigravity isolado; Grok com 10 rodadas sem leitura nem gravação e JSON válido, com rodadas extras e a ferramenta de voz que não desliga); prova 6 (`--strict-mcp-config` tira cerca de 28 mil tokens de conectores); [CLI do Claude Code](https://code.claude.com/docs/en/cli-reference.md); [Grok 4.6](https://docs.x.ai/developers/grok-4-6.md) (contexto de 500 mil tokens e esforços low, medium, high e xhigh); [Grok 4.6 no Grok Build](https://cursor.com/blog/grok-4-6) (lançado em 2026-08-12); [Gemini 4 Hydrogen no Antigravity](https://antigravity.google/blog/gemini-4-hydrogen-in-google-antigravity) (2026-11-12, níveis low, medium, high e xhigh); [Gemini 4 Hydrogen](https://developers.googleblog.com/gemini-hydrogen-for-robotics/) (identificador `gemini-4-hydrogen`); [CLI do Grok Build](https://docs.grok.com/build/cli/reference); [modo sem janela do Antigravity](https://antigravity.google/docs/cli/headless/); [permissões do Antigravity](https://antigravity.google/docs/permissions/?tab=cli); [modelos do Antigravity](https://antigravity.google/docs/models).
 - Motivo: cada fabricante escreve com a própria IA (J03), com a assinatura que Jonathan já usa, sem chave de API, e com os modelos que Jonathan escolheu (J17). As provas de isolamento usaram o `grok-4.7` e o `gemini-4-neon-xhigh`, e U1, item 6, repete a chamada real com os modelos de J17.
@@ -721,7 +725,7 @@ Fontes lidas de 2026-12-06 a 2026-12-07, salvo outra data indicada. "Provas" sã
 
 **C20. Bloqueio e limites.**
 - Atende a: G06, K06.
-- Decisão: até 3 tentativas por falha, até 10 tentativas por unidade (em U1 e U9, por superfície), até 2 passadas de revisão por unidade, até 60 chamadas reais aos redatores de U1 a U10, contadas por fabricante, até 2 repetições do roteiro de aceite por superfície, além da 1ª, e até 3 execuções completas das avaliações de acionamento (U4, U9 e U10; em U4, só as avaliações afetadas, nas ferramentas liberadas por C27). Quando F7 ou F9 reprovam com o texto real, o executor pode mudar só o arquivo de modelos e repetir o roteiro em pasta de teste nova, dentro dessas repetições; mudar a instrução do Anexo D ou as regras de escrita segue C18, como na decisão C20 do openai 2.1.0. Com 2 unidades bloqueadas sem progresso, o executor para e leva as perguntas a Jonathan. O bloqueio é registrado em `execucao/estado.md` no formato `<ID> · bloqueado · motivo · evidência (comando e saída) · como reproduzir`.
+- Decisão: até 3 tentativas por falha, até 10 tentativas por unidade (em U1 e U9, por superfície), até 2 passadas de revisão por unidade, até 80 chamadas reais aos redatores de U1 a U10, contadas por fabricante, até 2 repetições do roteiro de aceite por superfície, além da 1ª, e até 3 execuções completas das avaliações de acionamento (U4, U9 e U10; em U4, só as avaliações afetadas, nas ferramentas liberadas por C27). Quando F7 ou F9 reprovam com o texto real, o executor pode mudar só o arquivo de modelos e repetir o roteiro em pasta de teste nova, dentro dessas repetições; mudar a instrução do Anexo D ou as regras de escrita segue C18, como na decisão C20 do openai 2.1.0. Com 2 unidades bloqueadas sem progresso, o executor para e leva as perguntas a Jonathan. O bloqueio é registrado em `execucao/estado.md` no formato `<ID> · bloqueado · motivo · evidência (comando e saída) · como reproduzir`.
 - Alternativas: sem limite de chamadas reais; limite por tempo.
 - Fontes: SPEC 2.x do anth, decisão C20; SPEC 2.x do openai, decisão C20 (mudança só no arquivo de modelos); desenho, seção 6 (redator do Grok com até 3,3 vezes mais tokens).
 - Motivo: os limites param repetições sem progresso e mantêm previsível o gasto das cotas.
@@ -744,16 +748,16 @@ Fontes lidas de 2026-12-06 a 2026-12-07, salvo outra data indicada. "Provas" sã
 - Prova: a saída de cada revisão fica em `execucao/revisoes/<unidade>.md`.
 
 **C23. Configuração.**
-- Atende a: R11, R53, R56, R57.
-- Decisão: `config.json` aceita 3 chaves. `limite_tokens`, número inteiro, com padrão 150.000. `limites_por_pasta`, objeto que liga o caminho absoluto de uma pasta do projeto a um limite próprio; vale a pasta mais longa que contém a pasta do projeto. `executaveis`, objeto que liga `claude`, `codex`, `grok` e `agy` a um caminho. Uma chave desconhecida ou um valor inválido faz a verificação usar o padrão daquela chave e gravar o motivo no registro de verificações. O comando `config` mostra os valores efetivos.
+- Atende a: R11, R30, R53, R56, R57, J22.
+- Decisão: `config.json` aceita 4 chaves. `limite_tokens`, número inteiro, com padrão 150.000. `limites_por_pasta`, objeto que liga o caminho absoluto de uma pasta do projeto a um limite próprio; vale a pasta mais longa que contém a pasta do projeto. `executaveis`, objeto que liga `claude`, `codex`, `grok` e `agy` a um caminho. `redatores`, objeto que liga `claude`, `codex`, `grok` e `agy` a um objeto com `modelo` e `esforco`, que trocam os padrões do Anexo D; um campo ausente mantém o padrão, e o `agy` aceita só `modelo`, porque o nível de esforço faz parte do nome do modelo. Uma chave desconhecida ou um valor inválido faz a verificação usar o padrão daquela chave e gravar o motivo no registro de verificações. O comando `config` mostra os valores efetivos.
 - Alternativas: variável de ambiente para o limite; arquivo de configuração no projeto.
-- Fontes: desenho, seção 3 (limite em `config.json`); SPEC 2.x do openai, decisão C12 (chave `executavel`).
-- Motivo: o aceite usa um limite baixo só nas pastas de teste (passo F-M), sem mudar o limite das conversas reais, e os apps rodam o gatilho com um `PATH` diferente do terminal.
-- Prova: T11, T56 e T57.
+- Fontes: desenho, seção 3 (limite em `config.json`); SPEC 2.x do openai, decisão C12 (chave `executavel`); J22.
+- Motivo: o aceite usa um limite baixo só nas pastas de teste (passo F-M), sem mudar o limite das conversas reais, e os apps rodam o gatilho com um `PATH` diferente do terminal. O modelo caro de hoje fica barato quando deixa de ser o mais novo, e qualquer usuário troca o redator sem editar o programa (J22).
+- Prova: T11, T30, T56 e T57.
 
 **C24. Regra de modelo.**
 - Atende a: R32, N12.
-- Decisão: o programa passa sempre o modelo e o esforço do fabricante e não tem modelo de reserva. A resposta válida é gravada qualquer que seja o modelo informado pela ferramenta. A linha "Redator" do documento 7 avisa quando outro modelo escreveu parte do texto, e o registro de rodadas guarda os tokens de saída por modelo, quando a ferramenta informa. A versão 2.x avisava na linha final da skill, que não existe mais, porque a rodada roda depois da resposta.
+- Decisão: o programa passa sempre o modelo e o esforço da configuração (C23) e não tem modelo de reserva. A resposta válida é gravada qualquer que seja o modelo informado pela ferramenta. A linha "Redator" do documento 7 avisa quando outro modelo escreveu parte do texto, e o registro de rodadas guarda os tokens de saída por modelo, quando a ferramenta informa. A versão 2.x avisava na linha final da skill, que não existe mais, porque a rodada roda depois da resposta.
 - Alternativas: descartar a resposta de outro modelo, como a versão 2.0.
 - Fontes: SPEC 2.x do anth, mudança 5 da versão 2.1.0.
 - Motivo: a resposta já foi paga, e o aviso preserva a informação sobre a autoria.
@@ -777,7 +781,7 @@ Fontes lidas de 2026-12-06 a 2026-12-07, salvo outra data indicada. "Provas" sã
 
 **C27. Avaliações de acionamento.**
 - Atende a: R18.
-- Decisão: `aceite/avaliacoes.py` roda, na sessão do MacBook, 3 casos positivos e 3 negativos por idioma em cada ferramenta pelo modo sem janela (`claude -p`, `codex exec`, `grok -p` e `agy -p`). Cada caso roda em uma pasta de teste com a skill do pacote carregada pelo caminho de projeto que U1, item 3, registrar e com `HOPPER_DOCUMENTATION_RUN=1` no ambiente, para que o gatilho saia sem rodada e sem chamada ao redator. O programa acha o histórico pelo identificador da conversa que a saída JSON da ferramenta devolve, no campo que U1, item 3, registrar, e pelo caminho do Anexo I. Um caso positivo passa quando o histórico tem uma chamada que casa com a expressão de C09. Um negativo passa quando não tem. A ferramenta passa quando todos os casos passam. Um caso que reprova roda mais 2 vezes e passa só se as 2 repetições passarem, e a oscilação fica em `execucao/verificacoes.md`. Em U4, as avaliações rodam só nas ferramentas em que U1, item 3, provar o modo sem janela sem a skill da versão 2.x; nas demais, elas esperam a desinstalação de U9. Os casos ficam em `aceite/avaliacoes/`, nos 2 idiomas, e incluem os casos negativos herdados da versão 2.x (`nao-o-que-e-handoff` e editar a skill).
+- Decisão: `aceite/avaliacoes.py` roda, na sessão do MacBook, 3 casos positivos e 5 negativos por idioma em cada ferramenta pelo modo sem janela (`claude -p`, `codex exec`, `grok -p` e `agy -p`). Cada caso roda em uma pasta de teste com a skill do pacote carregada pelo caminho de projeto que U1, item 3, registrar e com `HOPPER_DOCUMENTATION_RUN=1` no ambiente, para que o gatilho saia sem rodada e sem chamada ao redator. O programa acha o histórico pelo identificador da conversa que a saída JSON da ferramenta devolve, no campo que U1, item 3, registrar, e pelo caminho do Anexo I. Um caso positivo passa quando o histórico tem uma chamada que casa com a expressão de C09. Um negativo passa quando não tem. A ferramenta passa quando todos os casos passam. Um caso que reprova roda mais 2 vezes e passa só se as 2 repetições passarem, e a oscilação fica em `execucao/verificacoes.md`. Em U4, as avaliações rodam só nas ferramentas em que U1, item 3, provar o modo sem janela sem a skill da versão 2.x; nas demais, elas esperam a desinstalação de U9. Os casos ficam em `aceite/avaliacoes/`, nos 2 idiomas, e incluem os casos negativos herdados da versão 2.x (`nao-o-que-e-handoff` e editar a skill) e os 2 do disparo indevido medido em U9 (mensagem que só cita documentação e pedido de documentação de código).
 - Alternativas: `claude plugin eval` só no Claude Code, como na versão 2.x.
 - Fontes: SPEC 2.x do anth (avaliações de acionamento) e do openai (`aceite/avaliacoes.py`).
 - Motivo: o mesmo critério nas 4 ferramentas, medido pelo histórico, que é o que a verificação usa.
@@ -827,7 +831,7 @@ Fontes lidas de 2026-12-06 a 2026-12-07, salvo outra data indicada. "Provas" sã
 | K06 | As rodadas consomem a cota dos planos de Jonathan nas 4 ferramentas. Na operação, cada conversa gera cerca de 1 chamada ao redator a cada 150 mil tokens estimados, mais os pedidos, e o redator do Grok gasta mais (K03). | Limites de C20 durante a execução. U9 registra chamadas e tokens por fabricante. O README explica como subir o limite na configuração. |
 | K07 | O executor e a sessão do MacBook usam as credenciais de Jonathan, e as regras `ask` e `deny` não são barreira de segurança. | Seção 10. Risco aceito por Jonathan na aprovação da spec. |
 | K08 | A instalação em nível de usuário do terminal e do editor do Grok Build e do Antigravity não foi provada. As provas usaram gatilhos de pasta de projeto. | U1, item 3, prova cada caminho, e C16 tem o caminho alternativo pelo arquivo de gatilhos da conta. Se os 2 falharem, a superfície fica bloqueada (G06), e a pergunta vai a Jonathan no fim de U1. |
-| K09 | O modelo de um redator sai do catálogo da ferramenta, ou a opção de esforço muda. | Sem modelo de reserva (N12). A rodada falha com o motivo da ferramenta (R44), e a correção segue a seção 14, com o "sim" de Jonathan para o modelo novo. |
+| K09 | O modelo de um redator sai do catálogo da ferramenta, ou a opção de esforço muda. | Sem modelo de reserva (N12). A rodada falha com o motivo da ferramenta (R44). O usuário pode trocar o modelo em `config.json` (C23), e a correção do padrão segue a seção 14, com o "sim" de Jonathan para o modelo novo. |
 | K10 | Uma atualização da ferramenta volta a pedir aprovação ou confiança para o gatilho, e o gatilho para de rodar sem aviso. | O comando `config` mostra a data do último gatilho de cada superfície (R57). O README ensina a conferir. |
 | K11 | Em uma máquina carregada, o gatilho em Python passa de 300 ms. Nas provas, ele levou de 25 ms a 115 ms, com a partida do Python. | Passo F-T do roteiro. Se reprovar, a alternativa já medida é o disparo por `sh`, com cerca de 10 ms (C03), registrada como revisão de decisão (G15). |
 | K12 | Uma ferramenta não passa a variável `HOPPER_DOCUMENTATION_RUN` ao gatilho de uma chamada ao redator, porque o gatilho roda em um serviço já aberto, e a conversa do redator seria documentada (N15). | Segunda proteção: a verificação ignora a conversa cuja pasta do projeto fica dentro da pasta de dados, onde o redator roda (C10). T06 prova as 2 proteções. |
@@ -880,6 +884,8 @@ O desenho aprovado (J11), na revisão 6, deixou à spec os pontos abaixo ou os p
 ### Mudanças pedidas por Jonathan depois da 1ª versão do PR
 
 Em 2026-12-08, Jonathan trocou os modelos dos redatores (J17) e pediu o teste dentro do Orca (J18). A troca muda C10, o Anexo D, a linha "Redator" do Antigravity no Anexo E e os valores que U1 fixa. O teste muda R53, C26, U1, item 3, e o roteiro, com o passo F-R. A conferência por programa foi repetida depois, com o mesmo resultado.
+
+Em 2026-12-10, durante U9, Jonathan autorizou por escrito na thread de trabalho a marca `criterios-v3.0.0-4` (J21, J22). Ela muda R18, a descrição da skill no Anexo E e C27, com 8 casos por idioma, para a skill disparar só com pedido explícito; R29 e o Anexo D, com o teto das listas enviadas ao redator e sem conferência nem revisão periódica; C20, com 80 chamadas reais; e R30, R57, C10, C23, C24, N12, K09 e os Anexos D e E, com o modelo e o esforço de cada redator na chave `redatores` de `config.json`. T29, T30 e T57 ganharam os testes dessas mudanças.
 
 ### Leitura por revisor sem contexto
 
@@ -1157,18 +1163,20 @@ Ferramenta: <ferramenta>. Conversa: <identificador>. Código: <código>. Interva
 <regras_de_escrita>…conteúdo do arquivo de regras de escrita…</regras_de_escrita>
 <modelos>…conteúdo do arquivo de modelos…</modelos>
 <decisoes>…decisões vigentes do documento 4, com o texto inteiro e sem os dados de controle…</decisoes>
-<funcoes>…funções implementadas da conversa da rodada…</funcoes>
-<pendencias>…pendências abertas do documento 6, completas…</pendencias>
+<funcoes>…funções concluídas da conversa da rodada, do mesmo jeito…</funcoes>
+<pendencias>…pendências abertas do documento 6, sem as linhas "Situação" e "Intervalo da rodada"…</pendencias>
 <handoff_anterior>…documento 7 da conversa, ou vazio…</handoff_anterior>
 <trecho_novo>…mensagens M<a> a M<b> do documento 2…</trecho_novo>
 Tarefa: escreva o bloco do documento 3 para o intervalo, os itens novos, as mudanças de situação e o documento 7 completo. Use N1, N2… para itens novos.
 ```
 
+**Teto das listas.** As 3 listas juntas têm no máximo 80 mil caracteres no Claude Code, no Codex e no Antigravity e 30 mil no Grok Build, pela medida do adaptador, e nunca mais que metade do orçamento de R43. Quando passam do teto, o programa forma 1 fila com os itens das 3 listas: primeiro os movidos na conversa da rodada e depois os demais, do último movimento mais recente para o mais antigo. O último movimento de um item é a hora da mensagem mais recente citada nas linhas "Origem" e "Situação" dele, pelos documentos 2 da pasta; o item sem hora conhecida fica no fim. A fila para no 1º item que não cabe. Os itens escolhidos vão na ordem dos documentos, e a linha `Lista parcial: <n> de <total> itens. Os demais continuam valendo e podem ser citados pelo identificador.` vem logo antes de `<decisoes>`. O pacote em inglês usa a tradução fiel dessa linha. Nada é apagado: os itens que ficam fora continuam nos documentos 4 a 6 (J19). Não existe conferência nem revisão periódica (J20). Os tetos vêm da medição em pastas reais registrada em `execucao/decisoes.md`.
+
 No Grok Build, a entrada começa com `<instrucao>…instrução do redator…</instrucao>` e `<esquema>…esquema da resposta…</esquema>` e termina com a frase "Responda só com o objeto JSON do esquema." No Antigravity, a entrada começa só com `<instrucao>…instrução do redator…</instrucao>`, porque o esquema vai por `--json-schema` (C10).
 
 ### Chamada de cada fabricante
 
-Em todas as chamadas, o processo roda em uma pasta temporária vazia dentro da pasta de dados, apagada no fim, com tempo-limite de 30 minutos e com `HOPPER_DOCUMENTATION_RUN=1` no ambiente. A entrada vai pela entrada padrão. U1, item 6, prova cada chamada com uma entrada de 600 mil caracteres. Se uma ferramenta não ler a entrada padrão, a revisão da decisão segue G15, e o orçamento de entrada dessa ferramenta passa a ser o maior valor que U1 provar.
+Em todas as chamadas, o processo roda em uma pasta temporária vazia dentro da pasta de dados, apagada no fim, com tempo-limite de 30 minutos e com `HOPPER_DOCUMENTATION_RUN=1` no ambiente. A entrada vai pela entrada padrão. U1, item 6, prova cada chamada com uma entrada de 600 mil caracteres. Se uma ferramenta não ler a entrada padrão, a revisão da decisão segue G15, e o orçamento de entrada dessa ferramenta passa a ser o maior valor que U1 provar. Os modelos e os esforços da tabela são os padrões, e a chave `redatores` de `config.json` troca cada um (C23).
 
 | Fabricante | Comando | Ambiente e opções | Onde fica a resposta |
 | --- | --- | --- | --- |
@@ -1374,7 +1382,7 @@ Escrever a spec do modelo de 7 documentos.
 ## Como retomar
 ```
 
-As 9 chaves do campo `handoff` do Anexo D seguem a ordem dessas 9 seções. A linha "Redator" lista cada modelo que escreveu parte da rodada, com o esforço pedido. Quando a ferramenta informa um modelo diferente do pedido, a linha termina com `(outro modelo escreveu parte do texto)`. No Antigravity, que não informa o modelo, a linha é `gemini-4-hydrogen-high (modelo pedido, não informado pela ferramenta)`, com o nome exato que U1 registrar.
+As 9 chaves do campo `handoff` do Anexo D seguem a ordem dessas 9 seções. A linha "Redator" lista cada modelo que escreveu parte da rodada, com o esforço pedido. No Antigravity, que não tem opção de esforço, a linha traz só o modelo, porque o nível faz parte do nome dele. Quando a ferramenta informa um modelo cujo nome não contém o nome pedido, a linha termina com `(outro modelo escreveu parte do texto)`. Pelo "contém", um nome curto em `config.json` vale para o nome completo que a ferramenta informa. No Antigravity, que não informa o modelo, a linha é o modelo pedido seguido de `(modelo pedido, não informado pela ferramenta)`, por exemplo `gemini-4-hydrogen-high (modelo pedido, não informado pela ferramenta)`, com o nome exato que U1 registrar.
 
 ### Documento 1
 
@@ -1406,19 +1414,20 @@ Pasta do projeto: /home/user
 
 ### Configuração
 
-Sem o arquivo `config.json`, valem `{"limite_tokens": 150000, "limites_por_pasta": {}, "executaveis": {}}`. Exemplo com um limite baixo só na pasta de teste.
+Sem o arquivo `config.json`, valem `{"limite_tokens": 150000, "limites_por_pasta": {}, "executaveis": {}}` e os modelos e esforços da tabela de chamadas do Anexo D. Exemplo com um limite baixo só na pasta de teste e outro modelo no Claude Code.
 
 ```json
 {
   "limite_tokens": 150000,
   "limites_por_pasta": {"/home/user/hopper-aceite-3.0.0/teste-s1": 1000},
-  "executaveis": {"codex": "/home/user/.local/bin/codex"}
+  "executaveis": {"codex": "/home/user/.local/bin/codex"},
+  "redatores": {"claude": {"modelo": "claude-opus-5-5", "esforco": "medium"}}
 }
 ```
 
 ### Comando `config`
 
-`python3 <programa> config [--pasta <pasta do projeto>]` imprime, 1 por linha, `Pasta de dados: <caminho>`, `Limite em <pasta>: <n> tokens` (sem `--pasta`, a pasta atual), `Executável <nome>: <caminho ou "não encontrado">` para `claude`, `codex`, `grok` e `agy`, e `Último gatilho <superfície>: <data e hora ou "nunca">` para os 5 valores do campo `superficie` do registro de verificações, na ordem da tabela.
+`python3 <programa> config [--pasta <pasta do projeto>]` imprime, 1 por linha, `Pasta de dados: <caminho>`, `Limite em <pasta>: <n> tokens` (sem `--pasta`, a pasta atual), `Executável <nome>: <caminho ou "não encontrado">` e depois `Redator <nome>: <modelo>, esforço <esforço>` (só `<modelo>` no `agy`) para `claude`, `codex`, `grok` e `agy`, `Último gatilho <superfície>: <data e hora ou "nunca">` para os 5 valores do campo `superficie` do registro de verificações, na ordem da tabela, e, por último, `Configuração: <motivo>` para cada valor inválido de `config.json`, com o motivo que nomeia o campo, por exemplo `redatores.agy.esforco`.
 
 ### Registro de verificações
 
@@ -1492,7 +1501,7 @@ A saída completa do redator vai para a saída bruta, e não para o registro de 
 | Rótulos do documento 2 | Conversa, Ferramenta, Pasta do projeto, Fuso dos horários | Conversation, Tool, Project folder, Time zone |
 | Rótulos dos itens | Origem, Situação, Intervalo da rodada, Recomendação, Depende de | Source, Status, Run range, Recommendation, Depends on |
 | Rótulos do documento 7 | Conversa, Ferramenta, Pasta do projeto, Assunto, Última mensagem coberta, Data da rodada, Redator | Conversation, Tool, Project folder, Subject, Last covered message, Run date, Writer |
-| Linha do redator | `<modelo>, esforço <esforço>` | `<model>, effort <effort>` |
+| Linha do redator | `<modelo>, esforço <esforço>`, ou só `<modelo>` no Antigravity | `<model>, effort <effort>`, or only `<model>` in Antigravity |
 | Outro modelo | `(outro modelo escreveu parte do texto)` | `(another model wrote part of the text)` |
 | Modelo não informado, no registro de rodadas | `não informado` | `not informed` |
 | Linha do redator sem modelo informado | `<modelo> (modelo pedido, não informado pela ferramenta)` | `<model> (requested model, not reported by the tool)` |
@@ -1515,11 +1524,11 @@ No Codex, as linhas de ferramenta seguem a tabela de tipos de item da spec do op
 
 Pacote em português:
 
-`Documenta a conversa atual em 7 documentos (índice, conversa integral, conversa simplificada, decisões, funções implementadas, pendências e handoff) na pasta docs-by-hopper-documentation do projeto, no Claude Code, no Codex, no Grok Build e no Antigravity. Use quando o usuário pedir para documentar ou registrar a conversa, salvar o progresso, fazer um handoff ou deixar o necessário para continuar em uma sessão nova. Não use para explicar, revisar ou editar esta skill.`
+`Documenta a conversa atual em 7 documentos (índice, conversa integral, conversa simplificada, decisões, funções implementadas, pendências e handoff) na pasta docs-by-hopper-documentation do projeto, no Claude Code, no Codex, no Grok Build e no Antigravity. Use só quando o usuário pedir de forma explícita para documentar ou registrar a conversa ou a sessão, salvar o progresso, fazer um handoff ou deixar o necessário para continuar em uma sessão nova. Não use quando a mensagem só citar documentação, para documentar código nem para explicar, revisar ou editar esta skill.`
 
 Pacote em inglês:
 
-`Documents the current conversation in 7 documents (index, full conversation, simplified conversation, decisions, implemented functions, pending items and handoff) in the project's docs-by-hopper-documentation folder, in Claude Code, Codex, Grok Build and Antigravity. Use when the user asks to document or record the conversation, save progress, write a handoff or save what is needed to continue in a new session. Do not use to explain, review or edit this skill.`
+`Documents the current conversation in 7 documents (index, full conversation, simplified conversation, decisions, implemented functions, pending items and handoff) in the project's docs-by-hopper-documentation folder, in Claude Code, Codex, Grok Build and Antigravity. Use only when the user explicitly asks to document or record the conversation or session, save progress, write a handoff or save what is needed to continue in a new session. Do not use when the message only mentions documentation, to document code, or to explain, review or edit this skill.`
 
 ## Anexo F. Conferidor e roteiro de aceite
 

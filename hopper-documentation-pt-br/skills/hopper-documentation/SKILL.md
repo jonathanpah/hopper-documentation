@@ -1,6 +1,6 @@
 ---
 name: hopper-documentation
-description: Documenta a conversa atual em 7 documentos (índice, conversa integral, conversa simplificada, decisões, funções implementadas, pendências e handoff) na pasta docs-by-hopper-documentation do projeto, no Claude Code, no Codex, no Grok Build e no Antigravity. Use quando o usuário pedir para documentar ou registrar a conversa, salvar o progresso, fazer um handoff ou deixar o necessário para continuar em uma sessão nova. Não use para explicar, revisar ou editar esta skill.
+description: Documenta a conversa atual em 7 documentos (índice, conversa integral, conversa simplificada, decisões, funções implementadas, pendências e handoff) na pasta docs-by-hopper-documentation do projeto, no Claude Code, no Codex, no Grok Build e no Antigravity. Use só quando o usuário pedir de forma explícita para documentar ou registrar a conversa ou a sessão, salvar o progresso, fazer um handoff ou deixar o necessário para continuar em uma sessão nova. Não use quando a mensagem só citar documentação, para documentar código nem para explicar, revisar ou editar esta skill.
 ---
 
 # hopper-documentation

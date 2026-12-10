@@ -161,12 +161,40 @@ class Itens(unittest.TestCase):
             docs["D"].write_text("# x\n\n" + N.texto_do_item("D1-abcd1234", "D", texto, ["M1-abcd1234"],
                                                                N.T["situacoes"]["D"][0], "M1-abcd1234 a M2-abcd1234"),
                                  encoding="utf-8")
-            lista = N.lista_para_o_redator(docs["D"], "D", "abcd1234")
-            self.assertEqual(lista, "### D1-abcd1234\n" + texto)
+            aviso, listas = N.listas_para_o_redator(pasta, "abcd1234", 80000, len, {})
+            self.assertEqual((aviso, listas["D"]), ("", "### D1-abcd1234\n" + texto))
             resposta = {"itens_novos": [
                 {"ref": "N1", "tipo": "D", "texto": "usar 2 cores:\n- Azul no painel;\n- cinza no fundo"},
                 {"ref": "N2", "tipo": "D", "texto": "Usar 3 cores."}]}
             self.assertEqual(N.reservar_itens(pasta, "abcd1234", resposta), {"N1": "D1-abcd1234", "N2": "D2-abcd1234"})
+
+    def test_fila_das_listas_acima_do_teto(self):
+        """R29: acima do teto, vão primeiro os itens movidos nesta conversa e depois os movidos por último, na ordem do
+        documento, com o aviso de lista parcial; as pendências vão sem a situação e o intervalo."""
+        with tempfile.TemporaryDirectory() as pasta:
+            docs = N.documentos_da_pasta(pasta)
+            vigente, aberta = N.T["situacoes"]["D"][0], N.T["situacoes"]["PD"][0]
+            horas = {"M1-abcd1234": ("abcd1234", 10.0), "M1-ffff0000": ("ffff0000", 30.0),
+                     "M2-ffff0000": ("ffff0000", 20.0), "M3-ffff0000": ("ffff0000", 40.0)}
+            d = [N.texto_do_item("D1-abcd1234", "D", "Desta conversa.", ["M1-abcd1234"], vigente, "M1-abcd1234 a M1-abcd1234"),
+                 N.texto_do_item("D1-ffff0000", "D", "Movida às 30.", ["M1-ffff0000"], vigente, "M1-ffff0000 a M1-ffff0000"),
+                 N.texto_do_item("D2-ffff0000", "D", "Movida às 20.", ["M2-ffff0000"], vigente, "M2-ffff0000 a M2-ffff0000")]
+            docs["D"].write_text("# x\n\n" + "\n".join(d), encoding="utf-8")
+            docs["PD"].write_text("# x\n\n" + N.texto_do_item("PD1-ffff0000", "PD", "Aberta às 40.", ["M3-ffff0000"],
+                                                                aberta, "M3-ffff0000 a M3-ffff0000", "Fazer.", "Nada."),
+                                  encoding="utf-8")
+            _, completas = N.listas_para_o_redator(pasta, "abcd1234", 10 ** 6, len, horas)
+            self.assertNotIn("- %s: " % N.T["situacao"], completas["PD"])
+            self.assertNotIn("- %s: " % N.T["intervalo"], completas["PD"])
+            self.assertIn("- %s: Fazer." % N.T["recomendacao"], completas["PD"])
+            tamanho = sum(len(completas[t]) for t in completas)
+            aviso, listas = N.listas_para_o_redator(pasta, "abcd1234", tamanho - 5, len, horas)
+            self.assertEqual(aviso, N.T["lista_parcial"].format(n=3, total=4) + "\n")
+            self.assertIn("D1-abcd1234", listas["D"])
+            self.assertIn("PD1-ffff0000", listas["PD"])
+            self.assertIn("D1-ffff0000", listas["D"])
+            self.assertNotIn("D2-ffff0000", listas["D"])
+            self.assertLess(listas["D"].index("D1-abcd1234"), listas["D"].index("D1-ffff0000"))
 
     def test_mensagem_maior_que_o_espaco_vai_cortada_com_aviso(self):
         """R43: o corte cabe no espaço exato e diz quantos caracteres ficaram de fora."""
@@ -191,11 +219,12 @@ class Itens(unittest.TestCase):
         """R32 e Anexo E: o modelo informado sem os tokens de saída entra na linha "Redator" e marca outro modelo; só
         o modelo pedido sem tokens usa o texto fixo de modelo não informado."""
         class Ctx:
-            fabricante = "google"
-        pedido, sem = N.MODELOS["google"], N.T["nao_informado"]
+            superficie = "antigravity"
+            config = N.configuracao()[0]
+        pedido, sem = N.REDATORES["agy"]["modelo"], N.T["nao_informado"]
 
         def linha(*modelos):
-            return "; ".join(N.T["linha_redator"].format(modelo=m, esforco=N.ESFORCO) for m in modelos)
+            return "; ".join(modelos)
         self.assertEqual(N.linha_do_redator(Ctx, {pedido: sem}), N.T["redator_sem_modelo"].format(modelo=pedido))
         self.assertFalse(N.outro_modelo(Ctx, {pedido: sem}))
         # O modelo pedido informado sem tokens não usa o texto de modelo não informado.

@@ -79,7 +79,7 @@ class Build(unittest.TestCase):
         self.assertIn('LANGUAGE = "en"', texto)
         codigo, saida = self.roda()
         self.assertEqual(codigo, 0, saida)
-        caminho.write_text(texto.replace('ESFORCO = "high"', 'ESFORCO = "low"', 1), encoding="utf-8")
+        caminho.write_text(texto.replace("LIMITE_PADRAO = 150000", "LIMITE_PADRAO = 150001", 1), encoding="utf-8")
         self.reprova("hopper_documentation.py")
 
     def test_linha_do_idioma_com_outro_valor(self):

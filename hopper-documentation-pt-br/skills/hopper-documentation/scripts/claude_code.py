@@ -268,8 +268,8 @@ def mensagens_da_copia(registros, ctx):
 # ---------------------------------------------------------------------------------------------------------------------
 # Redator `claude -p` (Anexo D, R30).
 # ---------------------------------------------------------------------------------------------------------------------
-def comando_do_redator(exe, modelo, instrucao, esquema, arquivos, temporaria):
-    return [exe, "-p", "--model", modelo, "--effort", N.ESFORCO, "--tools", "", "--strict-mcp-config",
+def comando_do_redator(exe, modelo, esforco, instrucao, esquema, arquivos, temporaria):
+    return [exe, "-p", "--model", modelo, "--effort", esforco, "--tools", "", "--strict-mcp-config",
             "--disable-slash-commands", "--no-session-persistence", "--output-format", "json",
             "--json-schema", json.dumps(esquema, ensure_ascii=False), "--system-prompt", instrucao]
 

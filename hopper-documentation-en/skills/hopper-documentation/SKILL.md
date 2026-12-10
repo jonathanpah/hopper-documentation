@@ -1,6 +1,6 @@
 ---
 name: hopper-documentation
-description: Documents the current conversation in 7 documents (index, full conversation, simplified conversation, decisions, implemented functions, pending items and handoff) in the project's docs-by-hopper-documentation folder, in Claude Code, Codex, Grok Build and Antigravity. Use when the user asks to document or record the conversation, save progress, write a handoff or save what is needed to continue in a new session. Do not use to explain, review or edit this skill.
+description: Documents the current conversation in 7 documents (index, full conversation, simplified conversation, decisions, implemented functions, pending items and handoff) in the project's docs-by-hopper-documentation folder, in Claude Code, Codex, Grok Build and Antigravity. Use only when the user explicitly asks to document or record the conversation or session, save progress, write a handoff or save what is needed to continue in a new session. Do not use when the message only mentions documentation, to document code, or to explain, review or edit this skill.
 ---
 
 # hopper-documentation

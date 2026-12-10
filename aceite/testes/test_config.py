@@ -3,20 +3,29 @@ decisão C23, Anexo E e Anexo I).
 
 T56 confere a ordem de busca dos executáveis do Anexo I pelo comando `config` e pelo registro de rodadas. Os itens 4
 a 6 da ordem são caminhos do sistema que os testes não criam: quando a máquina tem um deles, o teste espera esse
-caminho no lugar de `não encontrado`. T57 confere as linhas do comando `config`, 1 por linha, na ordem do Anexo E. No
-pacote em inglês, que traduz o texto fixo, os testes conferem os valores na mesma ordem.
+caminho no lugar de `não encontrado`. T57 confere as linhas do comando `config`, 1 por linha, na ordem do Anexo E,
+inclusive o redator de cada ferramenta e os motivos dos valores inválidos de `redatores` (C23, J22). No pacote em
+inglês, que traduz o texto fixo, os testes conferem os valores na mesma ordem.
 """
 import datetime
 import json
 import unittest
 
-from apoio import (CASOS, EXECUTAVEIS, TEXTO, CasoDeAceite, caminhos_do_sistema, caso, casos_b1, entrada_b5, espera,
-                   json_de)
+from apoio import (CASOS, ESFORCO, EXECUTAVEIS, MODELOS, TEXTO, CasoDeAceite, caminhos_do_sistema, caso, casos_b1,
+                   entrada_b5, espera, json_de)
 
 # Ordem dos valores do campo `superficie` na tabela do registro de verificações (Anexo E).
 SUPERFICIES_DO_REGISTRO = ["claude-code", "codex", "grok-build-terminal", "grok-build-editor", "antigravity"]
 LIMITE_PADRAO = 150000
 VALORES_EN = {"não encontrado": "not found", "nunca": "never"}
+FABRICANTE_DO_EXECUTAVEL = {"claude": "anthropic", "codex": "openai", "grok": "xai", "agy": "google"}
+LINHAS_FIXAS = 2 + 2 * len(EXECUTAVEIS) + len(SUPERFICIES_DO_REGISTRO)
+
+
+def redator_padrao(nome, modelo=None, esforco=ESFORCO):
+    """Linha do redator do Anexo E: `<modelo>, esforço <esforço>`, ou só o modelo no `agy`."""
+    modelo = modelo or MODELOS[FABRICANTE_DO_EXECUTAVEL[nome]]
+    return modelo if nome == "agy" else TEXTO["linha_redator"].format(modelo=modelo, esforco=esforco)
 
 
 def linhas_de(r):
@@ -64,34 +73,67 @@ class Config(CasoDeAceite):
         return self.valor(linhas, c["executavel"].format(nome=nome) if c else None, requisito,
                           2 + EXECUTAVEIS.index(nome))
 
+    def redator(self, linhas, nome, requisito):
+        c = TEXTO["config"]
+        return self.valor(linhas, c["redator"].format(nome=nome) if c else None, requisito,
+                          2 + len(EXECUTAVEIS) + EXECUTAVEIS.index(nome))
+
     def ultimo_gatilho(self, linhas, superficie, requisito):
         c = TEXTO["config"]
         return self.valor(linhas, c["gatilho"].format(superficie=superficie) if c else None, requisito,
-                          2 + len(EXECUTAVEIS) + SUPERFICIES_DO_REGISTRO.index(superficie))
+                          2 + 2 * len(EXECUTAVEIS) + SUPERFICIES_DO_REGISTRO.index(superficie))
 
     # --- R57 -------------------------------------------------------------------------------------------------------
     def test_R57_linhas_do_comando_config(self):
         """T57: sem configuração de limite e sem registro, `config --pasta` imprime a pasta de dados, o limite padrão,
-        os 4 executáveis e `nunca` para as 5 superfícies, 1 por linha e nessa ordem."""
+        os 4 executáveis, os 4 redatores padrão e `nunca` para as 5 superfícies, 1 por linha e nessa ordem."""
         amb = self.amb
         linhas = self.config(amb, pasta=amb.projeto)
-        self.assertEqual(len(linhas), 2 + len(EXECUTAVEIS) + len(SUPERFICIES_DO_REGISTRO), "R57: %r" % linhas)
+        self.assertEqual(len(linhas), LINHAS_FIXAS, "R57: %r" % linhas)
         c = TEXTO["config"]
         if c:
             self.assertEqual(linhas[0], c["dados"] + str(amb.dados), "R57")
             self.assertTrue(linhas[1].startswith(c["limite"].format(pasta=amb.projeto, n="").rsplit(" ", 2)[0]), "R57")
             for i, nome in enumerate(EXECUTAVEIS):
                 self.assertTrue(linhas[2 + i].startswith(c["executavel"].format(nome=nome)), "R57: ordem %r" % linhas)
+                self.assertTrue(linhas[2 + len(EXECUTAVEIS) + i].startswith(c["redator"].format(nome=nome)),
+                                "R57: ordem %r" % linhas)
             for i, s in enumerate(SUPERFICIES_DO_REGISTRO):
-                self.assertTrue(linhas[2 + len(EXECUTAVEIS) + i].startswith(c["gatilho"].format(superficie=s)),
+                self.assertTrue(linhas[2 + 2 * len(EXECUTAVEIS) + i].startswith(c["gatilho"].format(superficie=s)),
                                 "R57: ordem %r" % linhas)
         else:
             self.assertTrue(linhas[0].endswith(": " + str(amb.dados)), "R57")
         self.assertEqual(self.limite(linhas, amb.projeto, "R57"), LIMITE_PADRAO, "R57")
         for nome in EXECUTAVEIS:
             self.assertEqual(self.executavel(linhas, nome, "R57"), str(amb.bin / nome), "R57")
+            self.assertEqual(self.redator(linhas, nome, "R57"), redator_padrao(nome), "R57: redator padrão de " + nome)
         for s in SUPERFICIES_DO_REGISTRO:
             self.assertEqual(self.ultimo_gatilho(linhas, s, "R57"), self.fixo("nunca"), "R57")
+
+    def test_R57_redator_trocado_em_config(self):
+        """T57 e C23: `redatores` troca o modelo e o esforço de cada ferramenta; um campo ausente mantém o padrão; o
+        `agy` aceita só `modelo`; cada valor inválido mantém o padrão e aparece no fim, em 1 linha que nomeia o campo."""
+        amb = self.amb
+        amb.configura(redatores={"claude": {"modelo": "claude-opus-5-5", "esforco": "medium"},
+                                 "grok": {"esforco": "xhigh"},
+                                 "codex": {"modelo": "nome com espaço"},
+                                 "agy": {"modelo": "gemini-5-modelo-sintetico", "esforco": "high"},
+                                 "outra": {"modelo": "x"}})
+        linhas = self.config(amb, pasta=amb.projeto)
+        self.assertEqual(self.redator(linhas, "claude", "C23"), redator_padrao("claude", "claude-opus-5-5", "medium"),
+                         "C23: modelo e esforço trocados")
+        self.assertEqual(self.redator(linhas, "grok", "C23"), redator_padrao("grok", esforco="xhigh"),
+                         "C23: só o esforço trocado")
+        self.assertEqual(self.redator(linhas, "codex", "C23"), redator_padrao("codex"), "C23: modelo inválido")
+        self.assertEqual(self.redator(linhas, "agy", "C23"), "gemini-5-modelo-sintetico", "C23: agy sem esforço")
+        motivos = linhas[LINHAS_FIXAS:]
+        c = TEXTO["config"]
+        for campo in ("redatores.codex.modelo", "redatores.agy.esforco", "redatores.outra"):
+            achadas = [l for l in motivos if campo in l]
+            self.assertEqual(len(achadas), 1, "R57: motivo de %s em %r" % (campo, linhas))
+            if c:
+                self.assertTrue(achadas[0].startswith(c["motivo"]), "R57: " + achadas[0])
+        self.assertEqual(len(motivos), 3, "R57: %r" % linhas)
 
     def test_R57_limite_efetivo_da_pasta(self):
         """T57 e C23: vale o limite da pasta mais longa de `limites_por_pasta` que contém a pasta do projeto; fora

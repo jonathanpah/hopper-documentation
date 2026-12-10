@@ -16,8 +16,8 @@ import time
 import unittest
 from pathlib import Path
 
-from apoio import (AMBIENTE_U1, CASOS, ESFORCO, IDIOMA, MODELOS, ORCAMENTOS, SKILL, TEXTO, CasoDeAceite, blocos,
-                   caminhos_do_sistema, caso, casos_b1, inventario, itens, json_de, le, marca, mensagens,
+from apoio import (AMBIENTE_U1, CASOS, ESFORCO, IDIOMA, MODELOS, ORCAMENTOS, SKILL, SUPERFICIES, TEXTO, CasoDeAceite,
+                   blocos, caminhos_do_sistema, caso, casos_b1, inventario, itens, json_de, le, marca, mensagens,
                    rollout_de_thread, sha256, traduz_resposta, troca_codigo, usuario)
 
 MARCAS = ["regras_de_escrita", "modelos", "decisoes", "funcoes", "pendencias", "handoff_anterior", "trecho_novo"]
@@ -86,8 +86,13 @@ VARIAVEIS_DO_GROK = ("GROK_VOICE_MODE", "GROK_WORKFLOWS", "GROK_BACKEND_SEARCH",
                      "GROK_LSP_TOOLS", "GROK_MANAGED_MCP_GATEWAY_TOOLS_ENABLED")
 REGRAS_DO_AGY = {"permissions": {"deny": ["read_file(*)", "write_file(*)", "command(*)", "mcp(*)", "read_url(*)",
                                           "execute_url(*)"]}}
-CONFIG_CODEX = ("model_reasoning_effort=high", "web_search=disabled", "project_doc_max_bytes=0",
-                "memories.use_memories=false", "memories.generate_memories=false")
+CONFIG_CODEX = ("web_search=disabled", "project_doc_max_bytes=0", "memories.use_memories=false",
+                "memories.generate_memories=false")
+# Modelo e esforço trocados em `config.json` (C23, J22), com nomes sintéticos que nenhuma ferramenta tem.
+REDATORES_TROCADOS = {"anthropic": ("claude", "claude-modelo-sintetico", "medium"),
+                      "openai": ("codex", "gpt-modelo-sintetico", "low"),
+                      "xai": ("grok", "grok-modelo-sintetico", "xhigh"),
+                      "google": ("agy", "gemini-modelo-sintetico", None)}
 DESLIGADOS_CODEX = ("hooks", "plugins", "apps", "multi_agent", "browser_use", "computer_use", "image_generation",
                     "shell_tool", "unified_exec")
 DATA_DA_RODADA = r"\d{4}-\d{2}-\d{2} \d{2}:\d{2} \+00:00"
@@ -97,6 +102,11 @@ def casos_com_resposta():
     """Casos B1 com resposta do redator para a 1ª rodada (S1 e S2 herdados; S3 a S5 capturados em U1, com respostas
     escritas à mão em U2 pelo Anexo B, B4)."""
     return [n for n in casos_b1() if caso(n).get("resposta")]
+
+
+LISTA_PARCIAL = re.compile(r"(?m)^(?:Lista parcial: \d+ de \d+ itens\. Os demais continuam valendo e podem ser citados "
+                           r"pelo identificador\.|Partial list: \d+ of \d+ items\. The others remain valid and can be "
+                           r"cited by identifier\.)$")
 
 
 def casos_com_segunda_rodada():
@@ -266,7 +276,8 @@ class Redator(CasoDeAceite):
     # --- R29 -------------------------------------------------------------------------------------------------------
     def test_R29_envia_so_o_trecho_novo_e_os_documentos_atuais(self):
         """T29: a entrada segue o Anexo D, traz só o trecho novo e, na 2ª rodada, o documento 7 anterior, as decisões
-        vigentes, as funções da conversa e as pendências abertas completas, inclusive de outra conversa."""
+        vigentes, as funções da conversa e as pendências abertas sem situação e intervalo, inclusive de outra
+        conversa. Abaixo do teto, nenhuma linha de lista parcial."""
         for nome in casos_com_segunda_rodada():
             with self.subTest(caso=nome):
                 amb, c = self.instala_e_roda(nome, "R29")
@@ -335,15 +346,49 @@ class Redator(CasoDeAceite):
                                      "R29: dados de controle em <decisoes> ou <funcoes>")
                 pendencias = marca(entrada, "pendencias") or ""
                 for presente in ("PD1-" + c.codigo, "PD1-aaaa9999", "Revisar o relatório.",
-                                 "- %s: " % TEXTO["recomendacao"]):
-                    self.assertIn(presente, pendencias, "R29: <pendencias> completas")
-                self.assertNotIn("PD2-aaaa9999", pendencias, "R29: pendência encerrada")
+                                 "- %s: " % TEXTO["recomendacao"], "- %s: " % TEXTO["origem"]):
+                    self.assertIn(presente, pendencias, "R29: <pendencias>")
+                for ausente in ("PD2-aaaa9999", "- %s: " % TEXTO["situacao"], "- %s: " % TEXTO["intervalo"]):
+                    self.assertNotIn(ausente, pendencias, "R29: pendência encerrada, situação ou intervalo")
+                self.assertNotRegex(entrada, LISTA_PARCIAL, "R29: aviso de lista parcial abaixo do teto")
+
+    def test_R29_acima_do_teto_vai_a_fila_com_aviso(self):
+        """T29: acima do teto do Anexo D (metade do orçamento quando ele é menor), as listas trazem primeiro os itens
+        da conversa da rodada e depois os movidos por último, dentro do teto, com a linha de lista parcial antes de
+        <decisoes>; os itens de fora continuam no documento 4."""
+        nome = casos_com_segunda_rodada()[0]
+        amb, c = self.instala_e_roda(nome, "R29")
+        outra = c.d(2).parent.parent / "2026-03-01-aaaa9999"
+        outra.mkdir()
+        blocos = ["## M%d-aaaa9999 · 2026-03-01 10:%02d +00:00 · Claude\n<!-- registros: r%d r%d -->\n\nTexto %d.\n"
+                  % (n, n, n, n, n) for n in range(1, 41)]
+        (outra / c.d(2).name).write_text("# x · aaaa9999\n\n" + "\n".join(blocos), encoding="utf-8")
+        for n in range(1, 41):
+            acrescenta_item(amb.d(4), item_md("D%d-aaaa9999" % n, ("Decisão antiga número %d. " % n) * 40,
+                                              "M%d-aaaa9999" % n, TEXTO["vigente"], "M%d-aaaa9999 a M%d-aaaa9999" % (n, n)))
+        antes = le(amb.d(4))
+        amb.acrescenta_segunda_rodada(c)
+        r = amb.rodada(c, respostas=[amb.resposta(c.caso["resposta_segunda_rodada"], conversa=c)],
+                       extra={"HOPPER_DOCUMENTATION_ORCAMENTO": "60000"})
+        self.sucesso(r, "R29")
+        entrada = corpo_da_entrada(amb.chamadas()[1]["stdin"])
+        self.assertRegex(entrada, LISTA_PARCIAL.pattern + r"\n<decisoes>", "R29: aviso antes de <decisoes>")
+        listas = sum(len(marca(entrada, m) or "") for m in ("decisoes", "funcoes", "pendencias"))
+        self.assertLessEqual(listas, 30000, "R29: listas acima do teto")
+        decisoes = marca(entrada, "decisoes") or ""
+        for presente in ("D1-" + c.codigo, "D40-aaaa9999"):
+            self.assertIn("### %s\n" % presente, decisoes, "R29: item da conversa ou movido por último")
+        self.assertNotIn("### D1-aaaa9999\n", decisoes, "R29: item movido há mais tempo")
+        self.assertLess(decisoes.index("D39-aaaa9999"), decisoes.index("D40-aaaa9999"),
+                        "R29: itens na ordem do documento")
+        self.assertIn("### D1-aaaa9999\n", le(amb.d(4)), "R29: item de fora apagado")
+        self.assertTrue(le(amb.d(4)).startswith(antes.rstrip("\n")[:200]), "R29: documento 4 reescrito")
 
     # --- R30 -------------------------------------------------------------------------------------------------------
-    def confere_comando(self, amb, c, chamada, requisito="R30"):
+    def confere_comando(self, amb, c, chamada, requisito="R30", modelo=None, esforco=ESFORCO):
         argv = chamada["argv"]
         f = c.fabricante
-        modelo = MODELOS[f]
+        modelo = modelo or MODELOS[f]
         temporaria = Path(chamada["cwd"])
         self.assertIn(amb.dados, temporaria.parents, requisito + ": pasta do redator fora da pasta de dados")
         self.assertEqual(chamada["arquivos_na_pasta"], [], requisito + ": pasta do redator não estava vazia")
@@ -353,7 +398,7 @@ class Redator(CasoDeAceite):
         instrucao = TEXTO["instrucao"].format(ferramenta=c.ferramenta) if TEXTO["instrucao"] else None
         if f == "anthropic":
             self.assertEqual(argv[0], "-p", requisito)
-            for nome, valor in (("--model", modelo), ("--effort", ESFORCO), ("--tools", ""),
+            for nome, valor in (("--model", modelo), ("--effort", esforco), ("--tools", ""),
                                 ("--output-format", "json")):
                 self.assertEqual(opcao(argv, nome), valor, requisito + ": " + nome)
             for nome in ("--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence",
@@ -377,14 +422,14 @@ class Redator(CasoDeAceite):
             self.assertEqual(opcao(argv, "-s"), "read-only", requisito)
             self.assertEqual(Path(opcao(argv, "-C") or "."), temporaria, requisito + ": -C")
             config = [s.replace('"', "").replace("'", "").replace(" ", "") for s in todas(argv, "-c")]
-            for par in CONFIG_CODEX:
+            for par in CONFIG_CODEX + ("model_reasoning_effort=" + esforco,):
                 self.assertIn(par, config, requisito)
             for recurso in DESLIGADOS_CODEX:
                 self.assertTrue(any(argv[i:i + 2] == ["--disable", recurso] for i in range(len(argv) - 1)),
                                 requisito + ": recurso ativo " + recurso)
         elif f == "xai":
             self.assertEqual(argv[0], "-p", requisito)
-            for nome, valor in (("-m", modelo), ("--effort", ESFORCO), ("--output-format", "json"), ("--tools", ""),
+            for nome, valor in (("-m", modelo), ("--effort", esforco), ("--output-format", "json"), ("--tools", ""),
                                 ("--permission-mode", "dontAsk")):
                 self.assertEqual(opcao(argv, nome), valor, requisito + ": " + nome)
             for nome in ("--disable-web-search", "--no-subagents"):
@@ -472,6 +517,36 @@ class Redator(CasoDeAceite):
                                         for l in amb.rpc()), "R30")
         for f in ("anthropic", "openai", "xai", "google"):
             self.assertIn(f, fabricantes, "R30: falta caso B1 com resposta do redator para o fabricante " + f)
+
+    def test_R30_modelo_e_esforco_de_config(self):
+        """T30 e C23: com `redatores` em `config.json`, o comando de cada fabricante leva o modelo e o esforço trocados,
+        e a linha "Redator" do documento 7 mostra o modelo pedido, sem aviso de outro modelo. O `agy` não tem opção
+        de esforço."""
+        feitos = set()
+        for nome in casos_com_resposta():
+            f = SUPERFICIES[caso(nome)["superficie"]]["fabricante"]
+            if f in feitos:
+                continue
+            feitos.add(f)
+            with self.subTest(caso=nome):
+                amb = self.novo_ambiente()
+                c = amb.instala(nome)
+                executavel, modelo, esforco = REDATORES_TROCADOS[f]
+                # A rodada regrava `config.json` com o limite baixo a partir de `config_padrao`.
+                amb.config_padrao["redatores"] = {executavel: dict({"modelo": modelo},
+                                                                   **({"esforco": esforco} if esforco else {}))}
+                self.sucesso(amb.rodada(c, respostas=[amb.resposta(c.caso["resposta"], conversa=c)]), "R30")
+                chamada = self.chamada_unica(amb, "R30")
+                self.confere_comando(amb, c, chamada, modelo=modelo, esforco=esforco or ESFORCO)
+                if f == "google":
+                    self.assertNotIn("--effort", chamada["argv"], "R30: o agy não tem opção de esforço")
+                linha = [l for l in self.documento(c.d(7)).splitlines() if l.startswith("- %s: " % TEXTO["redator"])]
+                self.assertEqual(len(linha), 1, "C23: linha Redator")
+                self.assertIn(modelo, linha[0], "C23: linha Redator com o modelo trocado")
+                if esforco and f != "openai":
+                    self.assertIn(TEXTO["linha_redator"].format(modelo=modelo, esforco=esforco), linha[0], "C23")
+                self.assertFalse(linha[0].endswith(TEXTO["outro_modelo"]), "C24: o modelo trocado não é outro modelo")
+        self.assertEqual(feitos, set(REDATORES_TROCADOS), "R30: falta caso B1 de algum fabricante")
 
     def test_R30_recusa_redator_com_skill_ou_servidor_mcp_ativo(self):
         """T30, decisão C03 do openai 2.1.0: se a skill ou o servidor MCP continua ligado, a rodada falha sem chamar
@@ -670,8 +745,10 @@ class Redator(CasoDeAceite):
                                                              TEXTO["redator_sem_modelo"].format(modelo=MODELOS[f])))
                     self.assertEqual(escrita.get("modelos"), {MODELOS[f]: TEXTO["nao_informado"]}, "R32")
                     continue
-                self.assertEqual(linha[0], "- %s: %s" % (TEXTO["redator"], TEXTO["linha_redator"].format(
-                    modelo=MODELOS[f], esforco=ESFORCO)), "R32")
+                # O `agy` não tem opção de esforço: a linha traz só o modelo, que já tem o nível no nome (J22).
+                pedido = MODELOS[f] if f == "google" else TEXTO["linha_redator"].format(modelo=MODELOS[f],
+                                                                                         esforco=ESFORCO)
+                self.assertEqual(linha[0], "- %s: %s" % (TEXTO["redator"], pedido), "R32")
                 self.assertFalse(escrita.get("outro_modelo"), "R32")
                 self.assertEqual(escrita.get("modelos"), {MODELOS[f]: 100}, "R32")
                 amb = self.novo_ambiente()
@@ -680,8 +757,8 @@ class Redator(CasoDeAceite):
                 self.assertTrue(c.d(3).is_file() and c.d(7).is_file(), "R32: resposta de outro modelo descartada")
                 linha = [l for l in self.documento(c.d(7)).splitlines() if l.startswith("- %s: " % TEXTO["redator"])]
                 self.assertEqual(len(linha), 1, "R32")
-                self.assertIn(TEXTO["linha_redator"].format(modelo="modelo-diferente-do-pedido", esforco=ESFORCO),
-                              linha[0], "R32")
+                self.assertIn("modelo-diferente-do-pedido" if f == "google" else TEXTO["linha_redator"].format(
+                    modelo="modelo-diferente-do-pedido", esforco=ESFORCO), linha[0], "R32")
                 self.assertTrue(linha[0].endswith(TEXTO["outro_modelo"]), "R32: aviso de outro modelo")
                 escrita = self.ultima_escrita(amb, c, "R32")
                 self.assertIs(escrita.get("outro_modelo"), True, "R32")

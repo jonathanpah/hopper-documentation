@@ -554,9 +554,9 @@ def mensagens_da_copia(registros, ctx):
 # ---------------------------------------------------------------------------------------------------------------------
 # Redator `grok -p` (Anexo D, C10, J12).
 # ---------------------------------------------------------------------------------------------------------------------
-def comando_do_redator(exe, modelo, instrucao, esquema, arquivos, temporaria):
+def comando_do_redator(exe, modelo, esforco, instrucao, esquema, arquivos, temporaria):
     """A instrução e o esquema vão na entrada (Anexo D): a instrução de sistema não valeu na prova 2."""
-    argv = [exe, "-p", "-m", modelo, "--effort", N.ESFORCO, "--disable-web-search", "--no-subagents",
+    argv = [exe, "-p", "-m", modelo, "--effort", esforco, "--disable-web-search", "--no-subagents",
             "--output-format", "json", "--tools", "", "--disallowed-tools", NOMES_DO_SERVICO,
             "--disallowed-tools", IDENTIFICADORES]
     for regra in REGRAS_DENY:

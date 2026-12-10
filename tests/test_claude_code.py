@@ -105,30 +105,30 @@ class Redator(unittest.TestCase):
         """R32: o objeto vem de `structured_output` e os tokens por modelo de `modelUsage`."""
         objeto = {"nada_relevante": True}
         codigo, saida = self.envelope("anthropic.json", **{"{{OBJETO}}": objeto, "{{TOKENS}}": 100})
-        saida = saida.replace("{{MODELO}}", N.MODELOS["anthropic"])
-        resposta, modelos, tentativas = CLAUDE.interpretar_saida(codigo, saida, "", "", N.MODELOS["anthropic"])
+        saida = saida.replace("{{MODELO}}", N.REDATORES["claude"]["modelo"])
+        resposta, modelos, tentativas = CLAUDE.interpretar_saida(codigo, saida, "", "", N.REDATORES["claude"]["modelo"])
         self.assertEqual(resposta, objeto)
-        self.assertEqual(modelos, {N.MODELOS["anthropic"]: 100})
+        self.assertEqual(modelos, {N.REDATORES["claude"]["modelo"]: 100})
         # Modelo informado em `modelUsage` sem `outputTokens`: tokens `None`, não o texto de modelo não informado.
         envelope = json.loads(saida)
-        envelope["modelUsage"] = {N.MODELOS["anthropic"]: {"inputTokens": 3}}
-        self.assertEqual(CLAUDE.interpretar_saida(codigo, json.dumps(envelope), "", "", N.MODELOS["anthropic"])[1],
-                         {N.MODELOS["anthropic"]: None})
+        envelope["modelUsage"] = {N.REDATORES["claude"]["modelo"]: {"inputTokens": 3}}
+        self.assertEqual(CLAUDE.interpretar_saida(codigo, json.dumps(envelope), "", "", N.REDATORES["claude"]["modelo"])[1],
+                         {N.REDATORES["claude"]["modelo"]: None})
 
     def test_u2028_no_texto_nao_parte_a_saida(self):
         """R30: U+2028 cru dentro de um texto do JSON não parte a saída, mesmo com outra linha antes dela, e a resposta
         válida vale."""
         objeto = {"nada_relevante": True, "t": "x\u2028y"}
         codigo, saida = self.envelope("anthropic.json", **{"{{OBJETO}}": objeto, "{{TOKENS}}": 100})
-        saida = "aviso\n" + saida.replace("{{MODELO}}", N.MODELOS["anthropic"]).replace("\\u2028", "\u2028")
+        saida = "aviso\n" + saida.replace("{{MODELO}}", N.REDATORES["claude"]["modelo"]).replace("\\u2028", "\u2028")
         self.assertIn("\u2028", saida)
-        self.assertEqual(CLAUDE.interpretar_saida(codigo, saida, "", "", N.MODELOS["anthropic"])[0], objeto)
+        self.assertEqual(CLAUDE.interpretar_saida(codigo, saida, "", "", N.REDATORES["claude"]["modelo"])[0], objeto)
 
     def test_erro_de_login(self):
         """R44: sem login, a falha traz o texto do erro da ferramenta."""
         codigo, saida = self.envelope("anthropic-erro-login.json")
         with self.assertRaises(N.Falha) as erro:
-            CLAUDE.interpretar_saida(codigo, saida, "", "", N.MODELOS["anthropic"])
+            CLAUDE.interpretar_saida(codigo, saida, "", "", N.REDATORES["claude"]["modelo"])
         self.assertIn("Not logged in · Please run /login", str(erro.exception))
 
     def test_ambiente_e_comando(self):
@@ -139,7 +139,7 @@ class Redator(unittest.TestCase):
         self.assertEqual(sorted(CLAUDE.VARIAVEIS_QUE_FICAM), ["CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CONFIG_DIR"])
         self.assertEqual(sorted(ambiente), sorted(list(CLAUDE.VARIAVEIS_QUE_FICAM) + ["HOME"]
                                                   + list(CLAUDE.VARIAVEIS_LIGADAS)))
-        argv = CLAUDE.comando_do_redator("/bin/claude", "m", "instrução", {"type": "object"}, "/tmp/x", "/tmp/y")
+        argv = CLAUDE.comando_do_redator("/bin/claude", "m", "high", "instrução", {"type": "object"}, "/tmp/x", "/tmp/y")
         self.assertEqual(argv[1], "-p")
         self.assertEqual(argv[argv.index("--tools") + 1], "")
 

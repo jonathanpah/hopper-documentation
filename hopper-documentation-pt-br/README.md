@@ -28,12 +28,14 @@ docs-by-hopper-documentation/
 - O **documento 7** é o handoff, reescrito inteiro a cada rodada. A linha "Redator" diz qual modelo escreveu e avisa quando a ferramenta informa um modelo diferente do pedido.
 - O **documento 1** lista as conversas da pasta e diz o que ler para continuar cada uma.
 
-| Ferramenta | Modelo que escreve os documentos 3 a 7 |
+| Ferramenta | Modelo padrão que escreve os documentos 3 a 7 |
 | --- | --- |
-| Claude Code | `claude-sonnet-5-5`, pelo `claude` |
-| Codex | `gpt-6-luna`, pelo `codex exec` |
-| Grok Build | `grok-4.6`, pelo `grok` |
+| Claude Code | `claude-sonnet-5-5`, esforço `high`, pelo `claude` |
+| Codex | `gpt-6-luna`, esforço `high`, pelo `codex exec` |
+| Grok Build | `grok-4.6`, esforço `high`, pelo `grok` |
 | Antigravity | `gemini-4-hydrogen-high`, pelo `agy` |
+
+Para usar outro modelo ou outro esforço, use o campo `redatores` de `config.json` (veja [Configuração](#configuração)).
 
 ## Como roda
 
@@ -88,19 +90,21 @@ python3 "$PACOTE/skills/hopper-documentation/scripts/hopper_documentation.py" co
 
 ## Configuração
 
-A pasta de dados fica em `~/.local/state/hopper-documentation/`, ou em `$XDG_STATE_HOME/hopper-documentation/` quando essa variável existe. A variável `HOPPER_DOCUMENTATION_DADOS`, quando existe, escolhe outra pasta e vale antes das 2. Ela precisa existir também no ambiente em que a ferramenta roda o gatilho. Quando o gatilho roda sem ela, como pode acontecer em um app aberto fora do terminal, os gatilhos gravam na pasta padrão, e o comando `config` mostra `nunca` no último gatilho da ferramenta. O arquivo `config.json` dessa pasta aceita 3 campos, todos opcionais.
+A pasta de dados fica em `~/.local/state/hopper-documentation/`, ou em `$XDG_STATE_HOME/hopper-documentation/` quando essa variável existe. A variável `HOPPER_DOCUMENTATION_DADOS`, quando existe, escolhe outra pasta e vale antes das 2. Ela precisa existir também no ambiente em que a ferramenta roda o gatilho. Quando o gatilho roda sem ela, como pode acontecer em um app aberto fora do terminal, os gatilhos gravam na pasta padrão, e o comando `config` mostra `nunca` no último gatilho da ferramenta. O arquivo `config.json` dessa pasta aceita 4 campos, todos opcionais.
 
 ```json
 {
   "limite_tokens": 150000,
   "limites_por_pasta": {"/Users/user/projetos/relatorio": 300000},
-  "executaveis": {"claude": "/opt/homebrew/bin/claude"}
+  "executaveis": {"claude": "/opt/homebrew/bin/claude"},
+  "redatores": {"claude": {"modelo": "claude-opus-5-5", "esforco": "medium"}}
 }
 ```
 
 - `limite_tokens`: volume pendente, em tokens estimados, que dispara a rodada. Um limite maior faz menos chamadas ao modelo, com documentos atualizados com menos frequência.
 - `limites_por_pasta`: limite de uma pasta de projeto e das subpastas dela, com o caminho absoluto, sem `~`. Vale a pasta mais longa que contém o projeto.
 - `executaveis`: caminho de `claude`, `codex`, `grok` ou `agy`. Use quando o gatilho roda sem o `PATH` do terminal e o comando `config` mostra `não encontrado`.
+- `redatores`: modelo e esforço que escrevem os documentos 3 a 7 em cada ferramenta (`claude`, `codex`, `grok` ou `agy`). Informe só o que quer trocar, e o resto fica no padrão. O `agy` aceita só `modelo`, porque o nível de esforço faz parte do nome do modelo. Use um nome que a ferramenta aceite. Com um nome que ela não conhece, a rodada falha com o motivo da ferramenta, e o programa não troca de modelo sozinho.
 
 Um valor novo vale a partir da verificação seguinte. Um campo inválido volta ao valor padrão, e o motivo fica no registro de verificações.
 

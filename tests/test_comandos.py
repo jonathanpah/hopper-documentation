@@ -422,7 +422,33 @@ class PedidoEConfig(unittest.TestCase):
         self.assertEqual(linhas[0], N.T["config_dados"] + str(amb.dados))
         self.assertEqual(linhas[1], N.T["config_limite"].format(pasta=amb.projeto, n=2000))
         self.assertIn(N.T["config_executavel"].format(nome="claude") + str(amb.bin / "claude"), linhas)
-        self.assertEqual(len(linhas), 2 + len(N.EXECUTAVEIS) + len(N.ORDEM_DAS_SUPERFICIES))
+        self.assertEqual(len(linhas), 2 + 2 * len(N.EXECUTAVEIS) + len(N.ORDEM_DAS_SUPERFICIES))
+
+    def test_modelo_e_esforco_do_redator_em_config(self):
+        """C23: `redatores` troca o modelo e o esforço de 1 ferramenta e mantém o padrão das outras; o esforço do agy
+        e um valor inválido voltam ao padrão, e o comando `config` mostra os valores efetivos e os motivos."""
+        amb = Ambiente(self)
+        (amb.dados / "config.json").write_text(json.dumps({"redatores": {
+            "claude": {"modelo": "claude-opus-5-5", "esforco": "medium"}, "agy": {"esforco": "high"},
+            "codex": {"modelo": "-x"}}}), encoding="utf-8")
+        linhas = amb.rodar("config").stdout.splitlines()
+        linha = N.T["linha_redator"]
+        self.assertIn(N.T["config_redator"].format(nome="claude") + linha.format(modelo="claude-opus-5-5",
+                                                                               esforco="medium"), linhas)
+        self.assertIn(N.T["config_redator"].format(nome="codex") + linha.format(modelo="gpt-6-luna", esforco="high"),
+                      linhas)
+        self.assertIn(N.T["config_redator"].format(nome="agy") + "gemini-4-hydrogen-high", linhas)
+        for campo in ("redatores.agy.esforco", "redatores.codex.modelo"):
+            self.assertIn(N.T["config_motivo"] + N.T["motivo_config"].format(campo=campo), linhas)
+        (amb.dados / "config.json").write_text(json.dumps({"limite_tokens": 1000, "redatores": {
+            "claude": {"modelo": "claude-opus-5-5", "esforco": "medium"}}}), encoding="utf-8")
+        amb.verificar(amb.entrada(), REDATOR_ASSUNTO=N.T["assunto"], REDATOR_MODELOS="claude-opus-5-5")
+        argv = amb.chamadas_feitas()[0]["argv"]
+        self.assertEqual(argv[argv.index("--model") + 1], "claude-opus-5-5")
+        self.assertEqual(argv[argv.index("--effort") + 1], "medium")
+        pasta = amb.projeto / N.PASTA_DOC / N.T["conversas"] / ("2026-03-14-" + CODIGO)
+        self.assertIn("- %s: %s" % (N.T["redator"], linha.format(modelo="claude-opus-5-5", esforco="medium")),
+                      (pasta / N.T["d7"]).read_text(encoding="utf-8").splitlines())
 
     def test_comando_desconhecido_nao_sai_com_2(self):
         """C31: comando desconhecido sai com 1, nunca com 2."""

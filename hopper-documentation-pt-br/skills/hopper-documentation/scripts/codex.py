@@ -521,7 +521,7 @@ def mensagens_da_copia(registros, ctx):
 # Redator `codex exec` (Anexo D, R30, decisão C03 do openai 2.1.0).
 # ---------------------------------------------------------------------------------------------------------------------
 def opcoes_do_redator():
-    opcoes = ["-c", f'model_reasoning_effort="{N.ESFORCO}"', "-c", 'web_search="disabled"',
+    opcoes = ["-c", 'web_search="disabled"',
               "-c", "project_doc_max_bytes=0", "-c", "memories.use_memories=false",
               "-c", "memories.generate_memories=false"]
     for recurso in DESLIGADOS:
@@ -592,7 +592,7 @@ def desligar_skills_e_mcp(exe, temporaria, pasta):
     return extra
 
 
-def comando_do_redator(exe, modelo, instrucao, esquema, arquivos, temporaria):
+def comando_do_redator(exe, modelo, esforco, instrucao, esquema, arquivos, temporaria):
     """O esquema e a resposta ficam fora da pasta temporária, que fica vazia (R31)."""
     temporaria = os.path.realpath(temporaria)
     extra = desligar_skills_e_mcp(exe, temporaria, arquivos)
@@ -600,7 +600,8 @@ def comando_do_redator(exe, modelo, instrucao, esquema, arquivos, temporaria):
     with open(caminho_do_esquema, "w", encoding="utf-8") as arquivo:
         json.dump(esquema, arquivo, ensure_ascii=False)
     return ([exe, "exec", "--ephemeral", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check",
-             "-s", "read-only", "-C", temporaria, "-m", modelo] + opcoes_do_redator() + extra +
+             "-s", "read-only", "-C", temporaria, "-m", modelo, "-c", f'model_reasoning_effort="{esforco}"'] +
+            opcoes_do_redator() + extra +
             ["--json", "--output-schema", caminho_do_esquema, "-o", os.path.join(arquivos, "resposta.json"), "-"])
 
 

@@ -33,16 +33,25 @@ INICIO = time.monotonic()
 LANGUAGE = "pt-br"
 VERSAO = "3.0.0"
 PASTA_DOC = "docs-by-hopper-documentation"
-ESFORCO = "high"
 LIMITE_PADRAO = 150000
 TOKENS_POR_IMAGEM = 5000
 LIMITE_DA_PARTE = 300000
 FOLGA_DA_ENTRADA = 2000
 LIMITE_DO_ALVO = 120
 TAMANHO_DO_REGISTRO = 5 * 1024 * 1024
-MODELOS = {"anthropic": "claude-sonnet-5-5", "openai": "gpt-6-luna", "xai": "grok-4.6",
-           "google": "gemini-4-hydrogen-high"}
+# Modelo e esforço padrão do redator de cada ferramenta. Para trocar, use a chave "redatores" de config.json, por
+# exemplo {"redatores": {"claude": {"modelo": "claude-opus-5-5", "esforco": "medium"}}}. O agy não tem opção de
+# esforço: o nível faz parte do nome do modelo.
+REDATORES = {"claude": {"modelo": "claude-sonnet-5-5", "esforco": "high"},
+             "codex": {"modelo": "gpt-6-luna", "esforco": "high"},
+             "grok": {"modelo": "grok-4.6", "esforco": "high"},
+             "agy": {"modelo": "gemini-4-hydrogen-high", "esforco": None}}
+RE_NOME_DE_MODELO = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:\[\]-]*")
 ORCAMENTOS = {"anthropic": 600000, "openai": 600000, "google": 180000, "xai": 90000}
+# Caracteres das listas de itens na entrada. Em pastas reais grandes, 80 mil entregou ao redator 95% dos itens antigos
+# que ele usou; no Grok Build, que divide a rodada em mais partes, 30 mil perdeu menos de 2 pontos contra 35 mil e
+# cortou 10% dos caracteres enviados.
+TETOS_DAS_LISTAS = {"anthropic": 80000, "openai": 80000, "google": 80000, "xai": 30000}
 SUPERFICIES = {
     "claude-code": {"ferramenta": "Claude Code", "fabricante": "anthropic", "executavel": "claude", "divisor": 2.2,
                     "autor": "Claude", "modulo": "claude_code"},
@@ -110,10 +119,13 @@ TEXTOS = {
                       "de escrita e os modelos enviados. Responda só com o objeto JSON do esquema."),
         "responda": "Responda só com o objeto JSON do esquema.",
         "primeira_linha": "Ferramenta: {ferramenta}. Conversa: {conversa}. Código: {codigo}. Intervalo: {intervalo}.",
+        "lista_parcial": ("Lista parcial: {n} de {total} itens. Os demais continuam valendo e podem ser citados pelo "
+                          "identificador."),
         "tarefa": ("Tarefa: escreva o bloco do documento 3 para o intervalo, os itens novos, as mudanças de situação e o "
                    "documento 7 completo. Use N1, N2… para itens novos."),
         "linha_redator": "{modelo}, esforço {esforco}", "outro_modelo": "(outro modelo escreveu parte do texto)",
         "nao_informado": "não informado", "redator_sem_modelo": "{modelo} (modelo pedido, não informado pela ferramenta)",
+        "config_redator": "Redator {nome}: ", "config_motivo": "Configuração: ",
         "pedido": "Pedido registrado. A documentação desta conversa roda no fim desta resposta.",
         "pedido_conversa": "Pedido registrado para a conversa {codigo}. A documentação roda no fim desta resposta.",
         "busca_nenhuma": "nenhuma conversa com o código {codigo}",
@@ -201,10 +213,12 @@ TEXTOS = {
                       "Follow the writing rules and the templates sent. Answer only with the JSON object of the schema."),
         "responda": "Answer only with the JSON object of the schema.",
         "primeira_linha": "Tool: {ferramenta}. Conversation: {conversa}. Code: {codigo}. Range: {intervalo}.",
+        "lista_parcial": "Partial list: {n} of {total} items. The others remain valid and can be cited by identifier.",
         "tarefa": ("Task: write the document 3 block for the range, the new items, the status changes and the complete "
                    "document 7. Use N1, N2… for new items."),
         "linha_redator": "{modelo}, effort {esforco}", "outro_modelo": "(another model wrote part of the text)",
         "nao_informado": "not informed", "redator_sem_modelo": "{modelo} (requested model, not reported by the tool)",
+        "config_redator": "Writer {nome}: ", "config_motivo": "Configuration: ",
         "pedido": "Request recorded. This conversation is documented at the end of this response.",
         "pedido_conversa": "Request recorded for conversation {codigo}. It is documented at the end of this response.",
         "busca_nenhuma": "no conversation with code {codigo}",
@@ -559,7 +573,8 @@ def trava_da_pasta(pasta_doc):
 # ---------------------------------------------------------------------------------------------------------------------
 def configuracao():
     """Valores de config.json, com o padrão no lugar de cada valor inválido, e os motivos dos valores inválidos."""
-    valores = {"limite_tokens": LIMITE_PADRAO, "limites_por_pasta": {}, "executaveis": {}}
+    valores = {"limite_tokens": LIMITE_PADRAO, "limites_por_pasta": {}, "executaveis": {},
+               "redatores": {nome: dict(padrao) for nome, padrao in REDATORES.items()}}
     motivos = []
     arquivo = pasta_de_dados() / "config.json"
     if not arquivo.is_file():
@@ -600,6 +615,20 @@ def configuracao():
                     motivos.append(T["motivo_config"].format(campo="executaveis"))
         else:
             motivos.append(T["motivo_config"].format(campo="executaveis"))
+    if "redatores" in lido:
+        if isinstance(lido["redatores"], dict):
+            for nome, escolha in lido["redatores"].items():
+                if nome not in REDATORES or not isinstance(escolha, dict):
+                    motivos.append(T["motivo_config"].format(campo=f"redatores.{nome}"))
+                    continue
+                for campo, valor in escolha.items():
+                    aceito = campo == "modelo" or (campo == "esforco" and REDATORES[nome]["esforco"] is not None)
+                    if aceito and isinstance(valor, str) and RE_NOME_DE_MODELO.fullmatch(valor):
+                        valores["redatores"][nome][campo] = valor
+                    else:
+                        motivos.append(T["motivo_config"].format(campo=f"redatores.{nome}.{campo}"))
+        else:
+            motivos.append(T["motivo_config"].format(campo="redatores"))
     return valores, list(dict.fromkeys(motivos))
 
 
@@ -1478,23 +1507,51 @@ def situacao_do_bloco(bloco):
     return m.group(1).strip() if m else ""
 
 
-def lista_para_o_redator(caminho, tipo, codigo):
-    """Decisões vigentes e funções desta conversa só com o texto; pendências abertas completas (Anexo D)."""
-    _, blocos = blocos_de_itens(ler(caminho))
-    saida = []
-    for item_id, bloco in blocos:
-        situacao = situacao_do_bloco(bloco)
-        if tipo == "D" and not situacao.startswith(T["situacoes"]["D"][0]):
-            continue
-        if tipo == "F" and not item_id.endswith("-" + codigo):
-            continue
-        if tipo == "PD" and not situacao.startswith(T["situacoes"]["PD"][0]):
-            continue
-        if tipo == "PD":
-            saida.append(bloco)
-        else:
-            saida.append(f"### {item_id}\n" + "\n".join(texto_sem_controle(bloco)))
-    return "\n\n".join(saida)
+def horas_das_mensagens(pasta_doc):
+    """Código da conversa e hora de cada mensagem gravada nos documentos 2 da pasta, pelo identificador."""
+    saida = {}
+    for caminho in (Path(pasta_doc) / T["conversas"]).glob("*/" + T["d2"]):
+        for m in Documento2(caminho).mensagens():
+            data = ler_data(m["hora"])
+            saida[f"M{m['n']}-{m['codigo']}"] = (m["codigo"], data.timestamp() if data else 0.0)
+    return saida
+
+
+def listas_para_o_redator(pasta_doc, codigo, teto, medida, horas):
+    """Blocos `decisoes`, `funcoes` e `pendencias` da entrada (Anexo D): decisões vigentes e funções concluídas desta
+    conversa só com o texto, e pendências abertas sem a situação e o intervalo. Quando não cabem no teto, a fila põe
+    na frente os itens movidos nesta conversa e depois os movidos por último, para no 1º que não cabe e avisa que a
+    lista é parcial. O último movimento é a hora da mensagem mais recente citada na origem ou na situação do item."""
+    docs = documentos_da_pasta(pasta_doc)
+    fora_das_pendencias = tuple(f"- {T[k]}: " for k in ("situacao", "intervalo"))
+    movimento = tuple(f"- {T[k]}: " for k in ("origem", "situacao"))
+    abertos = []
+    for tipo in ("D", "F", "PD"):
+        _, blocos = blocos_de_itens(ler(docs[tipo]))
+        for item_id, bloco in blocos:
+            if not situacao_do_bloco(bloco).startswith(T["situacoes"][tipo][0]):
+                continue
+            if tipo == "F" and not item_id.endswith("-" + codigo):
+                continue
+            if tipo == "PD":
+                texto = "\n".join(l for l in bloco.split("\n") if not l.startswith(fora_das_pendencias))
+            else:
+                texto = f"### {item_id}\n" + "\n".join(texto_sem_controle(bloco))
+            linhas = " ".join(l for l in bloco.split("\n") if l.startswith(movimento))
+            citadas = [horas[r] for r in RE_REFERENCIA.findall(linhas) if r in horas]
+            nesta = any(c == codigo for c, _ in citadas)
+            abertos.append({"tipo": tipo, "texto": texto, "chave": (not nesta, -max((h for _, h in citadas), default=0))})
+    total = sum(medida(i["texto"] + "\n\n") for i in abertos)
+    if total > teto:
+        usado = 0
+        for i in sorted(abertos, key=lambda i: i["chave"]):
+            usado += medida(i["texto"] + "\n\n")
+            if usado > teto:
+                break
+            i["vai"] = True
+    enviados = [i for i in abertos if total <= teto or i.get("vai")]
+    aviso = T["lista_parcial"].format(n=len(enviados), total=len(abertos)) + "\n" if len(enviados) < len(abertos) else ""
+    return aviso, {tipo: "\n\n".join(i["texto"] for i in enviados if i["tipo"] == tipo) for tipo in ("D", "F", "PD")}
 
 
 def raiz_da_skill():
@@ -1505,15 +1562,15 @@ def arquivo_da_skill(nome):
     return ler(raiz_da_skill() / nome).strip()
 
 
-def entrada_do_redator(ctx, pasta, intervalo, trecho):
-    docs = documentos_da_pasta(ctx.pasta_doc)
+def entrada_do_redator(ctx, pasta, intervalo, listas, trecho):
+    aviso, itens = listas
     return (T["primeira_linha"].format(ferramenta=ctx.ferramenta, conversa=ctx.conversa, codigo=ctx.codigo,
                                        intervalo=intervalo) + "\n"
             f"<regras_de_escrita>\n{arquivo_da_skill(T['regras'])}\n</regras_de_escrita>\n"
             f"<modelos>\n{arquivo_da_skill(T['modelos'])}\n</modelos>\n"
-            f"<decisoes>\n{lista_para_o_redator(docs['D'], 'D', ctx.codigo)}\n</decisoes>\n"
-            f"<funcoes>\n{lista_para_o_redator(docs['F'], 'F', ctx.codigo)}\n</funcoes>\n"
-            f"<pendencias>\n{lista_para_o_redator(docs['PD'], 'PD', ctx.codigo)}\n</pendencias>\n"
+            f"{aviso}<decisoes>\n{itens['D']}\n</decisoes>\n"
+            f"<funcoes>\n{itens['F']}\n</funcoes>\n"
+            f"<pendencias>\n{itens['PD']}\n</pendencias>\n"
             f"<handoff_anterior>\n{ler(pasta / T['d7']).strip()}\n</handoff_anterior>\n"
             f"<trecho_novo>\n{trecho.strip()}\n</trecho_novo>\n{T['tarefa']}\n")
 
@@ -1699,22 +1756,32 @@ def modelos_da_linha(modelos):
     return [m for m, _ in contados] + sem_tokens or sorted(modelos)
 
 
+def redator(ctx):
+    """Modelo e esforço do redator da superfície: os de config.json ou, sem eles, os padrões."""
+    return ctx.config["redatores"][SUPERFICIES[ctx.superficie]["executavel"]]
+
+
+def descricao_do_redator(modelo, esforco):
+    return T["linha_redator"].format(modelo=modelo, esforco=esforco) if esforco else modelo
+
+
 def linha_do_redator(ctx, modelos):
-    pedido = MODELOS[ctx.fabricante]
+    pedido = redator(ctx)
     if not modelos:
-        return T["linha_redator"].format(modelo=pedido, esforco=ESFORCO)
-    if set(modelos) == {pedido} and isinstance(modelos[pedido], str):
-        return T["redator_sem_modelo"].format(modelo=pedido)
-    usados = modelos_da_linha(modelos)
-    texto = "; ".join(T["linha_redator"].format(modelo=m, esforco=ESFORCO) for m in usados)
+        return descricao_do_redator(pedido["modelo"], pedido["esforco"])
+    if set(modelos) == {pedido["modelo"]} and isinstance(modelos[pedido["modelo"]], str):
+        return T["redator_sem_modelo"].format(modelo=pedido["modelo"])
+    texto = "; ".join(descricao_do_redator(m, pedido["esforco"]) for m in modelos_da_linha(modelos))
     if outro_modelo(ctx, modelos):
         texto += " " + T["outro_modelo"]
     return texto
 
 
 def outro_modelo(ctx, modelos):
-    pedido = MODELOS[ctx.fabricante]
-    return any(m != pedido for m in modelos_da_linha(modelos or {}))
+    """Um modelo informado que não contém o nome pedido. Pelo "contém", um apelido em config.json, como "sonnet",
+    vale para o nome completo que a ferramenta informa."""
+    pedido = redator(ctx)["modelo"]
+    return any(pedido not in m for m in modelos_da_linha(modelos or {}))
 
 
 def gravar_documento_7(ctx, pasta, ultima, resposta, mapa, modelos):
@@ -1804,13 +1871,13 @@ def chamar_redator(ctx, entrada):
     exe = executavel(nome, ctx.config)
     if not exe:
         raise Falha(T["motivo_executavel"].format(nome=nome))
-    modelo = MODELOS[ctx.fabricante]
+    modelo, esforco = redator(ctx)["modelo"], redator(ctx)["esforco"]
     instrucao = T["instrucao"].format(ferramenta=ctx.ferramenta)
     temporaria = tempfile.mkdtemp(prefix="redator-", dir=str(subpasta("temporarios")))
     arquivos = temporaria + "-arquivos"
     os.mkdir(arquivos, 0o700)
     try:
-        argv = ctx.adaptador.comando_do_redator(exe, modelo, instrucao, ESQUEMA_RODADA, arquivos, temporaria)
+        argv = ctx.adaptador.comando_do_redator(exe, modelo, esforco, instrucao, ESQUEMA_RODADA, arquivos, temporaria)
         ambiente = dict(os.environ)
         ambiente["HOPPER_DOCUMENTATION_RUN"] = "1"
         ambiente = ctx.adaptador.ambiente_do_redator(ambiente)
@@ -1974,14 +2041,16 @@ def escrever(ctx):
     limite_da_parte = inteiro_do_ambiente("HOPPER_DOCUMENTATION_LIMITE_DA_PARTE", LIMITE_DA_PARTE)
     modelos_total, observacoes = {}, []
     executavel_usado, tentativas, resumo = "", "", ""
+    teto = min(TETOS_DAS_LISTAS[ctx.fabricante], orcamento // 2)
     with trava_da_pasta(ctx.pasta_doc):
-        documentos_2 = (Path(ctx.pasta_doc) / T["conversas"]).glob("*/" + T["d2"])
-        de_outras = {f"M{m['n']}-{m['codigo']}" for caminho in documentos_2 for m in Documento2(caminho).mensagens()
-                     if m["codigo"] != ctx.codigo}
+        horas = horas_das_mensagens(ctx.pasta_doc)
+    de_outras = {m for m, (codigo, _) in horas.items() if codigo != ctx.codigo}
     restantes = list(novas)
     while restantes:
         with trava_da_pasta(ctx.pasta_doc):
-            vazia = entrada_do_redator(ctx, pasta, intervalo_de(ctx.codigo, restantes[0]["n"], restantes[-1]["n"]), "")
+            listas = listas_para_o_redator(ctx.pasta_doc, ctx.codigo, teto, medida, horas)
+            vazia = entrada_do_redator(ctx, pasta, intervalo_de(ctx.codigo, restantes[0]["n"], restantes[-1]["n"]),
+                                       listas, "")
             sobra = medida_da_entrada(ctx.adaptador.entrada_completa(
                 vazia, T["instrucao"].format(ferramenta=ctx.ferramenta), ESQUEMA_RODADA))
             espaco = orcamento - sobra - FOLGA_DA_ENTRADA
@@ -2002,7 +2071,7 @@ def escrever(ctx):
             if medida(trecho) > espaco:
                 trecho = cortar_na_medida(trecho, espaco, medida)
                 observacoes.append(T["obs_cortada"].format(mensagem=f"M{a}-{ctx.codigo}"))
-            entrada = entrada_do_redator(ctx, pasta, intervalo, trecho)
+            entrada = entrada_do_redator(ctx, pasta, intervalo, listas, trecho)
             itens_existentes = {i["id"] for i in todos_os_itens(ctx.pasta_doc)}
             # Das outras conversas, vale toda mensagem gravada; desta, só as que o redator já viu.
             mensagens_existentes = de_outras | {f"M{m['n']}-{ctx.codigo}" for m in gravadas if m["n"] <= b}
@@ -2413,14 +2482,18 @@ def ultimos_gatilhos():
 
 def comando_config(opcoes):
     pasta = opcoes.get("--pasta") or os.getcwd()
-    config, _ = configuracao()
+    config, motivos = configuracao()
     linhas = [T["config_dados"] + str(pasta_de_dados()),
               T["config_limite"].format(pasta=pasta, n=limite_efetivo(pasta, config))]
     for nome in EXECUTAVEIS:
         linhas.append(T["config_executavel"].format(nome=nome) + (executavel(nome, config) or T["config_nao_encontrado"]))
+    for nome in EXECUTAVEIS:
+        escolha = config["redatores"][nome]
+        linhas.append(T["config_redator"].format(nome=nome) + descricao_do_redator(escolha["modelo"], escolha["esforco"]))
     ultimos = ultimos_gatilhos()
     for superficie in ORDEM_DAS_SUPERFICIES:
         linhas.append(T["config_gatilho"].format(superficie=superficie) + (ultimos.get(superficie) or T["config_nunca"]))
+    linhas += [T["config_motivo"] + motivo for motivo in motivos]
     print("\n".join(linhas))
     return 0
 

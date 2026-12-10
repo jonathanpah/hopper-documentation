@@ -210,8 +210,8 @@ def mensagens_da_copia(registros, ctx):
 # ---------------------------------------------------------------------------------------------------------------------
 # Redator `agy` (Anexo D, C10; revisão de U1, item 6: `-p ""` e entrada em stream-json).
 # ---------------------------------------------------------------------------------------------------------------------
-def comando_do_redator(exe, modelo, instrucao, esquema, arquivos, temporaria):
-    """O arquivo de regras fica na pasta de arquivos da chamada, dentro da pasta de dados e fora da pasta temporária."""
+def comando_do_redator(exe, modelo, _esforco, instrucao, esquema, arquivos, temporaria):
+    """O `agy` não tem opção de esforço; o nível faz parte do nome do modelo. O arquivo de regras fica na pasta de arquivos da chamada, dentro da pasta de dados e fora da pasta temporária."""
     regras = f"{arquivos}/regras-agy.json"
     with open(regras, "w", encoding="utf-8") as arquivo:
         json.dump(REGRAS_DO_REDATOR, arquivo, ensure_ascii=False)

@@ -2,7 +2,7 @@
 
 O programa grava os cabeçalhos, os títulos dos blocos e os identificadores finais. Você escreve o conteúdo. Use `N1`, `N2`… para os itens novos em qualquer campo; o programa troca essas referências pelos identificadores finais.
 
-A mensagem traz só o que você precisa ver dos documentos 4, 5 e 6. No bloco `decisoes` vêm só as decisões vigentes, com o texto inteiro e sem os dados de controle. No bloco `funcoes` vêm só as funções implementadas desta conversa. No bloco `pendencias` vêm só as pendências abertas, completas. Os itens que não aparecem continuam nos documentos e podem ser citados pelo identificador.
+A mensagem traz só o que você precisa ver dos documentos 4, 5 e 6. No bloco `decisoes` vêm só as decisões vigentes, com o texto inteiro e sem os dados de controle. No bloco `funcoes` vêm só as funções implementadas desta conversa. No bloco `pendencias` vêm só as pendências abertas, sem a situação e o intervalo. Em uma pasta grande, as listas podem vir parciais, com os itens movidos por último, e uma linha antes do bloco `decisoes` avisa. Os itens que não aparecem continuam valendo nos documentos e podem ser citados pelo identificador.
 
 Cite só mensagens do trecho novo ou anteriores a ele e itens existentes na pasta. Use `N1`, `N2`… para itens novos desta resposta. Para falar do que vem depois do trecho novo, escreva sem identificador.
 
@@ -45,7 +45,7 @@ Escrever a spec do modelo de 7 documentos.
 - Intervalo da rodada: M56-e4bad083 a M80-e4bad083
 ```
 
-Antes de criar uma decisão, procure no bloco `decisoes` uma decisão com o mesmo sentido. Se ela existir, cite a existente e não crie outra. Se a decisão nova muda uma existente, crie a nova e marque a antiga como `substituída por N<n>` em `mudancas`.
+Antes de criar uma decisão, procure no bloco `decisoes` uma decisão com o mesmo sentido. Se ela existir, cite a existente e não crie outra. Com a lista parcial, se o trecho novo citar pelo identificador uma decisão que não está no bloco, use esse identificador. Se a decisão nova muda uma existente, crie a nova e marque a antiga como `substituída por N<n>` em `mudancas`.
 
 Para mudar a situação de um item que já existe, inclusive de outra conversa da mesma pasta, use `mudancas`, com o identificador, a situação nova e a origem. A origem de um item novo ou de uma mudança é uma mensagem do trecho novo ou um item existente, nunca uma mensagem de um trecho anterior.
 

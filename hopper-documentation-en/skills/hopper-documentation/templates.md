@@ -2,7 +2,7 @@
 
 The program writes the headers, the block titles and the final identifiers. You write the content. Use `N1`, `N2`… for new items in any field; the program replaces those references with the final identifiers.
 
-The message brings only what you need to see from documents 4, 5 and 6. The `decisoes` block brings only the decisions in force, with the full text and without the control data. The `funcoes` block brings only the implemented functions of this conversation. The `pendencias` block brings only the open pending items, in full. The items that do not appear stay in the documents and can be cited by their identifier.
+The message brings only what you need to see from documents 4, 5 and 6. The `decisoes` block brings only the decisions in force, with the full text and without the control data. The `funcoes` block brings only the implemented functions of this conversation. The `pendencias` block brings only the open pending items, without the status and the range. In a large folder, the lists can be partial, with the items moved most recently, and a line before the `decisoes` block says so. The items that do not appear remain valid in the documents and can be cited by their identifier.
 
 Cite only messages from the new segment or before it and items that exist in the folder. Use `N1`, `N2`… for new items in this response. To discuss what comes after the new segment, write without an identifier.
 
@@ -45,7 +45,7 @@ Write the spec of the 7-document model.
 - Run range: M56-e4bad083 a M80-e4bad083
 ```
 
-Before creating a decision, look in the `decisoes` block for a decision with the same meaning. If it exists, cite the existing one and do not create another. If the new decision changes an existing one, create the new one and mark the old one as `replaced by N<n>` in `mudancas`.
+Before creating a decision, look in the `decisoes` block for a decision with the same meaning. If it exists, cite the existing one and do not create another. With a partial list, if the new segment cites by identifier a decision that is not in the block, use that identifier. If the new decision changes an existing one, create the new one and mark the old one as `replaced by N<n>` in `mudancas`.
 
 To change the status of an item that already exists, including one from another conversation of the same folder, use `mudancas`, with the identifier, the new status and the source. The source of a new item or a change is a message from the new segment or an existing item, never a message from an earlier segment.
 

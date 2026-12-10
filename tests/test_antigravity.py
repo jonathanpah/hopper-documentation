@@ -190,7 +190,7 @@ class Redator(unittest.TestCase):
         arquivos, temporaria = self.pasta / "redator-1-arquivos", self.pasta / "redator-1"
         arquivos.mkdir()
         temporaria.mkdir()
-        argv = AGY.comando_do_redator("/bin/agy", "gemini-4-hydrogen-high", "instrução", {"type": "object"},
+        argv = AGY.comando_do_redator("/bin/agy", "gemini-4-hydrogen-high", None, "instrução", {"type": "object"},
                                       str(arquivos), str(temporaria))
         self.assertEqual(argv[:8], ["/bin/agy", "-p", "", "--input-format", "stream-json", "--output-format",
                                     "stream-json", "--model"])

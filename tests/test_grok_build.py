@@ -363,7 +363,7 @@ class Redator(unittest.TestCase):
     def test_comando_ambiente_e_entrada(self):
         """Anexo D, C10: as opções e as 2 listas da `p2d-final`, as 6 variáveis e a entrada com a instrução, o
         esquema e a frase final."""
-        argv = GROK.comando_do_redator("/bin/grok", "grok-4.6", "instrução", {"type": "object"}, "/a", "/t")
+        argv = GROK.comando_do_redator("/bin/grok", "grok-4.6", "high", "instrução", {"type": "object"}, "/a", "/t")
         self.assertEqual(argv[:12], ["/bin/grok", "-p", "-m", "grok-4.6", "--effort", "high", "--disable-web-search",
                                      "--no-subagents", "--output-format", "json", "--tools", ""])
         self.assertEqual(argv[-2:], ["--permission-mode", "dontAsk"])

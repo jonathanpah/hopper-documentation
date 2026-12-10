@@ -28,12 +28,14 @@ docs-by-hopper-documentation/
 - **Document 7** is the handoff, rewritten in full on each run. The "Writer" line says which model wrote it and warns when the tool reports a model other than the one requested.
 - **Document 1** lists the conversations in the folder and says what to read to continue each one.
 
-| Tool | Model that writes documents 3 to 7 |
+| Tool | Default model that writes documents 3 to 7 |
 | --- | --- |
-| Claude Code | `claude-sonnet-5-5`, through `claude` |
-| Codex | `gpt-6-luna`, through `codex exec` |
-| Grok Build | `grok-4.6`, through `grok` |
+| Claude Code | `claude-sonnet-5-5`, effort `high`, through `claude` |
+| Codex | `gpt-6-luna`, effort `high`, through `codex exec` |
+| Grok Build | `grok-4.6`, effort `high`, through `grok` |
 | Antigravity | `gemini-4-hydrogen-high`, through `agy` |
+
+To use another model or effort, use the `redatores` field in `config.json` (see [Configuration](#configuration)).
 
 ## How it runs
 
@@ -88,19 +90,21 @@ python3 "$PACKAGE/skills/hopper-documentation/scripts/hopper_documentation.py" c
 
 ## Configuration
 
-The data folder is `~/.local/state/hopper-documentation/`, or `$XDG_STATE_HOME/hopper-documentation/` when that variable is set. The `HOPPER_DOCUMENTATION_DADOS` variable, when set, picks another folder and takes precedence over both. It must also be set in the environment where the tool runs the hook. When the hook runs without it, as can happen in an app opened outside the terminal, the hooks write to the default folder, and the `config` command shows `never` as the tool's last hook. The `config.json` file in that folder accepts 3 fields, all optional.
+The data folder is `~/.local/state/hopper-documentation/`, or `$XDG_STATE_HOME/hopper-documentation/` when that variable is set. The `HOPPER_DOCUMENTATION_DADOS` variable, when set, picks another folder and takes precedence over both. It must also be set in the environment where the tool runs the hook. When the hook runs without it, as can happen in an app opened outside the terminal, the hooks write to the default folder, and the `config` command shows `never` as the tool's last hook. The `config.json` file in that folder accepts 4 fields, all optional.
 
 ```json
 {
   "limite_tokens": 150000,
   "limites_por_pasta": {"/Users/user/projects/report": 300000},
-  "executaveis": {"claude": "/opt/homebrew/bin/claude"}
+  "executaveis": {"claude": "/opt/homebrew/bin/claude"},
+  "redatores": {"claude": {"modelo": "claude-opus-5-5", "esforco": "medium"}}
 }
 ```
 
 - `limite_tokens`: pending volume, in estimated tokens, that starts a run. A higher limit makes fewer model calls, with documents updated less often.
 - `limites_por_pasta`: limit for a project folder and its subfolders, with the absolute path, without `~`. The longest folder that contains the project applies.
 - `executaveis`: path of `claude`, `codex`, `grok` or `agy`. Use it when the hook runs without the terminal's `PATH` and the `config` command shows `not found`.
+- `redatores`: model (`modelo`) and effort (`esforco`) that write documents 3 to 7 in each tool (`claude`, `codex`, `grok` or `agy`). Give only what you want to change, and the rest keeps the default. `agy` accepts only `modelo`, because the effort level is part of the model name. Use a name the tool accepts. With a name it does not know, the run fails with the tool's reason, and the program does not switch models on its own.
 
 A new value applies from the next check. An invalid field falls back to the default value, and the reason goes to the check log.
 
