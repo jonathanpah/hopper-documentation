@@ -23,7 +23,7 @@ Registro durável da execução da spec (`SPEC.md`, decisão C21). Só dados sin
 
 ## Próximo passo
 
-Pela sessão do MacBook: atualizar as instalações pelo Anexo H ("Atualizar durante U9") para o commit da limpeza do código, conferir os arquivos instalados por SHA-256 e seguir com S4, o restante de S5, o Orca e os apps quando os acessos de tela estiverem liberados.
+Pela sessão do MacBook: seguir com S4, o restante de S5, o Orca e os apps quando os acessos de tela estiverem liberados. As instalações das 2 contas estão no commit 2ed539e, o da limpeza do código, conferidas por SHA-256 em 2026-12-10 (`verificacoes.md`).
 
 ## Pendências para a U10
 
