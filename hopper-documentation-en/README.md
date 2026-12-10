@@ -108,7 +108,7 @@ The data folder is `~/.local/state/hopper-documentation/`, or `$XDG_STATE_HOME/h
 
 A new value applies from the next check. An invalid field falls back to the default value, and the reason goes to the check log.
 
-The data folder also keeps the logs `verificacoes.jsonl` (1 line per check, with the volume and the result) and `rodadas.jsonl` (1 line per step of each run, with result and reason). The subfolders keep the hook inputs (`entradas`), the state of each conversation (`conversas`), the raw output of each model call (`saidas`), temporary files (`temporarios`), the locks (`travas`) and the validated answer of each run, which completes an interrupted write (`diarios`).
+The data folder also keeps the logs `verificacoes.jsonl` (1 line per check, with the volume and the result) and `rodadas.jsonl` (1 line per step of each run, with result and reason). The subfolders keep the hook inputs (`entradas`), the state of each conversation (`conversas`), the raw output of the 200 most recent runs (`saidas`), temporary files (`temporarios`), the locks (`travas`) and the validated answer of each run, which completes an interrupted write (`diarios`).
 
 ## Privacy
 

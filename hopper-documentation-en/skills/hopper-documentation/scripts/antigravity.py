@@ -1,5 +1,8 @@
 """Adaptador do Antigravity (S5): lê o `transcript_full.jsonl` de `transcriptPath` (C13), copia as mensagens (Anexo B)
-e chama o redator `agy` (Anexo D, com a revisão de U1, item 6, em execucao/decisoes.md)."""
+e chama o redator `agy` sem janela, com a entrada em stream-json (Anexo D).
+
+O núcleo passa a si mesmo por `configurar`. Ele roda como __main__, e importá-lo daqui criaria uma 2ª cópia do módulo,
+com outro estado."""
 import json
 import re
 
@@ -11,8 +14,8 @@ MARCAS_COM_CONTEUDO = re.compile(
 MARCAS_SEM_CONTEUDO = re.compile(r"</?(?:user_query|USER_REQUEST)>")
 # Campo da entrada de uma chamada de comando, como `run_command` (caso B1 de S5).
 CAMPO_DO_COMANDO = "CommandLine"
-# Texto de recusa no resultado de uma chamada. Inferido do Codex (`aborted by user`), sem recusa capturada no
-# Antigravity; U9 confere com o Antigravity real (decisão de U7 em execucao/decisoes.md).
+# Texto de recusa no resultado de uma chamada. Nenhuma recusa real do Antigravity foi capturada; as palavras vêm do
+# texto do Codex (`aborted by user`).
 RECUSA = re.compile(r"\b(?:rejected|declined|denied|aborted|canceled|cancelled)\b.{0,40}\buser\b"
                     r"|\buser\b.{0,40}\b(?:rejected|declined|denied|aborted|canceled|cancelled)\b", re.I | re.S)
 # Regras do redator (Anexo D, prova 2): nenhuma ferramenta de leitura, gravação, comando, MCP ou rede.
@@ -82,7 +85,7 @@ def pedidos_da_parte(registros):
     """Pedidos de C09 nas chamadas de comando das linhas PLANNER_RESPONSE. Os resultados (linhas GENERIC) seguem a
     ordem das chamadas da linha anterior, como no caso B1 de S5 (passo 3, com 3 chamadas e 3 resultados): o resultado
     de ordem k é o da chamada k, e os que sobram ficam com a última. A chamada cujo resultado traz a recusa do usuário
-    não conta. A ligação pela ordem é inferida; U9 confere com o Antigravity real."""
+    não conta. O histórico não liga o resultado à chamada, e a ligação pela ordem vem dos históricos capturados."""
     pedidos, atuais = [], []
 
     def fecha():
@@ -208,7 +211,8 @@ def mensagens_da_copia(registros, ctx):
 
 
 # ---------------------------------------------------------------------------------------------------------------------
-# Redator `agy` (Anexo D, C10; revisão de U1, item 6: `-p ""` e entrada em stream-json).
+# Redator `agy` (Anexo D, C10). O `agy` lê `-p` como opção com valor e recusa `agy -p --model …`; por isso a chamada
+# usa `-p ""` e manda a entrada como 1 evento de stream-json.
 # ---------------------------------------------------------------------------------------------------------------------
 def comando_do_redator(exe, modelo, _esforco, instrucao, esquema, arquivos, temporaria):
     """O `agy` não tem opção de esforço; o nível faz parte do nome do modelo. O arquivo de regras fica na pasta de arquivos da chamada, dentro da pasta de dados e fora da pasta temporária."""
@@ -230,8 +234,8 @@ def entrada_completa(entrada, instrucao, esquema):
 
 
 def tamanho_da_entrada(entrada):
-    """Orçamento do google (revisão de U1, item 6): conta o evento inteiro como vai ao `agy`, em bytes UTF-8. U1 provou
-    que 184.049 bytes chegam inteiros e viu o corte perto de 191 KB; 180 mil bytes ficam dentro do provado."""
+    """Orçamento do google: conta o evento inteiro como vai ao `agy`, em bytes UTF-8. Um evento de 184.049 bytes
+    chegou inteiro, e um maior foi cortado perto de 191 KB; 180 mil bytes ficam dentro do provado."""
     return len(entrada.encode("utf-8"))
 
 

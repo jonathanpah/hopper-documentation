@@ -14,20 +14,26 @@ Comandos (C31):
   pedido [--conversa <c>]    confirma o pedido de documentação; a verificação do fim do turno faz a rodada
   config [--pasta <p>]       mostra a pasta de dados, o limite, os executáveis e o último gatilho de cada superfície
 """
+import base64
+import copy
+import datetime as dt
+import fcntl
+import hashlib
+import importlib
+import json
+import math
+import os
+import re
+import shutil
+import signal
+import subprocess
 import sys
+import tempfile
+import time
+from pathlib import Path
 
+# Os adaptadores são importados da pasta do plugin, que fica igual aos arquivos publicados, sem __pycache__.
 sys.dont_write_bytecode = True
-
-import base64  # noqa: E402
-import datetime as dt  # noqa: E402
-import fcntl  # noqa: E402
-import hashlib  # noqa: E402
-import json  # noqa: E402
-import math  # noqa: E402
-import os  # noqa: E402
-import re  # noqa: E402
-import time  # noqa: E402
-from pathlib import Path  # noqa: E402
 
 INICIO = time.monotonic()
 LANGUAGE = "en"
@@ -37,8 +43,11 @@ LIMITE_PADRAO = 150000
 TOKENS_POR_IMAGEM = 5000
 LIMITE_DA_PARTE = 300000
 FOLGA_DA_ENTRADA = 2000
+# Menor espaço, em caracteres, que sobra para o trecho novo depois das partes fixas da entrada.
+MENOR_TRECHO = 200
 LIMITE_DO_ALVO = 120
 TAMANHO_DO_REGISTRO = 5 * 1024 * 1024
+SAIDAS_GUARDADAS = 200
 # Modelo e esforço padrão do redator de cada ferramenta. Para trocar, use a chave "redatores" de config.json, por
 # exemplo {"redatores": {"claude": {"modelo": "claude-opus-5-5", "esforco": "medium"}}}. O agy não tem opção de
 # esforço: o nível faz parte do nome do modelo.
@@ -47,6 +56,9 @@ REDATORES = {"claude": {"modelo": "claude-sonnet-5-5", "esforco": "high"},
              "grok": {"modelo": "grok-4.6", "esforco": "high"},
              "agy": {"modelo": "gemini-4-hydrogen-high", "esforco": None}}
 RE_NOME_DE_MODELO = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:\[\]-]*")
+# Rodadas seguidas de 1 verificação, quando as linhas gravadas durante a rodada trazem outro pedido. O limite impede
+# um laço sem fim.
+RODADAS_POR_VERIFICACAO = 4
 ORCAMENTOS = {"anthropic": 600000, "openai": 600000, "google": 180000, "xai": 90000}
 # Caracteres das listas de itens na entrada. Em pastas reais grandes, 80 mil entregou ao redator 95% dos itens antigos
 # que ele usou; no Grok Build, que divide a rodada em mais partes, 30 mil perdeu menos de 2 pontos contra 35 mil e
@@ -71,6 +83,11 @@ EXPRESSAO_DO_PEDIDO = re.compile(r"hopper_documentation\.py[\"']?\s+pedido")
 CODIGO_DO_PEDIDO = re.compile(r"--conversa(?:\s+|=)[\"']?([^\s\"'`;)}\]\\]+)")
 RE_UUID_NO_FIM = re.compile(r"([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\.jsonl(?:\.zst)?$")
 RE_CONVERSA = re.compile(r"[A-Za-z0-9._:-]{1,200}")
+# Identificadores dos documentos: M<n>-<código> para mensagens e D, F ou PD<n>-<código> para itens.
+CODIGO = r"[A-Za-z0-9-]+"
+MENSAGEM = rf"M\d+-{CODIGO}"
+ORIGEM = rf"{MENSAGEM}(?: a {MENSAGEM})?"
+ITEM = rf"(?:D|F|PD)\d+-{CODIGO}"
 
 # Resultados do registro de verificações: texto fixo nos 2 pacotes (Anexo E).
 V_OK, V_SEM_LINHAS, V_ANDAMENTO, V_IGNORADA = "ok", "sem linhas novas", "em andamento", "ignorada"
@@ -460,13 +477,14 @@ def nome_seguro(texto):
 
 
 def gravar_atomico(caminho, conteudo):
-    """Grava por arquivo temporário na mesma pasta e renomeação."""
-    import tempfile
+    """Grava por arquivo temporário na mesma pasta e renomeação, com o conteúdo no disco antes da troca."""
     caminho = Path(caminho)
     fd, temporario = tempfile.mkstemp(prefix="." + caminho.name + ".", suffix=".tmp", dir=str(caminho.parent))
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(conteudo)
+            f.flush()
+            os.fsync(f.fileno())
         os.replace(temporario, str(caminho))
     except BaseException:
         try:
@@ -505,10 +523,11 @@ def anexar(nome, valor):
 
 
 def linhas_do_registro(*nomes):
+    """Objetos JSON dos registros da pasta de dados, na ordem dos arquivos. Ler não cria a pasta."""
     saida = []
     for nome in nomes:
         try:
-            with (dados() / nome).open(encoding="utf-8", errors="replace") as f:
+            with (pasta_de_dados() / nome).open(encoding="utf-8", errors="replace") as f:
                 for linha in f:
                     try:
                         valor = json.loads(linha)
@@ -516,7 +535,7 @@ def linhas_do_registro(*nomes):
                         continue
                     if isinstance(valor, dict):
                         saida.append(valor)
-        except (OSError, DadosIndisponiveis):
+        except OSError:
             continue
     return saida
 
@@ -589,46 +608,34 @@ def configuracao():
     def inteiro(v):
         return isinstance(v, int) and not isinstance(v, bool) and v > 0
 
-    for chave in lido:
-        if chave not in valores:
-            motivos.append(T["motivo_config"].format(campo=chave))
-    if "limite_tokens" in lido:
-        if inteiro(lido["limite_tokens"]):
-            valores["limite_tokens"] = lido["limite_tokens"]
-        else:
-            motivos.append(T["motivo_config"].format(campo="limite_tokens"))
-    if "limites_por_pasta" in lido:
-        if isinstance(lido["limites_por_pasta"], dict):
-            for pasta, limite in lido["limites_por_pasta"].items():
-                if isinstance(pasta, str) and os.path.isabs(pasta) and inteiro(limite):
-                    valores["limites_por_pasta"][pasta] = limite
+    def invalido(campo):
+        motivos.append(T["motivo_config"].format(campo=campo))
+
+    aceita = {"limites_por_pasta": lambda pasta, limite: os.path.isabs(pasta) and inteiro(limite),
+              "executaveis": lambda _nome, caminho: isinstance(caminho, str) and caminho != ""}
+    for chave, valor in lido.items():
+        if chave == "limite_tokens" and inteiro(valor):
+            valores[chave] = valor
+        elif chave in aceita and isinstance(valor, dict):
+            for nome, item in valor.items():
+                if aceita[chave](nome, item):
+                    valores[chave][nome] = item
                 else:
-                    motivos.append(T["motivo_config"].format(campo="limites_por_pasta"))
-        else:
-            motivos.append(T["motivo_config"].format(campo="limites_por_pasta"))
-    if "executaveis" in lido:
-        if isinstance(lido["executaveis"], dict):
-            for nome, caminho in lido["executaveis"].items():
-                if isinstance(caminho, str) and caminho:
-                    valores["executaveis"][nome] = caminho
-                else:
-                    motivos.append(T["motivo_config"].format(campo="executaveis"))
-        else:
-            motivos.append(T["motivo_config"].format(campo="executaveis"))
-    if "redatores" in lido:
-        if isinstance(lido["redatores"], dict):
-            for nome, escolha in lido["redatores"].items():
+                    invalido(chave)
+        elif chave == "redatores" and isinstance(valor, dict):
+            for nome, escolha in valor.items():
                 if nome not in REDATORES or not isinstance(escolha, dict):
-                    motivos.append(T["motivo_config"].format(campo=f"redatores.{nome}"))
+                    invalido(f"redatores.{nome}")
                     continue
-                for campo, valor in escolha.items():
-                    aceito = campo == "modelo" or (campo == "esforco" and REDATORES[nome]["esforco"] is not None)
-                    if aceito and isinstance(valor, str) and RE_NOME_DE_MODELO.fullmatch(valor):
-                        valores["redatores"][nome][campo] = valor
+                for campo, texto in escolha.items():
+                    # O agy não tem opção de esforço: o nível faz parte do nome do modelo.
+                    padrao = REDATORES[nome].get(campo)
+                    if padrao is not None and isinstance(texto, str) and RE_NOME_DE_MODELO.fullmatch(texto):
+                        valores[chave][nome][campo] = texto
                     else:
-                        motivos.append(T["motivo_config"].format(campo=f"redatores.{nome}.{campo}"))
+                        invalido(f"redatores.{nome}.{campo}")
         else:
-            motivos.append(T["motivo_config"].format(campo="redatores"))
+            invalido(chave)
     return valores, list(dict.fromkeys(motivos))
 
 
@@ -722,7 +729,10 @@ def identificar(valor):
 
 
 def carregar_adaptador(superficie):
-    import importlib
+    """Módulo da ferramenta. Ele lê o histórico (`ler`, `registros_da_copia`, `mensagens_da_copia`) e monta a chamada
+    do redator (`comando_do_redator`, `ambiente_do_redator`, `entrada_completa`, `interpretar_saida`). Quando a entrada
+    vai ao redator em outra forma, como o evento JSON do Antigravity, ele também mede a entrada (`tamanho_da_entrada`,
+    `tamanho_no_texto`); sem essas 2 funções, vale o número de caracteres."""
     pasta = str(Path(__file__).resolve().parent)
     if pasta not in sys.path:
         sys.path.insert(0, pasta)
@@ -1145,7 +1155,7 @@ def pasta_da_conversa(pasta_doc, codigo):
 class Documento2:
     """Leitura do documento 2, que só recebe acréscimos (N01)."""
 
-    CABECALHO = re.compile(r"^## (M(\d+)-([A-Za-z0-9-]+)) · (.+?) · (.+)$")
+    CABECALHO = re.compile(rf"^## (M(\d+)-({CODIGO})) · (.+?) · (.+)$")
     REGISTROS = re.compile(r"^<!-- registros: (\S+) (\S+) -->$")
 
     def __init__(self, caminho):
@@ -1156,7 +1166,7 @@ class Documento2:
         """Mensagens já gravadas. Um cabeçalho de mensagem é uma linha `## M<n>-<código> · …` com o número seguinte e
         a linha do comentário de registros logo abaixo; uma linha `## ` dentro do texto não é cabeçalho."""
         linhas = self.texto.split("\n")
-        cabecalho = re.match(r"^# .* · ([A-Za-z0-9-]+)$", linhas[0]) if linhas else None
+        cabecalho = re.match(rf"^# .* · ({CODIGO})$", linhas[0]) if linhas else None
         codigo = cabecalho.group(1) if cabecalho else None
         inicios = []
         for i in range(len(linhas) - 1):
@@ -1283,17 +1293,17 @@ def copiar(ctx):
 # ---------------------------------------------------------------------------------------------------------------------
 # Documentos 3 a 7 (R29 a R44).
 # ---------------------------------------------------------------------------------------------------------------------
-RE_ITEM = re.compile(r"^### ((D|F|PD)(\d+)-([A-Za-z0-9-]+))$", re.M)
-RE_BLOCO = re.compile(r"^## M(\d+)-([A-Za-z0-9-]+) a M(\d+)-([A-Za-z0-9-]+)$", re.M)
+RE_ITEM = re.compile(rf"^### ((D|F|PD)(\d+)-({CODIGO}))$", re.M)
+RE_BLOCO = re.compile(rf"^## M(\d+)-({CODIGO}) a M(\d+)-({CODIGO})$", re.M)
 RE_REF = re.compile(r"(?<![A-Za-z0-9-])N(\d+)(?![A-Za-z0-9-])")
-RE_ID_ITEM = re.compile(r"^(D|F|PD)(\d+)-([A-Za-z0-9-]+)$")
-RE_INTERVALO = re.compile(r"^M(\d+)-([A-Za-z0-9-]+) a M(\d+)-([A-Za-z0-9-]+)$")
+RE_ID_ITEM = re.compile(rf"^(D|F|PD)(\d+)-({CODIGO})$")
+RE_INTERVALO = re.compile(rf"^M(\d+)-({CODIGO}) a M(\d+)-({CODIGO})$")
 # Fim de parágrafo do documento 3 (Anexo E e F3): só mensagens de origem, separadas por vírgula, entre parênteses.
-RE_ORIGEM_FINAL = re.compile(r"\((M\d+-[A-Za-z0-9-]+(?: a M\d+-[A-Za-z0-9-]+)?(?:, M\d+-[A-Za-z0-9-]+(?: a M\d+-[A-Za-z0-9-]+)?)*)\)$")
-RE_ORIGEM_MENSAGEM = re.compile(r"M\d+-[A-Za-z0-9-]+(?: a M\d+-[A-Za-z0-9-]+)?")
-RE_ORIGEM_ITEM = re.compile(r"(?:(?:D|F|PD)\d+-[A-Za-z0-9-]+|N\d+)")
+RE_ORIGEM_FINAL = re.compile(rf"\(({ORIGEM}(?:, {ORIGEM})*)\)$")
+RE_ORIGEM_MENSAGEM = re.compile(ORIGEM)
+RE_ORIGEM_ITEM = re.compile(rf"(?:{ITEM}|N\d+)")
 RE_PARENTESE_FINAL = re.compile(r"\(([^()]*)\)$")
-RE_REFERENCIA = re.compile(r"\b(?:M|D|F|PD)\d+-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*\b")
+RE_REFERENCIA = re.compile(rf"\b(?:M|D|F|PD)\d+-{CODIGO}\b")
 
 
 def intervalo_de(codigo, a, b):
@@ -1301,13 +1311,8 @@ def intervalo_de(codigo, a, b):
 
 
 def itens_de(texto):
-    saida, atual = [], None
-    for linha in texto.split("\n"):
-        m = RE_ITEM.match(linha)
-        if m:
-            atual = {"id": m.group(1), "tipo": m.group(2), "n": int(m.group(3)), "codigo": m.group(4), "texto": ""}
-            saida.append(atual)
-    return saida
+    return [{"id": m.group(1), "tipo": m.group(2), "n": int(m.group(3)), "codigo": m.group(4)}
+            for m in RE_ITEM.finditer(texto)]
 
 
 def todos_os_itens(pasta_doc):
@@ -1408,69 +1413,92 @@ def origens_finais_so_com_mensagens(texto):
     return "\n\n".join(paragrafos)
 
 
+def normalizar_resposta(resposta):
+    """Cópia da resposta com os ajustes que não pedem outra chamada: a lista de origens no fim dos parágrafos do
+    documento 3 e os campos de pendência vazios nos itens que não são pendências."""
+    resposta = copy.deepcopy(resposta)
+    if not resposta["nada_relevante"] and resposta["conversa_simplificada"].strip():
+        resposta["conversa_simplificada"] = origens_finais_so_com_mensagens(resposta["conversa_simplificada"])
+    for item in resposta["itens_novos"]:
+        if item["tipo"] != "PD":
+            item["recomendacao"], item["depende_de"] = "", ""
+    return resposta
+
+
+def problemas_do_documento_3(texto):
+    """Anexo E e F3: 1 linha de assunto no início e cada parágrafo seguinte terminado com as mensagens de origem."""
+    problemas = [] if texto.startswith(T["assunto"]) else [T["motivo_assunto"]]
+    if not texto.strip():
+        return problemas
+    paragrafos = paragrafos_do_documento_3(texto)
+    if len(paragrafos) < 2:
+        problemas.append(T["motivo_sem_paragrafo"])
+    seguintes = paragrafos[1:]
+    if any(paragrafo.startswith(T["assunto"]) for paragrafo in seguintes):
+        problemas.append(T["motivo_assunto_repetido"])
+    for paragrafo in seguintes:
+        if not paragrafo.startswith(T["assunto"]) and not RE_ORIGEM_FINAL.search(" ".join(paragrafo.split("\n"))):
+            problemas.append(T["motivo_paragrafo_origem"].format(inicio=paragrafo[:60]))
+    return problemas
+
+
+def problemas_de_origem(resposta, mensagens_validas, itens_existentes, refs):
+    problemas = []
+    for item in resposta["itens_novos"] + resposta["mudancas"]:
+        for origem in item["origem"]:
+            if not origem_valida(origem, mensagens_validas, itens_existentes, refs):
+                chave = "motivo_origem_fora" if re.fullmatch(ORIGEM, origem.strip()) else "motivo_origem"
+                problemas.append(T[chave].format(origem=origem))
+    if problemas and mensagens_validas:
+        ordenadas = sorted(mensagens_validas, key=lambda m: int(m.split("-", 1)[0][1:]))
+        problemas.append(T["regra_origem"].format(inicio=ordenadas[0], fim=ordenadas[-1]))
+    return problemas
+
+
+def referencias_inexistentes(resposta, permitidas, itens_existentes):
+    """Identificadores citados nos textos que não existem. Um item abaixo do maior número do tipo e da conversa
+    conta como existente, porque uma exclusão manual não invalida as citações dele."""
+    textos = [i[c] for i in resposta["itens_novos"] for c in ("texto", "situacao", "recomendacao", "depende_de")]
+    textos += [m["situacao"] for m in resposta["mudancas"]]
+    textos += [resposta["conversa_simplificada"], *resposta["handoff"].values()]
+    citadas = {r for texto in textos for r in RE_REFERENCIA.findall(texto)}
+    citadas.update("N" + n for texto in textos for n in RE_REF.findall(texto))
+    maiores = {}
+    for m in filter(None, map(RE_ID_ITEM.fullmatch, itens_existentes)):
+        chave = (m.group(1), m.group(3))
+        maiores[chave] = max(maiores.get(chave, 0), int(m.group(2)))
+    inexistentes = set()
+    for referencia in citadas - permitidas:
+        m = RE_ID_ITEM.fullmatch(referencia)
+        if not m or int(m.group(2)) > maiores.get((m.group(1), m.group(3)), -1):
+            inexistentes.add(referencia)
+    return inexistentes
+
+
 def validar_resposta(resposta, mensagens_validas, itens_existentes, mensagens_existentes):
-    """Confere o esquema completo e as regras do Anexo D antes do diário e da gravação."""
+    """Confere o esquema e as regras do Anexo D antes do diário e da gravação e devolve a resposta normalizada, sem
+    mudar a recebida. O problema que outra chamada pode corrigir levanta RespostaCorrigivel."""
     validar_esquema(resposta, ESQUEMA_RODADA)
     refs = {i["ref"] for i in resposta["itens_novos"]}
-    if len(refs) != len(resposta["itens_novos"]):
+    if len(refs) != len(resposta["itens_novos"]) or any(not i["texto"].strip() for i in resposta["itens_novos"]):
         raise Falha(T["motivo_esquema"])
-    for item in resposta["itens_novos"]:
-        if not item["texto"].strip():
-            raise Falha(T["motivo_esquema"])
-    problemas = []
+    resposta = normalizar_resposta(resposta)
     tipos = {i["ref"]: i["tipo"] for i in resposta["itens_novos"]}
-    for item in resposta["itens_novos"]:
-        if not situacao_permitida(item["tipo"], item["situacao"]):
-            problemas.append(T["motivo_situacao"].format(situacao=item["situacao"]))
+    problemas = [T["motivo_situacao"].format(situacao=i["situacao"]) for i in resposta["itens_novos"]
+                 if not situacao_permitida(i["tipo"], i["situacao"])]
     for mudanca in resposta["mudancas"]:
         alvo = mudanca["id"].strip()
         tipo = tipos.get(alvo)
         if alvo in itens_existentes:
-            m = re.match(r"^(PD|D|F)\d+-", alvo)
+            m = RE_ID_ITEM.match(alvo)
             tipo = m.group(1) if m else None
         if tipo and not situacao_permitida(tipo, mudanca["situacao"]):
             problemas.append(T["motivo_situacao"].format(situacao=mudanca["situacao"]))
-    if not resposta["nada_relevante"] and not resposta["conversa_simplificada"].startswith(T["assunto"]):
-        problemas.append(T["motivo_assunto"])
-    if not resposta["nada_relevante"] and resposta["conversa_simplificada"].strip():
-        resposta["conversa_simplificada"] = origens_finais_so_com_mensagens(resposta["conversa_simplificada"])
-        if len(paragrafos_do_documento_3(resposta["conversa_simplificada"])) < 2:
-            problemas.append(T["motivo_sem_paragrafo"])
-        seguintes = paragrafos_do_documento_3(resposta["conversa_simplificada"])[1:]
-        if any(paragrafo.startswith(T["assunto"]) for paragrafo in seguintes):
-            problemas.append(T["motivo_assunto_repetido"])
-        for paragrafo in seguintes:
-            if not paragrafo.startswith(T["assunto"]) and not RE_ORIGEM_FINAL.search(" ".join(paragrafo.split("\n"))):
-                problemas.append(T["motivo_paragrafo_origem"].format(inicio=paragrafo[:60]))
-    origem_invalida = False
-    for item in resposta["itens_novos"] + resposta["mudancas"]:
-        for origem in item["origem"]:
-            if not origem_valida(origem, mensagens_validas, itens_existentes, refs):
-                origem_invalida = True
-                chave = "motivo_origem_fora" if (re.fullmatch(r"M\d+-[A-Za-z0-9-]+", origem.strip())
-                                                 or RE_INTERVALO.fullmatch(origem.strip())) else "motivo_origem"
-                problemas.append(T[chave].format(origem=origem))
-    if origem_invalida and mensagens_validas:
-        ordenadas = sorted(mensagens_validas, key=lambda m: int(m.split("-", 1)[0][1:]))
-        problemas.append(T["regra_origem"].format(inicio=ordenadas[0], fim=ordenadas[-1]))
-    textos = [i[c] for i in resposta["itens_novos"] for c in ("texto", "situacao", "recomendacao", "depende_de")]
-    textos += [m["situacao"] for m in resposta["mudancas"]]
-    textos += [resposta["conversa_simplificada"], *resposta["handoff"].values()]
+    if not resposta["nada_relevante"]:
+        problemas += problemas_do_documento_3(resposta["conversa_simplificada"])
+    problemas += problemas_de_origem(resposta, mensagens_validas, itens_existentes, refs)
     permitidas = set(mensagens_existentes) | set(mensagens_validas) | set(itens_existentes) | refs
-    citadas = {r for texto in textos for r in RE_REFERENCIA.findall(texto)}
-    citadas.update("N" + n for texto in textos for n in RE_REF.findall(texto))
-    maiores = {}
-    for identificador in itens_existentes:
-        m = RE_ID_ITEM.fullmatch(identificador)
-        if m:
-            chave = (m.group(1), m.group(3))
-            maiores[chave] = max(maiores.get(chave, 0), int(m.group(2)))
-    inexistentes = set()
-    for referencia in citadas - permitidas:
-        m = RE_ID_ITEM.fullmatch(referencia)
-        # Uma exclusão manual não invalida citações abaixo do maior número existente.
-        if not m or int(m.group(2)) > maiores.get((m.group(1), m.group(3)), -1):
-            inexistentes.add(referencia)
+    inexistentes = referencias_inexistentes(resposta, permitidas, itens_existentes)
     if inexistentes:
         erro = ReferenciasInexistentes(inexistentes)
         if not problemas:
@@ -1478,9 +1506,6 @@ def validar_resposta(resposta, mensagens_validas, itens_existentes, mensagens_ex
         problemas.extend(erro.problemas)
     if problemas:
         raise RespostaCorrigivel(problemas)
-    for item in resposta["itens_novos"]:
-        if item["tipo"] != "PD":
-            item["recomendacao"], item["depende_de"] = "", ""
     return resposta
 
 
@@ -1652,7 +1677,7 @@ def texto_normalizado(texto):
 
 def decisoes_vigentes_por_texto(pasta_doc, codigo):
     """Decisões vigentes da conversa pelo texto normalizado. R42 vale dentro da conversa: a decisão de mesmo texto de
-    outra conversa ganha identificador próprio, como T36 e T45 pedem (revisão de U5 em `execucao/decisoes.md`)."""
+    outra conversa ganha identificador próprio, porque o identificador leva o código da conversa que criou o item."""
     _, blocos = blocos_de_itens(ler(documentos_da_pasta(pasta_doc)["D"]))
     saida = {}
     for item_id, bloco in blocos:
@@ -1690,22 +1715,23 @@ def reservar_itens(pasta_doc, codigo, resposta, mapa=None):
 
 
 def gravar_itens(pasta_doc, codigo, resposta, intervalo, mapa):
-    docs = documentos_da_pasta(pasta_doc)
-    for item in resposta["itens_novos"]:
-        tipo = item["tipo"]
-        item_id = mapa[item["ref"]]
-        texto = ler(docs[tipo])
-        if f"### {item_id}\n" in texto:
-            continue
-        origem = [substituir_refs(o, mapa) for o in item["origem"]]
-        bloco = texto_do_item(item_id, tipo, substituir_refs(item["texto"].strip(), mapa), origem,
-                              substituir_refs(item["situacao"], mapa), intervalo,
-                              substituir_refs(item["recomendacao"], mapa), substituir_refs(item["depende_de"], mapa))
-        if not texto:
-            texto = f"# {titulos()[tipo]}\n"
-        if not texto.endswith("\n"):
-            texto += "\n"
-        gravar_atomico(docs[tipo], texto + "\n" + bloco)
+    """Acrescenta os itens novos aos documentos 4 a 6, com 1 gravação por documento. O item que o documento já tem,
+    como a decisão repetida (R42) ou o item de uma gravação interrompida, fica como está."""
+    for tipo, caminho in documentos_da_pasta(pasta_doc).items():
+        texto = ler(caminho) or f"# {titulos()[tipo]}\n"
+        acrescentou = False
+        for item in resposta["itens_novos"]:
+            item_id = mapa[item["ref"]]
+            if item["tipo"] != tipo or f"### {item_id}\n" in texto:
+                continue
+            origem = [substituir_refs(o, mapa) for o in item["origem"]]
+            bloco = texto_do_item(item_id, tipo, substituir_refs(item["texto"].strip(), mapa), origem,
+                                  substituir_refs(item["situacao"], mapa), intervalo,
+                                  substituir_refs(item["recomendacao"], mapa), substituir_refs(item["depende_de"], mapa))
+            texto = texto + ("" if texto.endswith("\n") else "\n") + "\n" + bloco
+            acrescentou = True
+        if acrescentou:
+            gravar_atomico(caminho, texto)
 
 
 def aplicar_mudancas(pasta_doc, resposta, mapa):
@@ -1716,34 +1742,27 @@ def aplicar_mudancas(pasta_doc, resposta, mapa):
         alvo = substituir_refs(mudanca["id"].strip(), mapa)
         if re.search(rf"(?<![A-Za-z0-9-]){re.escape(alvo)}(?![A-Za-z0-9-])", substituir_refs(mudanca["situacao"], mapa)):
             continue
-        aplicado = False
-        for tipo, caminho in docs.items():
-            if not RE_ID_ITEM.fullmatch(alvo) or RE_ID_ITEM.fullmatch(alvo).group(1) != tipo:
-                continue
-            texto = ler(caminho)
-            inicio = texto.find(f"### {alvo}\n")
-            if inicio < 0:
-                continue
-            fim = texto.find("\n### ", inicio + 1)
-            fim = len(texto) if fim < 0 else fim
-            bloco = texto[inicio:fim]
-            situacao = substituir_refs(mudanca["situacao"].strip(), mapa)
-            if not situacao_permitida(tipo, situacao):
-                raise Falha(T["motivo_situacao"].format(situacao=situacao))
-            origens = [substituir_refs(o, mapa).strip() for o in mudanca["origem"]]
-            novo = re.sub(rf"^- {re.escape(T['situacao'])}: .*$", lambda _: f"- {T['situacao']}: {situacao}", bloco,
-                          count=1, flags=re.M)
-
-            def acrescenta(m):
-                atuais = [o.strip() for o in m.group(1).split(",") if o.strip()]
-                return f"- {T['origem']}: " + ", ".join(atuais + [o for o in origens if o not in atuais])
-
-            novo = re.sub(rf"^- {re.escape(T['origem'])}: (.*)$", acrescenta, novo, count=1, flags=re.M)
-            gravar_atomico(caminho, texto[:inicio] + novo + texto[fim:])
-            aplicado = True
-            break
-        if not aplicado:
+        tipo = RE_ID_ITEM.fullmatch(alvo)
+        texto = ler(docs[tipo.group(1)]) if tipo else ""
+        inicio = texto.find(f"### {alvo}\n")
+        if inicio < 0:
             inexistentes.append(alvo)
+            continue
+        fim = texto.find("\n### ", inicio + 1)
+        fim = len(texto) if fim < 0 else fim
+        situacao = substituir_refs(mudanca["situacao"].strip(), mapa)
+        if not situacao_permitida(tipo.group(1), situacao):
+            raise Falha(T["motivo_situacao"].format(situacao=situacao))
+        origens = [substituir_refs(o, mapa).strip() for o in mudanca["origem"]]
+        novo = re.sub(rf"^- {re.escape(T['situacao'])}: .*$", lambda _: f"- {T['situacao']}: {situacao}",
+                      texto[inicio:fim], count=1, flags=re.M)
+
+        def acrescenta(m):
+            atuais = [o.strip() for o in m.group(1).split(",") if o.strip()]
+            return f"- {T['origem']}: " + ", ".join(atuais + [o for o in origens if o not in atuais])
+
+        novo = re.sub(rf"^- {re.escape(T['origem'])}: (.*)$", acrescenta, novo, count=1, flags=re.M)
+        gravar_atomico(docs[tipo.group(1)], texto[:inicio] + novo + texto[fim:])
     return inexistentes
 
 
@@ -1863,10 +1882,6 @@ def gravar_documento_1(pasta_doc, projeto):
 # ---------------------------------------------------------------------------------------------------------------------
 def chamar_redator(ctx, entrada):
     """Chama o redator do fabricante sem janela, em pasta temporária vazia dentro da pasta de dados (C10, R30, R31)."""
-    import shutil
-    import signal
-    import subprocess
-    import tempfile
     nome = SUPERFICIES[ctx.superficie]["executavel"]
     exe = executavel(nome, ctx.config)
     if not exe:
@@ -1909,14 +1924,26 @@ def chamar_redator(ctx, entrada):
 
 def guardar_saida(ctx, codigo, saida, erro):
     """Saída bruta da rodada (glossário): `<pasta de dados>/saidas/<código>-<AAAAMMDD-HHMMSS>.log`, com as chamadas
-    da rodada em sequência."""
+    da rodada em sequência. A pasta guarda só as saídas mais recentes, para não crescer sem limite."""
     try:
-        if not getattr(ctx, "saida_bruta", None):
-            ctx.saida_bruta = subpasta("saidas") / f"{nome_seguro(ctx.codigo)}-{agora().strftime('%Y%m%d-%H%M%S')}.log"
+        if ctx.saida_bruta is None:
+            pasta = subpasta("saidas")
+            apagar_saidas_antigas(pasta)
+            ctx.saida_bruta = pasta / f"{nome_seguro(ctx.codigo)}-{agora().strftime('%Y%m%d-%H%M%S')}.log"
         with open(ctx.saida_bruta, "a", encoding="utf-8") as arquivo:
             arquivo.write(f"codigo: {codigo}\n--- saida ---\n{saida}\n--- erro ---\n{erro}\n")
     except OSError:
         pass
+
+
+def apagar_saidas_antigas(pasta):
+    """Deixa lugar para 1 saída nova entre as SAIDAS_GUARDADAS mais recentes."""
+    try:
+        saidas = sorted(pasta.glob("*.log"), key=lambda c: c.stat().st_mtime)
+        for antiga in saidas[:max(0, len(saidas) - SAIDAS_GUARDADAS + 1)]:
+            antiga.unlink()
+    except OSError:
+        pass  # Outra rodada, ao mesmo tempo, apagou o mesmo arquivo.
 
 
 def detalhe_da_falha(texto, tamanho=300):
@@ -2054,7 +2081,7 @@ def escrever(ctx):
             sobra = medida_da_entrada(ctx.adaptador.entrada_completa(
                 vazia, T["instrucao"].format(ferramenta=ctx.ferramenta), ESQUEMA_RODADA))
             espaco = orcamento - sobra - FOLGA_DA_ENTRADA
-            if espaco < 200:
+            if espaco < MENOR_TRECHO:
                 raise Falha(T["motivo_documentos_grandes"])
             maximo = min(limite_da_parte, espaco)
             parte, tamanho = [], 0
@@ -2122,6 +2149,7 @@ class Contexto:
         self.config = config
         self.etapa = "copia"
         self.observacoes = list(estado.get("observacoes") or [])
+        self.saida_bruta = None
         self.adaptador = carregar_adaptador(self.superficie)
 
     def limpar_observacoes(self):
@@ -2211,7 +2239,6 @@ def comando_gatilho(_opcoes):
         base = dados()
     except DadosIndisponiveis:
         return 0
-    import subprocess
     try:
         entradas = subpasta("entradas")
         arquivo = entradas / f"{time.time_ns()}-{os.getpid()}.json"
@@ -2391,10 +2418,10 @@ def processar(ident, adaptador, config, linha):
                   "resultado": V_OK if leitura["linhas"] else V_SEM_LINHAS})
     linha["motivo"] = juntar_motivos(linha["motivo"], leitura.get("motivo", ""))
     pedidos = list(leitura.get("pedidos") or [])
-    for volta in range(4):
+    for volta in range(1, RODADAS_POR_VERIFICACAO + 1):
         rodadas = decidir_e_rodar(estado, pedidos, config, linha)
         estado = ler_estado(conversa)
-        if not rodadas or volta == 3:
+        if not rodadas or volta == RODADAS_POR_VERIFICACAO:
             break
         # Linhas gravadas durante a rodada: entram agora só quando trazem outro pedido (R17).
         try:
@@ -2456,27 +2483,13 @@ def comando_pedido(opcoes):
 
 def ultimos_gatilhos():
     saida = {}
-    arquivos = []
-    base = pasta_de_dados()
-    for nome in ("verificacoes.1.jsonl", "verificacoes.jsonl"):
-        try:
-            with (base / nome).open(encoding="utf-8", errors="replace") as f:
-                arquivos.extend(f.readlines())
-        except OSError:
-            continue
-    for texto in arquivos:
-        try:
-            valor = json.loads(texto)
-        except ValueError:
-            continue
-        if not isinstance(valor, dict) or valor.get("tipo") != "gatilho" or not valor.get("superficie"):
+    for valor in linhas_do_registro("verificacoes.1.jsonl", "verificacoes.jsonl"):
+        superficie = valor.get("superficie")
+        if valor.get("tipo") != "gatilho" or not superficie or not isinstance(superficie, str):
             continue
         momento = ler_data(valor.get("data"))
-        if momento is None:
-            continue
-        atual = saida.get(valor["superficie"])
-        if atual is None or momento > atual:
-            saida[valor["superficie"]] = momento
+        if momento and (superficie not in saida or momento > saida[superficie]):
+            saida[superficie] = momento
     return {s: hora_curta(m.astimezone()) for s, m in saida.items()}
 
 

@@ -1,8 +1,9 @@
-"""Adaptador do Grok Build: terminal (S3), pelo SQLite da sessão, e editor (S4), pelo JSONL de `transcript_path`, com
-o banco da sessão do editor para o volume (C13). Redator `grok -p` com as proteções de C10 (Anexo D).
+"""Adaptador do Grok Build: terminal (S3), pelo SQLite da sessão, e editor (S4), pelo JSONL de `transcript_path`, com o
+banco da sessão do editor para o volume (C13). Redator `grok -p` com as proteções de C10 (Anexo D).
 
-O núcleo passa a si mesmo por `configurar` (C31). Os 2 históricos não têm hora por linha: a hora de cada registro é a
-da 1ª verificação que o leu (R28), pelas horas que o núcleo guarda no estado (`horas_lidas`).
+O núcleo passa a si mesmo por `configurar`, porque roda como __main__ e importá-lo daqui criaria uma 2ª cópia do
+módulo, com outro estado. Os 2 históricos não têm hora por linha: a hora de cada registro é a da 1ª verificação que o
+leu (R28), pelas horas que o núcleo guarda no estado (`horas_lidas`).
 """
 import json
 import os
@@ -23,7 +24,8 @@ RESUMO = "[Previous conversation summary]"
 INTERROMPIDA = "composer_abort_controller_aborted"
 PAPEIS_DO_VOLUME = ("user", "assistant", "tool")
 
-# Redator (Anexo D): as 2 listas `p2d-final` conferidas em U1, item 6, com o grok 2.0.16.
+# Redator (Anexo D): ferramentas tiradas pelo nome que o serviço usa e pelo identificador da chamada, conferidas com o
+# grok 2.0.16.
 NOMES_DO_SERVICO = ("Shell,Execute,StrReplace,Delete,Write,Read,Grep,Glob,AskQuestion,GetDynamicTools,CallDynamicTool,"
                     "SendToCall,SendToAgent,CreateGoal,EditNotebook,FetchMcpResource,GenerateImage,GenerateVideo,"
                     "ReadLints,SendFeedback,SwitchMode,Task,UpdateGoal,XSearch,GetMcpTools,CallMcpTool")
@@ -35,7 +37,8 @@ VARIAVEIS_DESLIGADAS = ("GROK_VOICE_MODE", "GROK_WORKFLOWS", "GROK_BACKEND_SEARC
                         "GROK_LSP_TOOLS", "GROK_MANAGED_MCP_GATEWAY_TOOLS_ENABLED")
 CAMPO_DO_TEXTO = "result"
 FIM_DO_OBJETO = re.compile(r"[\s}\]]*")
-# Recusa do usuário no resultado de uma chamada (C09). O texto real do Grok Build não foi capturado; U9 confere.
+# Recusa do usuário no resultado de uma chamada (C09). Nenhuma recusa real do Grok Build foi capturada; as palavras vêm
+# do texto do Codex (`aborted by user`).
 RECUSA = re.compile(r"\b(?:rejected|declined|denied|aborted)\b.{0,40}\buser\b|\buser\b.{0,40}\b(?:rejected|declined|denied|aborted)\b",
                     re.I | re.S)
 
@@ -609,7 +612,7 @@ def objeto_do_texto(texto):
 
 
 def interpretar_saida(codigo, saida, erro, arquivos, modelo):
-    """Resposta no campo `result` do envelope (U1, item 6, em aceite/ambiente-u1.json). Os modelos vêm de
+    """Resposta no campo `result` do envelope, o nome que o `grok -p` usa. Os modelos vêm de
     `modelUsage`. A saída do `grok` 2.0.17 não informa as tentativas de ferramenta."""
     envelope = envelope_da_saida(saida)
     falhou = envelope is not None and (envelope.get("type") == "error" or envelope.get("is_error") is True)

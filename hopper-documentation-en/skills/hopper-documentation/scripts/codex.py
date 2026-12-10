@@ -1,7 +1,8 @@
 """Adaptador do Codex (S2): verificação pelo JSONL de `transcript_path`, cópia pelo app-server e redator `codex exec`.
 
-O núcleo passa a si mesmo por `configurar` (C31). Este módulo não importa o programa principal. A leitura pelo
-app-server e a conferência do redator vêm das decisões C01, C03 e C11 do openai 2.1.0 (Anexo D e Anexo I).
+O núcleo passa a si mesmo por `configurar`, porque roda como __main__ e importá-lo daqui criaria uma 2ª cópia do
+módulo, com outro estado. A leitura pelo app-server e a conferência do redator vêm das decisões C01, C03 e C11 do
+openai 2.1.0 (Anexo D e Anexo I).
 """
 import json
 import os

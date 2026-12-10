@@ -1,6 +1,7 @@
 """Adaptador do Claude Code (S1): leitura do histórico JSONL, cópia das mensagens e chamada do redator `claude -p`.
 
-O núcleo passa a si mesmo por `configurar` (C31). Este módulo não importa o programa principal.
+O núcleo passa a si mesmo por `configurar`, porque roda como __main__ e importá-lo daqui criaria uma 2ª cópia do
+módulo, com outro estado.
 """
 import json
 import os

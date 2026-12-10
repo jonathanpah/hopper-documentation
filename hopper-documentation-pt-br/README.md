@@ -108,7 +108,7 @@ A pasta de dados fica em `~/.local/state/hopper-documentation/`, ou em `$XDG_STA
 
 Um valor novo vale a partir da verificação seguinte. Um campo inválido volta ao valor padrão, e o motivo fica no registro de verificações.
 
-A pasta de dados guarda também os registros `verificacoes.jsonl` (1 linha por verificação, com o volume e o resultado) e `rodadas.jsonl` (1 linha por etapa de cada rodada, com resultado e motivo). As subpastas guardam as entradas dos gatilhos (`entradas`), o estado de cada conversa (`conversas`), a saída bruta de cada chamada ao modelo (`saidas`), arquivos temporários (`temporarios`), as travas (`travas`) e a resposta validada de cada rodada, que conclui uma gravação interrompida (`diarios`).
+A pasta de dados guarda também os registros `verificacoes.jsonl` (1 linha por verificação, com o volume e o resultado) e `rodadas.jsonl` (1 linha por etapa de cada rodada, com resultado e motivo). As subpastas guardam as entradas dos gatilhos (`entradas`), o estado de cada conversa (`conversas`), a saída bruta das 200 rodadas mais recentes (`saidas`), arquivos temporários (`temporarios`), as travas (`travas`) e a resposta validada de cada rodada, que conclui uma gravação interrompida (`diarios`).
 
 ## Privacidade
 

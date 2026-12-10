@@ -304,7 +304,12 @@ class Resposta(unittest.TestCase):
     def test_resposta_valida_e_defeitos(self):
         """Anexo D: a resposta válida passa; origem fora do trecho e campo extra são recusados."""
         validas = {"M1-abcd1234"}
-        N.validar_resposta(self.resposta(), validas, set(), validas)
+        recebida = self.resposta()
+        recebida["itens_novos"][0]["recomendacao"] = "Campo só de pendência."
+        copia = json.loads(json.dumps(recebida))
+        validada = N.validar_resposta(recebida, validas, set(), validas)
+        self.assertEqual(recebida, copia, "a validação não muda a resposta recebida")
+        self.assertEqual(validada["itens_novos"][0]["recomendacao"], "", "decisão sem campo de pendência")
         with self.assertRaises(N.Falha):
             N.validar_resposta(self.resposta(extra=1), validas, set(), validas)
         fora = self.resposta()
@@ -321,11 +326,11 @@ class Resposta(unittest.TestCase):
         resposta = self.resposta(conversa_simplificada=(
             assunto + "\n\nTexto um (M1-abcd1234, D2-abcd1234).\n\nTexto dois\ncom quebra (M1-abcd1234 a "
                       "M2-abcd1234, PD1-abcd1234, N1)."))
-        N.validar_resposta(resposta, validas, existentes, validas)
+        resposta = N.validar_resposta(resposta, validas, existentes, validas)
         self.assertEqual(resposta["conversa_simplificada"], assunto + "\n\nTexto um. (M1-abcd1234)\n\nTexto dois\n"
                                                                      "com quebra. (M1-abcd1234 a M2-abcd1234)")
         certo = self.resposta(conversa_simplificada=assunto + "\n\nTexto certo. (M1-abcd1234, M2-abcd1234)")
-        N.validar_resposta(certo, validas, existentes, validas)
+        certo = N.validar_resposta(certo, validas, existentes, validas)
         self.assertEqual(certo["conversa_simplificada"], assunto + "\n\nTexto certo. (M1-abcd1234, M2-abcd1234)")
         for corpo in ("Texto sem origem.", "Texto só com item (D2-abcd1234).", "Origem no meio (M1-abcd1234) e texto.",
                       "Lista com texto (M1-abcd1234, ver acima)."):
@@ -347,6 +352,21 @@ class Resposta(unittest.TestCase):
                 with self.assertRaises(N.RespostaCorrigivel) as erro:
                     N.validar_resposta(dois, validas, existentes, validas)
                 self.assertEqual(erro.exception.problemas, [N.T["motivo_assunto_repetido"]])
+
+
+class SaidasBrutas(unittest.TestCase):
+    def test_guarda_so_as_mais_recentes(self):
+        """A pasta de saídas brutas fica com as mais recentes e deixa lugar para a próxima."""
+        with tempfile.TemporaryDirectory() as pasta:
+            pasta = Path(pasta)
+            for n in range(N.SAIDAS_GUARDADAS + 5):
+                arquivo = pasta / ("saida-%03d.log" % n)
+                arquivo.write_text("x", encoding="utf-8")
+                os.utime(arquivo, (1000 + n, 1000 + n))
+            N.apagar_saidas_antigas(pasta)
+            restantes = sorted(c.name for c in pasta.glob("*.log"))
+            self.assertEqual(len(restantes), N.SAIDAS_GUARDADAS - 1)
+            self.assertEqual(restantes[0], "saida-%03d.log" % 6)
 
 
 class Ocultacao(unittest.TestCase):
