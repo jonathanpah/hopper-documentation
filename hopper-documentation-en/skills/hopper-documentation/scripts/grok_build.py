@@ -1,9 +1,7 @@
 """Adaptador do Grok Build: terminal (S3), pelo SQLite da sessão, e editor (S4), pelo JSONL de `transcript_path`, com o
 banco da sessão do editor para o volume (C13). Redator `grok -p` com as proteções de C10 (Anexo D).
-
-O núcleo passa a si mesmo por `configurar`, porque roda como __main__ e importá-lo daqui criaria uma 2ª cópia do
-módulo, com outro estado. Os 2 históricos não têm hora por linha: a hora de cada registro é a da 1ª verificação que o
-leu (R28), pelas horas que o núcleo guarda no estado (`horas_lidas`).
+Os 2 históricos não têm hora por linha: a hora de cada registro é a da 1ª verificação que o leu (R28), pelas horas que
+o núcleo guarda no estado (`horas_lidas`).
 """
 import json
 import os
@@ -12,7 +10,7 @@ import sqlite3
 import urllib.parse
 from pathlib import Path
 
-N = None
+import hopper_documentation as N
 
 MARCAS_COM_CONTEUDO = re.compile(
     r"<(system[-_]reminder|timestamp|image_files|ADDITIONAL_METADATA|USER_SETTINGS_CHANGE)>.*?</\1>", re.S)
@@ -43,9 +41,6 @@ RECUSA = re.compile(r"\b(?:rejected|declined|denied|aborted)\b.{0,40}\buser\b|\b
                     re.I | re.S)
 
 
-def configurar(nucleo):
-    global N
-    N = nucleo
 
 
 def editor(ident_ou_ctx):
@@ -183,7 +178,7 @@ def abrir_sqlite(caminho):
         raise N.HistoricoNaoEncontrado()
     try:
         banco = sqlite3.connect(f"file:{urllib.parse.quote(os.path.abspath(caminho))}?mode=ro", uri=True,
-                                timeout=TEMPO_DA_TRAVA * N.escala())
+                                timeout=TEMPO_DA_TRAVA)
         colunas = {linha[1] for linha in banco.execute("PRAGMA table_info(cursorDiskKV)")}
     except sqlite3.Error as erro:
         raise erro_do_sqlite(erro)
@@ -572,6 +567,10 @@ def ambiente_do_redator(ambiente):
     for nome in VARIAVEIS_DESLIGADAS:
         saida[nome] = "0"
     return saida
+
+
+# A entrada vai ao redator como texto, e o tamanho dela e de cada trecho é o número de caracteres.
+tamanho_da_entrada = tamanho_no_texto = len
 
 
 def entrada_completa(entrada, instrucao, esquema):

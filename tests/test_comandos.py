@@ -10,9 +10,8 @@ import time
 import unittest
 from pathlib import Path
 
-from carregar import CASOS, N, SCRIPTS
+from carregar import CASOS, EXECUTAR, N, PACOTE
 
-PROGRAMA = SCRIPTS / "hopper_documentation.py"
 S1 = CASOS / "b1" / "s1"
 CONVERSA = "3f9c2a71-5b8e-4d0a-9c61-2e7f4b1a8d05"
 CODIGO = "3f9c2a71"
@@ -69,6 +68,7 @@ class Ambiente:
     def ambiente(self, **extra):
         env = {"PATH": str(self.bin) + os.pathsep + "/usr/bin:/bin", "HOME": str(self.casa), "TZ": "UTC",
                "HOPPER_DOCUMENTATION_DADOS": str(self.dados), "HOPPER_DOCUMENTATION_ESCALA_DE_TEMPO": "0",
+               "HOPPER_DOCUMENTATION_PACOTE": str(PACOTE),
                "REDATOR_CHAMADAS": str(self.chamadas), "REDATOR_CODIGO": CODIGO, "PYTHONDONTWRITEBYTECODE": "1"}
         env.update(extra)
         return env
@@ -81,7 +81,7 @@ class Ambiente:
         return json.dumps(valor)
 
     def rodar(self, *argumentos, entrada="", **extra):
-        return subprocess.run([sys.executable, str(PROGRAMA)] + list(argumentos), input=entrada, text=True,
+        return subprocess.run([sys.executable, str(EXECUTAR)] + list(argumentos), input=entrada, text=True,
                               capture_output=True, env=self.ambiente(**extra), cwd=str(self.projeto), timeout=120)
 
     def verificar(self, texto, **extra):
@@ -451,7 +451,7 @@ class PedidoEConfig(unittest.TestCase):
                       (pasta / N.T["d7"]).read_text(encoding="utf-8").splitlines())
 
     def test_comando_desconhecido_nao_sai_com_2(self):
-        """C31: comando desconhecido sai com 1, nunca com 2."""
+        """R15: comando desconhecido sai com 1, nunca com 2."""
         amb = Ambiente(self)
         self.assertEqual(amb.rodar("outro").returncode, 1)
         self.assertEqual(amb.rodar().returncode, 1)

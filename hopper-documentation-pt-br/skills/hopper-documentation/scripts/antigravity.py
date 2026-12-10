@@ -1,12 +1,10 @@
 """Adaptador do Antigravity (S5): lê o `transcript_full.jsonl` de `transcriptPath` (C13), copia as mensagens (Anexo B)
 e chama o redator `agy` sem janela, com a entrada em stream-json (Anexo D).
-
-O núcleo passa a si mesmo por `configurar`. Ele roda como __main__, e importá-lo daqui criaria uma 2ª cópia do módulo,
-com outro estado."""
+"""
 import json
 import re
 
-N = None
+import hopper_documentation as N
 
 TIPOS_DE_MENSAGEM = ("USER_INPUT", "PLANNER_RESPONSE", "GENERIC")
 MARCAS_COM_CONTEUDO = re.compile(
@@ -24,9 +22,6 @@ REGRAS_DO_REDATOR = {"permissions": {"deny": ["read_file(*)", "write_file(*)", "
 SUCESSO = "SUCCESS"
 
 
-def configurar(nucleo):
-    global N
-    N = nucleo
 
 
 # ---------------------------------------------------------------------------------------------------------------------

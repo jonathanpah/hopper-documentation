@@ -1,8 +1,9 @@
 """Apoio dos testes de aceite da 3.0.0 (SPEC.md). Critério congelado de U2.
 
 Os testes tratam o programa como caixa preta, só pela interface fixa de C31: os comandos `gatilho`, `verificar
---entrada <arquivo>`, `pedido [--conversa <código>]` e `config [--pasta <pasta>]`, e as variáveis
-`HOPPER_DOCUMENTATION_*`. Cada teste roda em uma pasta temporária com a pasta pessoal, a pasta do projeto, a pasta
+--entrada <arquivo>`, `pedido [--conversa <código>]` e `config [--pasta <pasta>]`, e a variável
+`HOPPER_DOCUMENTATION_DADOS`. As trocas de tempo, de limite e de interrupção ficam em `executar.py`, fora do
+programa. Cada teste roda em uma pasta temporária com a pasta pessoal, a pasta do projeto, a pasta
 de dados, uma cópia do pacote em teste e as 4 ferramentas simuladas (`simulado.py`), com `PATH` fechado, para que
 nenhum teste chame uma ferramenta real. Só biblioteca padrão, Python 3.9.
 
@@ -26,6 +27,8 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parents[2]
 CASOS = RAIZ / "aceite" / "casos"
 SIMULADO = Path(__file__).resolve().with_name("simulado.py")
+# Os testes rodam o programa por este arquivo, que aplica as trocas de tempo, de limite e de interrupção (C31).
+EXECUTAR = Path(__file__).resolve().with_name("executar.py")
 PACOTE = Path(os.environ.get("HOPPER_DOCUMENTATION_PACOTE", "hopper-documentation-pt-br"))
 if not PACOTE.is_absolute():
     PACOTE = RAIZ / PACOTE
@@ -564,12 +567,12 @@ class Ambiente:
         return env
 
     def roda(self, *args, entrada=None, respostas=(), escala="0.01", extra=None, tempo=120, cwd=None):
-        return subprocess.run([sys.executable, str(self.programa), *args], input=entrada, capture_output=True,
+        return subprocess.run([sys.executable, str(EXECUTAR), *args], input=entrada, capture_output=True,
                               text=True, cwd=str(cwd or self.raiz), timeout=tempo,
                               env=self.ambiente(respostas, escala, extra))
 
     def inicia(self, *args, entrada=None, respostas=(), escala="0.01", extra=None, cwd=None):
-        p = subprocess.Popen([sys.executable, str(self.programa), *args], stdin=subprocess.PIPE,
+        p = subprocess.Popen([sys.executable, str(EXECUTAR), *args], stdin=subprocess.PIPE,
                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, cwd=str(cwd or self.raiz),
                              env=self.ambiente(respostas, escala, extra))
         if entrada is not None:

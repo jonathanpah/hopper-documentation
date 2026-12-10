@@ -21,12 +21,13 @@ SCRIPTS = PACOTE / "skills" / "hopper-documentation" / "scripts"
 DADOS = Path(tempfile.mkdtemp(prefix="hopper-executor-"))
 atexit.register(shutil.rmtree, str(DADOS), True)
 os.environ["HOPPER_DOCUMENTATION_DADOS"] = str(DADOS)
-os.environ["HOPPER_DOCUMENTATION_ESCALA_DE_TEMPO"] = "0"
 sys.dont_write_bytecode = True
+# Os testes que rodam o programa como processo usam o mesmo arquivo dos testes de aceite, que zera as esperas.
+EXECUTAR = RAIZ / "aceite" / "testes" / "executar.py"
 
 
-def modulo(nome, arquivo):
-    especificacao = importlib.util.spec_from_file_location(nome, str(SCRIPTS / arquivo))
+def modulo(nome, caminho):
+    especificacao = importlib.util.spec_from_file_location(nome, str(caminho))
     valor = importlib.util.module_from_spec(especificacao)
     sys.modules[nome] = valor
     especificacao.loader.exec_module(valor)
@@ -35,5 +36,7 @@ def modulo(nome, arquivo):
 
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
-N = modulo("hopper_documentation", "hopper_documentation.py")
+N = modulo("hopper_documentation", SCRIPTS / "hopper_documentation.py")
+os.environ["HOPPER_DOCUMENTATION_ESCALA_DE_TEMPO"] = "0"
+modulo("executar", EXECUTAR).preparar(N)
 CLAUDE = N.carregar_adaptador("claude-code")

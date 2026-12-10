@@ -6,14 +6,8 @@ Markdown na pasta docs-by-hopper-documentation do projeto: índice, conversa int
 decisões, funções implementadas, pendências e handoff. Este arquivo é o núcleo comum (C01). Cada ferramenta tem um
 adaptador ao lado (claude_code.py, codex.py, grok_build.py e antigravity.py), que lê o histórico dela e chama o
 redator do fabricante. Usa só a biblioteca padrão do Python 3.9 ou mais novo.
-
-Comandos (C31):
-  gatilho                    lê a entrada do gatilho de fim de turno, grava a entrada, inicia a verificação em
-                             processo separado e sai em seguida, sem nada na saída padrão
-  verificar --entrada <f>    lê a parte nova do histórico, soma o volume e faz a rodada pelo limite ou pelo pedido
-  pedido [--conversa <c>]    confirma o pedido de documentação; a verificação do fim do turno faz a rodada
-  config [--pasta <p>]       mostra a pasta de dados, o limite, os executáveis e o último gatilho de cada superfície
 """
+import argparse
 import base64
 import datetime as dt
 import fcntl
@@ -31,6 +25,8 @@ from pathlib import Path
 
 # Os adaptadores são importados da pasta do plugin, que fica igual aos arquivos publicados, sem __pycache__.
 sys.dont_write_bytecode = True
+# Os adaptadores importam o núcleo por este nome. Rodando como programa, o módulo se chama __main__.
+sys.modules.setdefault("hopper_documentation", sys.modules[__name__])
 
 INICIO = time.monotonic()
 LANGUAGE = "en"
@@ -45,6 +41,14 @@ MENOR_TRECHO = 200
 LIMITE_DO_ALVO = 120
 TAMANHO_DO_REGISTRO = 5 * 1024 * 1024
 SAIDAS_GUARDADAS = 200
+# Esperas e tempos-limite, em segundos.
+ESPERA_DA_TRAVA = 15 * 60
+PAUSA_DA_TRAVA = 0.5
+ESPERA_DO_HISTORICO = 5
+HISTORICO_PARADO = 1
+PAUSA_DO_HISTORICO = 0.5
+TEMPO_DO_REDATOR = 30 * 60
+PAUSA_DEPOIS_DE_FALHA = 30 * 60
 # Modelo e esforço padrão do redator de cada ferramenta. Para trocar, use a chave "redatores" de config.json, por
 # exemplo {"redatores": {"claude": {"modelo": "claude-opus-5-5", "esforco": "medium"}}}. O agy não tem opção de
 # esforço: o nível faz parte do nome do modelo.
@@ -161,7 +165,11 @@ TEXTOS = {
                                     "fim: {inicio}"),
         "regra_origem": "a origem de um item novo ou de uma mudança é uma mensagem de {inicio} a {fim} ou um item existente",
         "nova_tentativa": "Problemas na resposta anterior: {problemas}.",
-        "motivo_gravacao": "a pasta do projeto não aceita gravação", "motivo_interrompida": "interrompida em {etapa}",
+        "motivo_gravacao": "a pasta do projeto não aceita gravação",
+        "ajuda_gatilho": "grava a entrada do gatilho de fim de turno, inicia a verificação e sai",
+        "ajuda_verificar": "lê a parte nova do histórico e faz a rodada pelo limite ou pelo pedido",
+        "ajuda_pedido": "confirma o pedido de documentação; a verificação do fim do turno faz a rodada",
+        "ajuda_config": "mostra a pasta de dados, o limite, os executáveis, os redatores e os gatilhos",
         "motivo_leitura": "não consegui ler {arquivo}",
         "motivo_ancora": "âncora não encontrada: o registro da última mensagem copiada não existe mais no histórico, "
                          "e o histórico não tem hora por registro",
@@ -254,7 +262,11 @@ TEXTOS = {
                                     "the end: {inicio}"),
         "regra_origem": "the source of a new item or a change is a message from {inicio} to {fim} or an existing item",
         "nova_tentativa": "Problems in the previous response: {problemas}.",
-        "motivo_gravacao": "the project folder does not accept writes", "motivo_interrompida": "interrupted at {etapa}",
+        "motivo_gravacao": "the project folder does not accept writes",
+        "ajuda_gatilho": "saves the end-of-turn hook input, starts the check and exits",
+        "ajuda_verificar": "reads the new part of the history and runs the round by the limit or by the request",
+        "ajuda_pedido": "confirms the documentation request; the end-of-turn check runs the round",
+        "ajuda_config": "shows the data folder, the limit, the executables, the writers and the hooks",
         "motivo_leitura": "could not read {arquivo}",
         "motivo_ancora": ("anchor not found: the record of the last copied message no longer exists in the history, and "
                           "the history has no time per record"),
@@ -342,34 +354,8 @@ class DadosIndisponiveis(Exception):
 
 
 # ---------------------------------------------------------------------------------------------------------------------
-# Ambiente, tempo e pasta de dados (C08, C31).
+# Tempo e pasta de dados (C08).
 # ---------------------------------------------------------------------------------------------------------------------
-def escala():
-    try:
-        valor = float(os.environ.get("HOPPER_DOCUMENTATION_ESCALA_DE_TEMPO", "1"))
-    except ValueError:
-        return 1.0
-    if not valor >= 0 or valor == float("inf"):
-        return 1.0
-    return valor
-
-
-def inteiro_do_ambiente(nome, padrao):
-    try:
-        valor = int(os.environ.get(nome, ""))
-    except ValueError:
-        return padrao
-    return valor if valor > 0 else padrao
-
-
-def interromper(etapa):
-    """Ponto de interrupção dos testes de aceite (C31): sai com código 1 na etapa."""
-    if os.environ.get("HOPPER_DOCUMENTATION_INTERROMPER_EM") == etapa:
-        sys.stderr.write(T["motivo_interrompida"].format(etapa=etapa) + "\n")
-        sys.stderr.flush()
-        os._exit(1)
-
-
 def agora():
     return dt.datetime.now().astimezone()
 
@@ -539,12 +525,11 @@ def linhas_do_registro(*nomes):
 
 
 class Trava:
-    """Trava `flock` na pasta de dados (C07, C14). A espera máxima já vem na escala de tempo."""
+    """Trava `flock` na pasta de dados (C07, C14), com espera máxima em segundos."""
 
-    def __init__(self, nome, espera_maxima=0.0, minutos=15):
+    def __init__(self, nome, espera_maxima=0.0):
         self.caminho = subpasta("travas") / (nome + ".lock")
         self.espera_maxima = espera_maxima
-        self.minutos = minutos
         self.arquivo = None
 
     def tentar(self):
@@ -559,13 +544,12 @@ class Trava:
 
     def __enter__(self):
         fim = time.monotonic() + self.espera_maxima
-        intervalo = max(0.005, min(0.5 * escala(), 0.5))
         while True:
             if self.tentar():
                 return self
             if time.monotonic() >= fim:
-                raise FalhaSemIndice(T["motivo_trava"].format(minutos=self.minutos))
-            time.sleep(intervalo)
+                raise FalhaSemIndice(T["motivo_trava"].format(minutos=round(self.espera_maxima / 60)))
+            time.sleep(PAUSA_DA_TRAVA)
 
     def soltar(self):
         if self.arquivo:
@@ -582,7 +566,7 @@ class Trava:
 def trava_da_pasta(pasta_doc):
     """1 trava por pasta de documentação, com o SHA-256 do caminho no nome (C14)."""
     nome = "pasta-" + hashlib.sha256(str(pasta_doc).encode("utf-8")).hexdigest()
-    return Trava(nome, 15 * 60 * escala())
+    return Trava(nome, ESPERA_DA_TRAVA)
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -727,29 +711,23 @@ def identificar(valor):
 
 
 def carregar_adaptador(superficie):
-    """Módulo da ferramenta. Ele lê o histórico (`ler`, `registros_da_copia`, `mensagens_da_copia`) e monta a chamada
-    do redator (`comando_do_redator`, `ambiente_do_redator`, `entrada_completa`, `interpretar_saida`). Quando a entrada
-    vai ao redator em outra forma, como o evento JSON do Antigravity, ele também mede a entrada (`tamanho_da_entrada`,
-    `tamanho_no_texto`); sem essas 2 funções, vale o número de caracteres."""
+    """Módulo da ferramenta. Ele lê o histórico (`ler`, `registros_da_copia`, `mensagens_da_copia`), monta a chamada
+    do redator (`comando_do_redator`, `ambiente_do_redator`, `entrada_completa`, `interpretar_saida`) e mede a entrada
+    como ela vai ao redator (`tamanho_da_entrada`, `tamanho_no_texto`)."""
     import importlib
     pasta = str(Path(__file__).resolve().parent)
     if pasta not in sys.path:
         sys.path.insert(0, pasta)
-    modulo = importlib.import_module(SUPERFICIES[superficie]["modulo"])
-    modulo.configurar(sys.modules[__name__])
-    return modulo
+    return importlib.import_module(SUPERFICIES[superficie]["modulo"])
 
 
 # ---------------------------------------------------------------------------------------------------------------------
 # Leitura comum dos históricos e contagem do volume (C06, C07, C12, B6).
 # ---------------------------------------------------------------------------------------------------------------------
 def esperar_arquivo(caminho):
-    """Espera o arquivo parar de crescer (C12): tamanho igual por 1 s, ou 5 s no total, na escala de tempo."""
-    if escala() <= 0:
-        return
-    fim = time.monotonic() + 5 * escala()
+    """Espera o arquivo parar de crescer (C12): tamanho igual por 1 s, ou 5 s no total."""
+    fim = time.monotonic() + ESPERA_DO_HISTORICO
     estavel_desde, tamanho = time.monotonic(), None
-    intervalo = max(0.005, 0.5 * escala())
     while time.monotonic() < fim:
         try:
             atual = os.path.getsize(caminho)
@@ -757,9 +735,9 @@ def esperar_arquivo(caminho):
             return
         if atual != tamanho:
             tamanho, estavel_desde = atual, time.monotonic()
-        elif time.monotonic() - estavel_desde >= 1 * escala():
+        elif time.monotonic() - estavel_desde >= HISTORICO_PARADO:
             return
-        time.sleep(intervalo)
+        time.sleep(PAUSA_DO_HISTORICO)
 
 
 class LeitorJsonl:
@@ -895,148 +873,148 @@ def codigo_do_pedido(comando):
 
 
 # ---------------------------------------------------------------------------------------------------------------------
-# Ocultação de segredos (R23). Os nomes em inglês são os da versão anterior, de onde o trecho veio, e os da
-# referência dos testes de aceite, para que as 2 cópias se comparem linha a linha.
+# Ocultação de segredos (R23).
 # ---------------------------------------------------------------------------------------------------------------------
-KEY_BEGIN = re.compile(r"-----BEGIN [^-]*PRIVATE KEY(?: BLOCK)?-----")
-KEY_END = re.compile(r"-----END [^-]*PRIVATE KEY(?: BLOCK)?-----")
-KEY_FIELD = re.compile(r"(?i)(?<![a-z0-9_.-])(?:(?<!\\)(\\*[\"']))?([a-z0-9_.-]+)(\\*[\"'])?\s*[:=]\s*")
-SENSITIVE_WORDS = {"password", "passwd", "senha", "secret", "credential", "credencial", "apikey", "accesskey", "privatekey"}
-KEY_OWNERS = {"api", "access", "private", "secret"}
-VALUE_QUOTE = re.compile(r"(\\*)([\"'])")
-BARE_VALUE = re.compile(r"(?![\\\"'\[])[^\s,;}\]]+")
-RANDOM_VALUE = re.compile(r"(?<![A-Za-z0-9_+=/-])[A-Za-z0-9_+=-]{20,}(?![A-Za-z0-9_+=/-])")
-TECHNICAL_PREFIXES = ("call_", "fc_", "msg_", "toolu_", "req_", "resp_", "chatcmpl-")
-URL_USERINFO = re.compile(r"(?i)(?<![a-z0-9+.-])([a-z][a-z0-9+.-]*://[^\s:/@]+:)[^\s@/]+(?=@)")
-FLAG_KEY = re.compile(r"(?i)(?:(?<![\w-])|(?<=\\[nrt]))--?(?:password|passwd|pass|token|secret|api[-_]?key)\s+(?!-)")
-SPOKEN_KEY = re.compile(r"(?i)(?:\b|(?<=\\[nrt]))(?:senha|password|passwd)(?:\s+\S+){0,4}?\s+(?:é|era|is|was)\s+")
-WORD = re.compile(r"\S+")
-TOKEN_START = re.compile(r"(?<![A-Za-z0-9_-])[A-Za-z0-9_-]+\.")
-TOKEN_REST = re.compile(r"[A-Za-z0-9_.-]*[A-Za-z0-9_-]")
-FINGERPRINT = re.compile(r"(?i)(?:sha256|sha1|md5):$")
-HEX_OR_UUID = re.compile(r"[0-9a-fA-F]+|[A-Za-z]{1,12}[0-9a-fA-F]{32,}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+INICIO_DE_CHAVE = re.compile(r"-----BEGIN [^-]*PRIVATE KEY(?: BLOCK)?-----")
+FIM_DE_CHAVE = re.compile(r"-----END [^-]*PRIVATE KEY(?: BLOCK)?-----")
+CAMPO_SENSIVEL = re.compile(r"(?i)(?<![a-z0-9_.-])(?:(?<!\\)(\\*[\"']))?([a-z0-9_.-]+)(\\*[\"'])?\s*[:=]\s*")
+PALAVRAS_SENSIVEIS = {"password", "passwd", "senha", "secret", "credential", "credencial", "apikey", "accesskey", "privatekey"}
+DONOS_DE_CHAVE = {"api", "access", "private", "secret"}
+ASPAS_DO_VALOR = re.compile(r"(\\*)([\"'])")
+VALOR_SEM_ASPAS = re.compile(r"(?![\\\"'\[])[^\s,;}\]]+")
+VALOR_ALEATORIO = re.compile(r"(?<![A-Za-z0-9_+=/-])[A-Za-z0-9_+=-]{20,}(?![A-Za-z0-9_+=/-])")
+PREFIXOS_TECNICOS = ("call_", "fc_", "msg_", "toolu_", "req_", "resp_", "chatcmpl-")
+URL_COM_LOGIN = re.compile(r"(?i)(?<![a-z0-9+.-])([a-z][a-z0-9+.-]*://[^\s:/@]+:)[^\s@/]+(?=@)")
+OPCAO_COM_SEGREDO = re.compile(r"(?i)(?:(?<![\w-])|(?<=\\[nrt]))--?(?:password|passwd|pass|token|secret|api[-_]?key)\s+(?!-)")
+SEGREDO_DITO = re.compile(r"(?i)(?:\b|(?<=\\[nrt]))(?:senha|password|passwd)(?:\s+\S+){0,4}?\s+(?:é|era|is|was)\s+")
+PALAVRA = re.compile(r"\S+")
+INICIO_DO_JWT = re.compile(r"(?<![A-Za-z0-9_-])[A-Za-z0-9_-]+\.")
+RESTO_DO_JWT = re.compile(r"[A-Za-z0-9_.-]*[A-Za-z0-9_-]")
+IMPRESSAO_DIGITAL = re.compile(r"(?i)(?:sha256|sha1|md5):$")
+HEX_OU_UUID = re.compile(r"[0-9a-fA-F]+|[A-Za-z]{1,12}[0-9a-fA-F]{32,}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
 
 
-def looks_random(token):
-    if token.startswith(TECHNICAL_PREFIXES) or HEX_OR_UUID.fullmatch(token) or any(
-            len(part) >= 5 and part.isalpha() and part.islower() for part in re.split(r"[-_]", token)):
+def parece_aleatorio(token):
+    if token.startswith(PREFIXOS_TECNICOS) or HEX_OU_UUID.fullmatch(token) or any(
+            len(parte) >= 5 and parte.isalpha() and parte.islower() for parte in re.split(r"[-_]", token)):
         return False
     return (sum(c.isupper() for c in token) >= 3 and sum(c.islower() for c in token) >= 3
             and sum(c.isdigit() for c in token) >= 3)
 
 
-def value_end(text, start, slashes, quote):
-    modulus = 2 * (slashes + 1)
-    for i in range(start, len(text)):
-        if text[i] == quote:
+def fim_do_valor(texto, inicio, barras, aspas):
+    modulo = 2 * (barras + 1)
+    for i in range(inicio, len(texto)):
+        if texto[i] == aspas:
             n = 0
-            while i - n - 1 >= start and text[i - n - 1] == "\\":
+            while i - n - 1 >= inicio and texto[i - n - 1] == "\\":
                 n += 1
-            if n % modulus == slashes:
-                return i - slashes
-    return len(text)
+            if n % modulo == barras:
+                return i - barras
+    return len(texto)
 
 
-def printable(text):
-    return text.encode("utf-8", "replace").decode("utf-8")
+def imprimivel(texto):
+    return texto.encode("utf-8", "replace").decode("utf-8")
 
 
-def sensitive(name):
-    spaced = re.sub(r"([a-z0-9])([A-Z])|([A-Z])([A-Z][a-z])", r"\1\3_\2\4", name)
-    words = [w.rstrip("0123456789") for w in re.split(r"[^a-z0-9]+", spaced.lower()) if w]
-    return bool(words) and (any(w in SENSITIVE_WORDS for w in words) or words[-1] == "token"
-                            or any(a in KEY_OWNERS and b == "key" for a, b in zip(words, words[1:])))
+def nome_sensivel(nome):
+    separado = re.sub(r"([a-z0-9])([A-Z])|([A-Z])([A-Z][a-z])", r"\1\3_\2\4", nome)
+    palavras = [p.rstrip("0123456789") for p in re.split(r"[^a-z0-9]+", separado.lower()) if p]
+    return bool(palavras) and (any(p in PALAVRAS_SENSIVEIS for p in palavras) or palavras[-1] == "token"
+                               or any(a in DONOS_DE_CHAVE and b == "key" for a, b in zip(palavras, palavras[1:])))
 
 
-def hide_random(match):
-    if looks_random(match.group(0)) and not FINGERPRINT.search(match.string, max(0, match.start() - 7), match.start()):
+def ocultar_aleatorio(achado):
+    antes = max(0, achado.start() - 7)
+    if parece_aleatorio(achado.group(0)) and not IMPRESSAO_DIGITAL.search(achado.string, antes, achado.start()):
         return T["oculto"]
-    return match.group(0)
+    return achado.group(0)
 
 
-def hide_key_blocks(text):
-    parts, position = [], 0
+def ocultar_blocos_de_chave(texto):
+    partes, posicao = [], 0
     while True:
-        begin = KEY_BEGIN.search(text, position)
-        end = begin and KEY_END.search(text, begin.end())
-        if not end:
-            return "".join(parts) + text[position:]
-        parts.append(text[position:begin.start()] + T["oculto"])
-        position = end.end()
+        comeco = INICIO_DE_CHAVE.search(texto, posicao)
+        fim = comeco and FIM_DE_CHAVE.search(texto, comeco.end())
+        if not fim:
+            return "".join(partes) + texto[posicao:]
+        partes.append(texto[posicao:comeco.start()] + T["oculto"])
+        posicao = fim.end()
 
 
-def hide_after(text, key, accept=None):
-    parts, position = [], 0
-    for found in key.finditer(text):
-        if found.start() < position:
+def ocultar_depois(texto, chave, aceita=None):
+    partes, posicao = [], 0
+    for achado in chave.finditer(texto):
+        if achado.start() < posicao:
             continue
-        quote = VALUE_QUOTE.match(text, found.end())
-        if quote:
-            start, end = quote.end(), value_end(text, quote.end(), len(quote.group(1)), quote.group(2))
+        aspas = ASPAS_DO_VALOR.match(texto, achado.end())
+        if aspas:
+            inicio, fim = aspas.end(), fim_do_valor(texto, aspas.end(), len(aspas.group(1)), aspas.group(2))
         else:
-            word = WORD.match(text, found.end())
-            if not word or accept and not accept(word.group(0)):
+            palavra = PALAVRA.match(texto, achado.end())
+            if not palavra or aceita and not aceita(palavra.group(0)):
                 continue
-            start, end = found.end(), word.end()
-        parts.append(text[position:start] + T["oculto"])
-        position = end
-    return "".join(parts) + text[position:]
+            inicio, fim = achado.end(), palavra.end()
+        partes.append(texto[posicao:inicio] + T["oculto"])
+        posicao = fim
+    return "".join(partes) + texto[posicao:]
 
 
-def hide_web_tokens(text):
-    parts, position = [], 0
-    for found in TOKEN_START.finditer(text):
-        if found.start() < position or not json_object(found.group(0)[:-1]):
+def ocultar_jwt(texto):
+    partes, posicao = [], 0
+    for achado in INICIO_DO_JWT.finditer(texto):
+        if achado.start() < posicao or not objeto_json(achado.group(0)[:-1]):
             continue
-        rest = TOKEN_REST.match(text, found.end())
-        if rest:
-            parts.append(text[position:found.start()] + T["oculto"])
-            position = rest.end()
-    return "".join(parts) + text[position:]
+        resto = RESTO_DO_JWT.match(texto, achado.end())
+        if resto:
+            partes.append(texto[posicao:achado.start()] + T["oculto"])
+            posicao = resto.end()
+    return "".join(partes) + texto[posicao:]
 
 
-def json_object(segment):
+def objeto_json(trecho):
     try:
-        value = json.loads(base64.urlsafe_b64decode(segment + "=" * (-len(segment) % 4)))
+        valor = json.loads(base64.urlsafe_b64decode(trecho + "=" * (-len(trecho) % 4)))
     except (ValueError, RecursionError):
         return False
-    return isinstance(value, dict) and bool(value)
+    return isinstance(valor, dict) and bool(valor)
 
 
-def looks_secret(value):
-    value = value.rstrip(".,;:!?)")
-    return len(value) >= 6 and any(not c.isalpha() for c in value)
+def parece_segredo(valor):
+    valor = valor.rstrip(".,;:!?)")
+    return len(valor) >= 6 and any(not c.isalpha() for c in valor)
 
 
-def ocultar(text):
+def ocultar(texto):
     """Oculta senhas, tokens, chaves e códigos de acesso (R07)."""
-    text = hide_key_blocks(printable(text))
-    parts, position = [], 0
-    for key in KEY_FIELD.finditer(text):
-        name = key.group(2)
-        escaped = text[key.start(2) - 1:key.start(2)] == "\\"
-        if key.start() < position or not (sensitive(name) or escaped and sensitive(name[1:])):
+    texto = ocultar_blocos_de_chave(imprimivel(texto))
+    partes, posicao = [], 0
+    for chave in CAMPO_SENSIVEL.finditer(texto):
+        nome = chave.group(2)
+        escapado = texto[chave.start(2) - 1:chave.start(2)] == "\\"
+        if chave.start() < posicao or not (nome_sensivel(nome) or escapado and nome_sensivel(nome[1:])):
             continue
-        quote = VALUE_QUOTE.match(text, key.end())
-        if quote:
-            parts.append(text[position:quote.end()] + T["oculto"])
-            position = value_end(text, quote.end(), len(quote.group(1)), quote.group(2))
+        aspas = ASPAS_DO_VALOR.match(texto, chave.end())
+        if aspas:
+            partes.append(texto[posicao:aspas.end()] + T["oculto"])
+            posicao = fim_do_valor(texto, aspas.end(), len(aspas.group(1)), aspas.group(2))
             continue
-        bare = BARE_VALUE.match(text, key.end())
-        if bare:
-            parts.append(text[position:key.end()] + T["oculto"])
-            position = bare.end()
-    text = "".join(parts) + text[position:]
-    text = re.sub(r"(?i)\b(?:sk|ghp|github_pat|xox[baprs])[-_][A-Za-z0-9_-]{8,}", T["oculto"], text)
-    text = re.sub(r"(?i)(bearer\s+)[A-Za-z0-9._~+/=-]{8,}", lambda m: m.group(1) + T["oculto"], text)
-    text = URL_USERINFO.sub(lambda m: m.group(1) + T["oculto"], text)
-    text = re.sub(r"(?i)(authorization:\s*basic\s+)\S+", lambda m: m.group(1) + T["oculto"], text)
-    text = hide_after(text, FLAG_KEY)
-    text = hide_after(text, SPOKEN_KEY, looks_secret)
-    text = re.sub(r"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b", T["oculto"], text)
-    text = hide_web_tokens(text)
-    text = RANDOM_VALUE.sub(hide_random, text)
-    return text
+        sem_aspas = VALOR_SEM_ASPAS.match(texto, chave.end())
+        if sem_aspas:
+            partes.append(texto[posicao:chave.end()] + T["oculto"])
+            posicao = sem_aspas.end()
+    texto = "".join(partes) + texto[posicao:]
+    texto = re.sub(r"(?i)\b(?:sk|ghp|github_pat|xox[baprs])[-_][A-Za-z0-9_-]{8,}", T["oculto"], texto)
+    texto = re.sub(r"(?i)(bearer\s+)[A-Za-z0-9._~+/=-]{8,}", lambda m: m.group(1) + T["oculto"], texto)
+    texto = URL_COM_LOGIN.sub(lambda m: m.group(1) + T["oculto"], texto)
+    texto = re.sub(r"(?i)(authorization:\s*basic\s+)\S+", lambda m: m.group(1) + T["oculto"], texto)
+    texto = ocultar_depois(texto, OPCAO_COM_SEGREDO)
+    texto = ocultar_depois(texto, SEGREDO_DITO, parece_segredo)
+    texto = re.sub(r"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b", T["oculto"], texto)
+    texto = ocultar_jwt(texto)
+    texto = VALOR_ALEATORIO.sub(ocultar_aleatorio, texto)
+    return texto
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -1254,7 +1232,6 @@ def copiar(ctx):
     if not novas:
         registrar_rodada(ctx, "copia", "res_nada_novo", observacoes=observacoes)
         ctx.limpar_observacoes()
-        interromper("depois-da-copia")
         return
     hora_do_registro = {r.get("_id"): r.get("_hora") for r in registros}
     horas = {m["ultimo"]: hora_do_registro.get(m["ultimo"]) for m in novas if hora_do_registro.get(m["ultimo"])}
@@ -1276,24 +1253,19 @@ def copiar(ctx):
                          f"- {T['fuso']}: {fuso(hora_local(novas[0]['hora']))}\n\n")
             n = gravadas[-1]["n"] if gravadas else 0
             primeiro = n + 1
-            for i, mensagem in enumerate(novas):
+            for mensagem in novas:
                 n += 1
                 texto = acrescentar_bloco(texto, bloco_de_mensagem(n, ctx.codigo, mensagem))
-                if i == 0 and os.environ.get("HOPPER_DOCUMENTATION_INTERROMPER_EM") == "meio-da-copia":
-                    gravar_atomico(doc2.caminho, texto)
-                    interromper("meio-da-copia")
             gravar_atomico(doc2.caminho, texto)
         except OSError:
             raise FalhaSemIndice(T["motivo_gravacao"])
     registrar_rodada(ctx, "copia", "res_concluida", intervalo=intervalo_de(ctx.codigo, primeiro, n), observacoes=observacoes)
     ctx.limpar_observacoes()
-    interromper("depois-da-copia")
 
 
 # ---------------------------------------------------------------------------------------------------------------------
 # Documentos 3 a 7 (R29 a R44).
 # ---------------------------------------------------------------------------------------------------------------------
-RE_ITEM = re.compile(rf"^### ((D|F|PD)(\d+)-({CODIGO}))$", re.M)
 RE_BLOCO = re.compile(rf"^## M(\d+)-({CODIGO}) a M(\d+)-({CODIGO})$", re.M)
 RE_REF = re.compile(r"(?<![A-Za-z0-9-])N(\d+)(?![A-Za-z0-9-])")
 RE_ID_ITEM = re.compile(rf"^(D|F|PD)(\d+)-({CODIGO})$")
@@ -1310,24 +1282,21 @@ def intervalo_de(codigo, a, b):
     return f"M{a}-{codigo} a M{b}-{codigo}"
 
 
-def itens_de(texto):
-    return [{"id": m.group(1), "tipo": m.group(2), "n": int(m.group(3)), "codigo": m.group(4)}
-            for m in RE_ITEM.finditer(texto)]
+def blocos_de_itens(texto):
+    """(identificador, bloco) de cada item de um documento de itens (Anexo E)."""
+    return [(parte.split("\n", 1)[0][4:].strip(), parte.strip())
+            for parte in re.split(r"\n(?=### )", "\n" + texto) if parte.startswith("### ")]
 
 
-def todos_os_itens(pasta_doc):
-    saida = []
-    for caminho in documentos_da_pasta(pasta_doc).values():
-        saida += itens_de(ler(caminho))
-    return saida
+def ids_da_pasta(pasta_doc):
+    return {item_id for caminho in documentos_da_pasta(pasta_doc).values()
+            for item_id, _ in blocos_de_itens(ler(caminho))}
 
 
 def proximo_numero(pasta_doc, tipo, codigo):
-    maior = 0
-    for item in itens_de(ler(documentos_da_pasta(pasta_doc)[tipo])):
-        if item["codigo"] == codigo:
-            maior = max(maior, item["n"])
-    return maior + 1
+    numeros = [int(m.group(2)) for item_id, _ in blocos_de_itens(ler(documentos_da_pasta(pasta_doc)[tipo]))
+               if (m := RE_ID_ITEM.match(item_id)) and m.group(3) == codigo]
+    return max(numeros, default=0) + 1
 
 
 def situacao_permitida(tipo, situacao):
@@ -1510,17 +1479,6 @@ def validar_resposta(resposta, mensagens_validas, itens_existentes, mensagens_ex
     return resposta
 
 
-def blocos_de_itens(texto):
-    """Divide um documento de itens em (cabeçalho, [(identificador, bloco)])."""
-    partes = re.split(r"\n(?=### )", texto.strip())
-    cabecalho = partes[0] if partes and not partes[0].startswith("### ") else ""
-    blocos = []
-    for parte in partes:
-        if parte.startswith("### "):
-            blocos.append((parte.split("\n", 1)[0][4:].strip(), parte.strip()))
-    return cabecalho, blocos
-
-
 def texto_sem_controle(bloco):
     """Linhas do texto de um item, sem o identificador e sem os campos de controle do Anexo E. As linhas de lista do
     próprio texto ficam."""
@@ -1553,8 +1511,7 @@ def listas_para_o_redator(pasta_doc, codigo, teto, medida, horas):
     movimento = tuple(f"- {T[k]}: " for k in ("origem", "situacao"))
     abertos = []
     for tipo in ("D", "F", "PD"):
-        _, blocos = blocos_de_itens(ler(docs[tipo]))
-        for item_id, bloco in blocos:
+        for item_id, bloco in blocos_de_itens(ler(docs[tipo])):
             if not situacao_do_bloco(bloco).startswith(T["situacoes"][tipo][0]):
                 continue
             if tipo == "F" and not item_id.endswith("-" + codigo):
@@ -1679,9 +1636,8 @@ def texto_normalizado(texto):
 def decisoes_vigentes_por_texto(pasta_doc, codigo):
     """Decisões vigentes da conversa pelo texto normalizado. R42 vale dentro da conversa: a decisão de mesmo texto de
     outra conversa ganha identificador próprio, porque o identificador leva o código da conversa que criou o item."""
-    _, blocos = blocos_de_itens(ler(documentos_da_pasta(pasta_doc)["D"]))
     saida = {}
-    for item_id, bloco in blocos:
+    for item_id, bloco in blocos_de_itens(ler(documentos_da_pasta(pasta_doc)["D"])):
         m = RE_ID_ITEM.match(item_id)
         if m and m.group(3) == codigo and situacao_do_bloco(bloco).startswith(T["situacoes"]["D"][0]):
             saida.setdefault(texto_normalizado(" ".join(texto_sem_controle(bloco))), item_id)
@@ -1907,16 +1863,15 @@ def chamar_redator(ctx, entrada):
                                         cwd=temporaria, env=ambiente, start_new_session=True)
         except OSError as erro:
             raise Falha(T["motivo_executavel"].format(nome=nome) + f" ({erro.strerror or erro})")
-        limite = 30 * 60 * escala() or None
         try:
-            saida, erro = processo.communicate(texto.encode("utf-8"), timeout=limite)
+            saida, erro = processo.communicate(texto.encode("utf-8"), timeout=TEMPO_DO_REDATOR)
         except subprocess.TimeoutExpired:
             try:
                 os.killpg(processo.pid, signal.SIGKILL)
             except OSError:
                 processo.kill()
             processo.communicate()
-            raise Falha(T["motivo_tempo"].format(min=30))
+            raise Falha(T["motivo_tempo"].format(min=round(TEMPO_DO_REDATOR / 60)))
         saida = saida.decode("utf-8", "replace")
         erro = erro.decode("utf-8", "replace")
         guardar_saida(ctx, processo.returncode, saida, erro)
@@ -1968,7 +1923,7 @@ def chamar_redator_validado(ctx, entrada, mensagens_validas, itens_existentes, m
             registrar_rodada(ctx, "escrita", "res_andamento", motivo=str(erro), intervalo=intervalo,
                              modelos=info["modelos"], executavel=info["executavel"])
             # Os problemas cabem na folga da entrada pela medida do adaptador, como o resto da entrada (R43).
-            medida = getattr(ctx.adaptador, "tamanho_no_texto", len)
+            medida = ctx.adaptador.tamanho_no_texto
             fixo = medida(T["nova_tentativa"].format(problemas="") + "\n")
             problemas = prefixo_na_medida(" ".join(str(erro).split())[:1500], FOLGA_DA_ENTRADA - fixo, medida)
             atual = entrada + T["nova_tentativa"].format(problemas=problemas) + "\n"
@@ -2003,11 +1958,9 @@ def gravar_rodada(ctx, pasta, resposta, a, b, mapa=None, diario=None, info=None,
         gravar_atomico(diario, json.dumps({"resposta": resposta, "mapa": mapa, "modelos": info.get("modelos") or {},
                                            "executavel": info.get("executavel") or "",
                                            "tentativas": info.get("tentativas", "")}, ensure_ascii=False))
-    interromper("depois-do-diario")
     try:
         garantir_documentos_compartilhados(ctx.pasta_doc)
         gravar_documento_3(pasta, ctx.codigo, resposta, a, b, mapa)
-        interromper("meio-da-gravacao")
         gravar_itens(ctx.pasta_doc, ctx.codigo, resposta, intervalo, mapa)
         inexistentes = aplicar_mudancas(ctx.pasta_doc, resposta, mapa)
         if not resposta["nada_relevante"] or not (pasta / T["d7"]).exists():
@@ -2065,12 +2018,11 @@ def escrever(ctx):
         else:
             registrar_rodada(ctx, "escrita", "res_nada_novo", intervalo=f"M{coberto}-{ctx.codigo}" if coberto else "")
         return
-    orcamento = inteiro_do_ambiente("HOPPER_DOCUMENTATION_ORCAMENTO", ORCAMENTOS[ctx.fabricante])
+    orcamento = ORCAMENTOS[ctx.fabricante]
     # O orçamento conta a entrada como ela vai ao redator. O adaptador que muda a forma da entrada, como o evento JSON
     # do Antigravity, diz quanto ela e cada trecho ocupam; nos outros, conta o número de caracteres.
-    medida_da_entrada = getattr(ctx.adaptador, "tamanho_da_entrada", len)
-    medida = getattr(ctx.adaptador, "tamanho_no_texto", len)
-    limite_da_parte = inteiro_do_ambiente("HOPPER_DOCUMENTATION_LIMITE_DA_PARTE", LIMITE_DA_PARTE)
+    medida_da_entrada = ctx.adaptador.tamanho_da_entrada
+    medida = ctx.adaptador.tamanho_no_texto
     modelos_total, observacoes = {}, []
     executavel_usado, tentativas, resumo = "", "", ""
     teto = min(TETOS_DAS_LISTAS[ctx.fabricante], orcamento // 2)
@@ -2088,7 +2040,7 @@ def escrever(ctx):
             espaco = orcamento - sobra - FOLGA_DA_ENTRADA
             if espaco < MENOR_TRECHO:
                 raise Falha(T["motivo_documentos_grandes"])
-            maximo = min(limite_da_parte, espaco)
+            maximo = min(LIMITE_DA_PARTE, espaco)
             parte, tamanho = [], 0
             for m in restantes:
                 bloco = medida(bloco_de_mensagem_gravada(m)) + (medida("\n\n") if parte else 0)
@@ -2104,7 +2056,7 @@ def escrever(ctx):
                 trecho = cortar_na_medida(trecho, espaco, medida)
                 observacoes.append(T["obs_cortada"].format(mensagem=f"M{a}-{ctx.codigo}"))
             entrada = entrada_do_redator(ctx, pasta, intervalo, listas, trecho)
-            itens_existentes = {i["id"] for i in todos_os_itens(ctx.pasta_doc)}
+            itens_existentes = ids_da_pasta(ctx.pasta_doc)
             # Das outras conversas, vale toda mensagem gravada; desta, só as que o redator já viu.
             mensagens_existentes = de_outras | {f"M{m['n']}-{ctx.codigo}" for m in gravadas if m["n"] <= b}
         mensagens_validas = {f"M{m['n']}-{ctx.codigo}" for m in parte}
@@ -2185,7 +2137,7 @@ def fazer_rodada(estado, acionamento, config):
     """Cópia e escrita de 1 conversa. Devolve True quando a rodada terminou sem falha."""
     ctx = Contexto(estado, acionamento, config)
     try:
-        with Trava("rodada-" + nome_seguro(ctx.conversa), 15 * 60 * escala()):
+        with Trava("rodada-" + nome_seguro(ctx.conversa), ESPERA_DA_TRAVA):
             copiar(ctx)
             escrever(ctx)
         gravar_estado(ctx.conversa, {"pendente": 0, "ultima_falha": None})
@@ -2251,7 +2203,8 @@ def comando_gatilho(_opcoes):
         fd = os.open(str(arquivo), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(texto)
-        subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "verificar", "--entrada", str(arquivo)],
+        # A verificação roda o mesmo programa, pelo caminho com que o gatilho foi chamado.
+        subprocess.Popen([sys.executable, os.path.abspath(sys.argv[0]), "verificar", "--entrada", str(arquivo)],
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                          cwd=str(base), start_new_session=True, close_fds=True)
         try:
@@ -2281,7 +2234,7 @@ def comando_verificar(opcoes):
         return 0
     linha = nova_linha_de_verificacao()
     try:
-        verificar(opcoes.get("--entrada") or "", linha)
+        verificar(opcoes.entrada, linha)
     except Exception as erro:
         linha["resultado"] = V_ERRO
         linha["motivo"] = repr(erro)[:500]
@@ -2473,7 +2426,7 @@ def decidir_e_rodar(estado, pedidos, config, linha):
         return feitas
     pendente = estado.get("pendente") or 0
     falha = estado.get("ultima_falha")
-    recente = isinstance(falha, (int, float)) and time.time() - falha < 30 * 60 * escala()
+    recente = isinstance(falha, (int, float)) and time.time() - falha < PAUSA_DEPOIS_DE_FALHA
     if pendente > linha["limite"] and not recente:
         linha["rodada"] = "limite"
         fazer_rodada(estado, "limite", config)
@@ -2482,7 +2435,7 @@ def decidir_e_rodar(estado, pedidos, config, linha):
 
 
 def comando_pedido(opcoes):
-    codigo = opcoes.get("--conversa")
+    codigo = opcoes.conversa
     print(T["pedido_conversa"].format(codigo=codigo) if codigo else T["pedido"])
     return 0
 
@@ -2500,7 +2453,7 @@ def ultimos_gatilhos():
 
 
 def comando_config(opcoes):
-    pasta = opcoes.get("--pasta") or os.getcwd()
+    pasta = opcoes.pasta or os.getcwd()
     config, motivos = configuracao()
     linhas = [T["config_dados"] + str(pasta_de_dados()),
               T["config_limite"].format(pasta=pasta, n=limite_efetivo(pasta, config))]
@@ -2517,37 +2470,31 @@ def comando_config(opcoes):
     return 0
 
 
-def ler_argumentos(argv):
-    comando = argv[0] if argv else ""
-    opcoes = {}
-    i = 1
-    while i < len(argv):
-        atual = argv[i]
-        if atual.startswith("--"):
-            if "=" in atual:
-                chave, valor = atual.split("=", 1)
-                opcoes[chave] = valor
-            elif i + 1 < len(argv):
-                opcoes[atual] = argv[i + 1]
-                i += 1
-            else:
-                opcoes[atual] = ""
-        i += 1
-    return comando, opcoes
+class LeitorDeArgumentos(argparse.ArgumentParser):
+    """Erro de uso sai com código 1: as ferramentas tratam o código 2 do gatilho como pedido de bloqueio (R15)."""
 
-
-COMANDOS = {"gatilho": comando_gatilho, "verificar": comando_verificar, "pedido": comando_pedido,
-            "config": comando_config}
+    def error(self, message):
+        self.print_usage(sys.stderr)
+        self.exit(1, f"{self.prog}: error: {message}\n")
 
 
 def main(argv):
-    comando, opcoes = ler_argumentos(argv)
-    funcao = COMANDOS.get(comando)
-    if funcao is None:
-        sys.stderr.write(__doc__)
-        return 1
+    leitor = LeitorDeArgumentos(prog="hopper_documentation.py", description=__doc__,
+                                formatter_class=argparse.RawDescriptionHelpFormatter)
+    comandos = leitor.add_subparsers(required=True)
+    comandos.add_parser("gatilho", help=T["ajuda_gatilho"]).set_defaults(funcao=comando_gatilho)
+    verificar = comandos.add_parser("verificar", help=T["ajuda_verificar"])
+    verificar.add_argument("--entrada", required=True)
+    verificar.set_defaults(funcao=comando_verificar)
+    pedido = comandos.add_parser("pedido", help=T["ajuda_pedido"])
+    pedido.add_argument("--conversa")
+    pedido.set_defaults(funcao=comando_pedido)
+    config = comandos.add_parser("config", help=T["ajuda_config"])
+    config.add_argument("--pasta")
+    config.set_defaults(funcao=comando_config)
+    opcoes = leitor.parse_args(argv)
     try:
-        return funcao(opcoes)
+        return opcoes.funcao(opcoes)
     except Exception as erro:
         sys.stderr.write(repr(erro) + "\n")
         return 1

@@ -10,7 +10,7 @@ import time
 import unittest
 from pathlib import Path
 
-from apoio import (AMBIENTE_U1, CASOS, IDIOMA, RAIZ, TEXTO, CasoDeAceite, caso, casos_b1, casos_de_volume,
+from apoio import (AMBIENTE_U1, CASOS, EXECUTAR, IDIOMA, RAIZ, TEXTO, CasoDeAceite, caso, casos_b1, casos_de_volume,
                    entrada_b5, espera, grava_json,
                    inventario, json_de, le, linhas_json, registros_de, rollout_de_thread, sem_hora_do_historico, usuario,
                    volume_esperado)
@@ -182,7 +182,7 @@ class Gatilho(CasoDeAceite):
         script = ("import subprocess, sys, time\n"
                   "subprocess.run([sys.executable, %r, 'gatilho'], input=%r, text=True)\n"
                   "open(%r, 'w').write(str(time.time()))\n"
-                  "time.sleep(60)\n") % (str(self.amb.programa), json.dumps(c.entrada()), str(marca))
+                  "time.sleep(60)\n") % (str(EXECUTAR), json.dumps(c.entrada()), str(marca))
         sessao = subprocess.Popen([sys.executable, "-c", script], start_new_session=True,
                                   env=self.amb.ambiente(respostas=[lenta]), cwd=str(self.amb.raiz),
                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -375,7 +375,7 @@ class Gatilho(CasoDeAceite):
                    "duracao = time.monotonic() - inicio\n"
                    "uso = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss\n"
                    "print(duracao, uso * (1 if sys.platform == 'darwin' else 1024), r.returncode)\n")
-        r = subprocess.run([sys.executable, "-c", medidor, sys.executable, str(self.amb.programa), "verificar",
+        r = subprocess.run([sys.executable, "-c", medidor, sys.executable, str(EXECUTAR), "verificar",
                             "--entrada", str(self.amb.arquivo_de_entrada(entrada))], capture_output=True, text=True,
                            env=self.amb.ambiente(escala="0"), cwd=str(self.amb.raiz))
         duracao, memoria, codigo = r.stdout.split()
@@ -520,8 +520,7 @@ class Gatilho(CasoDeAceite):
         arquivo = self.amb.raiz / "dados-em-arquivo"
         arquivo.write_text("não é pasta\n", encoding="utf-8")
         c = self.amb.instala("s1")
-        for extra in ({"HOPPER_DOCUMENTATION_DADOS": str(arquivo)},
-                      {"HOPPER_DOCUMENTATION_ESCALA_DE_TEMPO": "não é número"}):
+        for extra in ({"HOPPER_DOCUMENTATION_DADOS": str(arquivo)},):
             for comando in ("gatilho", "verificar"):
                 r = (self.amb.gatilho(c.entrada(), extra=extra) if comando == "gatilho"
                      else self.amb.verificar(c.entrada(), extra=extra))

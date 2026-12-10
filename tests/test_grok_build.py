@@ -11,10 +11,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from carregar import CASOS, N, SCRIPTS
+from carregar import CASOS, EXECUTAR, N, PACOTE
 
 GROK = N.carregar_adaptador("grok-build-terminal")
-PROGRAMA = SCRIPTS / "hopper_documentation.py"
 PEDIDO = 'python3 "/x/skills/hopper-documentation/scripts/hopper_documentation.py" pedido'
 CONVERSA = "5b1c2d3e-0000-4000-8000-00000000000a"
 
@@ -143,10 +142,6 @@ class Terminal(unittest.TestCase):
         trava.execute("PRAGMA locking_mode=EXCLUSIVE")
         trava.execute("BEGIN EXCLUSIVE")
         self.addCleanup(trava.close)
-        antiga = os.environ.get("HOPPER_DOCUMENTATION_ESCALA_DE_TEMPO")
-        os.environ["HOPPER_DOCUMENTATION_ESCALA_DE_TEMPO"] = "0"
-        self.addCleanup(lambda: os.environ.__setitem__("HOPPER_DOCUMENTATION_ESCALA_DE_TEMPO", antiga) if antiga
-                        else os.environ.pop("HOPPER_DOCUMENTATION_ESCALA_DE_TEMPO", None))
         with self.assertRaises(N.HistoricoOcupado):
             GROK.ler(self.ident(), 0, {})
         with self.assertRaises(N.HistoricoOcupado):
@@ -452,9 +447,10 @@ class NovaLeituraDurante(unittest.TestCase):
         arquivo.write_text(json.dumps(entrada), encoding="utf-8")
         env = {"PATH": str(bin_) + os.pathsep + "/usr/bin:/bin", "HOME": str(casa), "TZ": "UTC",
                "HOPPER_DOCUMENTATION_DADOS": str(dados), "HOPPER_DOCUMENTATION_ESCALA_DE_TEMPO": "0",
+               "HOPPER_DOCUMENTATION_PACOTE": str(PACOTE),
                "PYTHONDONTWRITEBYTECODE": "1", "REDATOR_CHAMADAS": str(raiz / "chamadas.txt"),
                "REDATOR_BANCO": str(historico), "REDATOR_PEDIDO": PEDIDO, "REDATOR_CODIGO": CONVERSA[:8]}
-        r = subprocess.run([sys.executable, str(PROGRAMA), "verificar", "--entrada", str(arquivo)], text=True,
+        r = subprocess.run([sys.executable, str(EXECUTAR), "verificar", "--entrada", str(arquivo)], text=True,
                            capture_output=True, env=env, cwd=str(projeto), timeout=120)
         self.assertEqual((r.returncode, r.stdout), (0, ""), r.stderr)
         self.assertEqual(len((raiz / "chamadas.txt").read_text().splitlines()), 2, "R17: 2ª rodada pelo pedido novo")

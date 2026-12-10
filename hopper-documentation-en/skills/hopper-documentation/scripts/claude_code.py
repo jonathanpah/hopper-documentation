@@ -1,13 +1,9 @@
-"""Adaptador do Claude Code (S1): leitura do histórico JSONL, cópia das mensagens e chamada do redator `claude -p`.
-
-O núcleo passa a si mesmo por `configurar`, porque roda como __main__ e importá-lo daqui criaria uma 2ª cópia do
-módulo, com outro estado.
-"""
+"""Adaptador do Claude Code (S1): leitura do histórico JSONL, cópia das mensagens e chamada do redator `claude -p`."""
 import json
 import os
 import re
 
-N = None
+import hopper_documentation as N
 
 PREFIXOS_IGNORADOS = ("<command-name>", "<command-message>", "<local-command-", "<task-notification>",
                       "<user-prompt-submit-hook>")
@@ -20,9 +16,6 @@ VARIAVEIS_QUE_FICAM = ("CLAUDE_CONFIG_DIR", "CLAUDE_CODE_OAUTH_TOKEN")
 VARIAVEIS_LIGADAS = ("CLAUDE_CODE_SAFE_MODE", "CLAUDE_CODE_DISABLE_CLAUDE_MDS", "CLAUDE_CODE_DISABLE_AUTO_MEMORY")
 
 
-def configurar(nucleo):
-    global N
-    N = nucleo
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -282,6 +275,10 @@ def ambiente_do_redator(ambiente):
     for nome in VARIAVEIS_LIGADAS:
         saida[nome] = "1"
     return saida
+
+
+# A entrada vai ao redator como texto, e o tamanho dela e de cada trecho é o número de caracteres.
+tamanho_da_entrada = tamanho_no_texto = len
 
 
 def entrada_completa(entrada, instrucao, esquema):

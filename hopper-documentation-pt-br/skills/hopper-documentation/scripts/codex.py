@@ -1,8 +1,6 @@
 """Adaptador do Codex (S2): verificação pelo JSONL de `transcript_path`, cópia pelo app-server e redator `codex exec`.
-
-O núcleo passa a si mesmo por `configurar`, porque roda como __main__ e importá-lo daqui criaria uma 2ª cópia do
-módulo, com outro estado. A leitura pelo app-server e a conferência do redator vêm das decisões C01, C03 e C11 do
-openai 2.1.0 (Anexo D e Anexo I).
+A leitura pelo app-server e a conferência do redator vêm das decisões C01, C03 e C11 do openai 2.1.0 (Anexo D e
+Anexo I).
 """
 import json
 import os
@@ -11,7 +9,7 @@ import selectors
 import subprocess
 import time
 
-N = None
+import hopper_documentation as N
 
 ZSTD = b"\x28\xb5\x2f\xfd"
 INJETADOS = ("# AGENTS.md instructions", "<environment_context>", "<user_instructions>",
@@ -27,11 +25,12 @@ TIPOS_DE_FERRAMENTA_DO_REDATOR = ("command_execution", "mcp_tool_call", "web_sea
 DESLIGADOS = ("hooks", "plugins", "apps", "multi_agent", "browser_use", "computer_use", "image_generation",
               "shell_tool", "unified_exec")
 CAMADAS_DO_USUARIO = ("user", "sessionFlags")
+# Prazos do app-server, em segundos. A partida demora mais que os pedidos seguintes.
+PRAZO_DA_PARTIDA = 120
+PRAZO_DO_PEDIDO = 30
+PRAZO_DO_FIM = 5
 
 
-def configurar(nucleo):
-    global N
-    N = nucleo
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -80,8 +79,7 @@ class AppServer:
         self.sequencia += 1
         ident = self.sequencia
         self.enviar({"id": ident, "method": metodo, "params": params})
-        prazo, piso = (120, 10.0) if metodo == "initialize" else (30, 3.0)
-        fim = time.monotonic() + max(piso, prazo * N.escala())
+        fim = time.monotonic() + (PRAZO_DA_PARTIDA if metodo == "initialize" else PRAZO_DO_PEDIDO)
         while True:
             while b"\n" in self.buffer:
                 linha, _, resto = bytes(self.buffer).partition(b"\n")
@@ -129,7 +127,7 @@ class AppServer:
             if self.processo.poll() is None:
                 self.processo.terminate()
                 try:
-                    self.processo.wait(timeout=max(1.0, 5 * N.escala()))
+                    self.processo.wait(timeout=PRAZO_DO_FIM)
                 except subprocess.TimeoutExpired:
                     self.processo.kill()
                     self.processo.wait()
@@ -608,6 +606,10 @@ def comando_do_redator(exe, modelo, esforco, instrucao, esquema, arquivos, tempo
 
 def ambiente_do_redator(ambiente):
     return dict(ambiente)
+
+
+# A entrada vai ao redator como texto, e o tamanho dela e de cada trecho é o número de caracteres.
+tamanho_da_entrada = tamanho_no_texto = len
 
 
 def entrada_completa(entrada, instrucao, esquema):
