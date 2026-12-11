@@ -243,7 +243,7 @@ class Pacote(unittest.TestCase):
                 manifestos[nome] = json_de(base / nome / "plugin.json")
             for nome, m in manifestos.items():
                 self.assertEqual(m.get("name"), "hopper-documentation", "R50: " + pacote + "/" + nome)
-                self.assertEqual(m.get("version"), "3.0.0", "R50: " + pacote + "/" + nome)
+                self.assertEqual(m.get("version"), "3.1.0", "R50: " + pacote + "/" + nome)
             self.assertEqual(manifestos[".claude-plugin"].get("hooks"), "./hooks/claude-code.json", "R50")
             self.assertEqual(manifestos[".codex-plugin"].get("hooks"), "./hooks/codex.json", "R50")
             self.assertEqual(manifestos[".codex-plugin"].get("skills"), "./skills/", "R50")

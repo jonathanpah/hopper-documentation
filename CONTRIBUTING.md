@@ -17,6 +17,7 @@ For changes to the writing rules or templates, explain the current rule, the pro
 - Document 2 only receives additions. An answer from the model that fails validation is not written.
 - The end-of-turn hook must not delay the tool. Failures are recorded in document 1 and in the data folder.
 - What is specific to one tool stays in its adapter. The core does not depend on a single tool.
+- Text from the conversation and from the documents enters the model input with its block tags turned into text, and every saved output of a tool or of the model goes through masking. A new secret format first enters as a B2 case.
 - Keep the program on the Python standard library, compatible with Python 3.9.
 - `SPEC.md`, `aceite/` and `.github/workflows/verificar.yml` are frozen criteria. They change only with the maintainer's approval. When an acceptance test fails, fix the package, not the test.
 - Distinguish observed behavior from documentation claims and assumptions. Do not claim speed or cost improvements without comparable measurements.

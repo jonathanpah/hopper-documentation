@@ -1,5 +1,31 @@
 # Registro de mudanças / Changelog
 
+## 3.1.0
+
+### Português
+
+- A ocultação cobre também chaves `glpat-`, `rk_live_`, `rk_test_` e `xapp-`, webhooks do Slack e endereços com senha sem usuário, como `redis://:senha@`. As saídas brutas do redator guardadas na pasta de dados passam pela mesma ocultação, inclusive a chave logo depois de uma quebra de linha escrita em JSON.
+- Uma mensagem com uma marca de bloco da entrada do redator, como `</trecho_novo>`, não fecha mais o bloco.
+- Um item grande que não cabe no teto das listas enviadas ao redator fica de fora, e a fila segue para os próximos.
+- No modo em inglês, a origem escrita como `M3-<código> to M7-<código>` vale como a faixa `M3-<código> a M7-<código>`.
+- No Antigravity, o gatilho responde `{"decision": "stop"}`, como a documentação dos gatilhos pede.
+- No 1º turno de uma conversa, a verificação já a copia para o documento 2 e a põe no documento 1, sem o modelo.
+- A conversa parada há 30 minutos com volume pendente ganha 1 rodada na verificação de qualquer conversa da conta. Com 5 mil tokens estimados ou mais, a rodada chama o modelo; abaixo disso, só copia. O turno da conversa que termina durante essa rodada espera por ela, e o pedido do turno não se perde.
+- `pedido --conversa <código>` documenta a outra conversa antes de responder e devolve o caminho do handoff dela.
+- A cópia de uma conversa longa deixou de crescer com o quadrado do tamanho.
+
+### English
+
+- Masking also covers `glpat-`, `rk_live_`, `rk_test_` and `xapp-` keys, Slack webhooks and addresses with a password and no user, such as `redis://:password@`. The writer's raw outputs kept in the data folder go through the same masking, including a key right after a line break written in JSON.
+- A message with a block tag of the writer's input, such as `</trecho_novo>`, no longer closes the block.
+- A large item that does not fit the cap of the lists sent to the writer stays out, and the queue moves on to the next ones.
+- In English mode, a source written as `M3-<code> to M7-<code>` counts as the range `M3-<code> a M7-<code>`.
+- In Antigravity, the hook answers `{"decision": "stop"}`, as the hooks documentation asks.
+- In the 1st turn of a conversation, the check already copies it to document 2 and lists it in document 1, without the model.
+- A conversation stopped for 30 minutes with pending volume gets 1 round in the check of any conversation in the account. With 5 thousand estimated tokens or more, the round calls the model; below that, it only copies. A turn of that conversation that ends during this round waits for it, so the turn's request is not lost.
+- `pedido --conversa <code>` documents the other conversation before it answers and returns the path of its handoff.
+- Copying a long conversation no longer grows with the square of its size.
+
 ## 3.0.0
 
 ### Português
