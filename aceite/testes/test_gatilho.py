@@ -498,16 +498,22 @@ class Gatilho(CasoDeAceite):
 
     def test_R15_nunca_sai_com_2_nem_pede_para_continuar(self):
         """T15: o gatilho e a verificação, com as entradas do caso B5, entrada vazia, JSON inválido, interrupção em
-        cada etapa e erro interno, nunca saem com código 2 nem escrevem pedido à ferramenta. O gatilho nunca escreve
-        na saída padrão."""
+        cada etapa e erro interno, nunca saem com código 2 nem escrevem pedido à ferramenta. O gatilho só escreve
+        na saída padrão no Antigravity, com o `decision` do Stop que deixa o turno terminar (C04)."""
         b5 = json_de(CASOS / "b5" / "caso.json")
         nomes = b5["validas"] + list(b5["invalidas"])
         entradas = [entrada_b5(n, self.amb, conversa=CONVERSA_B5, historico=self.amb.raiz / "h.jsonl") for n in nomes]
+        saidas = [{"decision": "stop"} if n == "antigravity.json" else "" for n in nomes]
+        self.assertIn({"decision": "stop"}, saidas, "R15: caso B5 do Antigravity")
         entradas += ["", "{", "[]", "null"]
-        for entrada in entradas:
+        saidas += ["", "", "", ""]
+        for entrada, saida in zip(entradas, saidas):
             r = self.amb.gatilho(entrada)
             self.assertNotEqual(r.returncode, 2, "R15")
-            self.assertEqual(r.stdout, "", "R15: saída do gatilho com a entrada %r" % (entrada,))
+            if saida:
+                self.assertEqual(json.loads(r.stdout), saida, "R15: saída do gatilho do Antigravity")
+            else:
+                self.assertEqual(r.stdout, "", "R15: saída do gatilho com a entrada %r" % (entrada,))
             r = self.amb.verificar(entrada)
             self.assertNotEqual(r.returncode, 2, "R15")
             self.assertEqual(pedidos_na_saida(r.stdout), [], "R15")

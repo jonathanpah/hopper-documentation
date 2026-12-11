@@ -75,7 +75,10 @@ SUPERFICIES = {
     "grok-build-editor": {"ferramenta": "Grok Build", "fabricante": "xai", "executavel": "grok", "divisor": 3.5,
                           "autor": "Grok", "modulo": "grok_build"},
     "antigravity": {"ferramenta": "Antigravity", "fabricante": "google", "executavel": "agy", "divisor": 3.5,
-                    "autor": "Gemini", "modulo": "antigravity"},
+                    "autor": "Gemini", "modulo": "antigravity",
+                    # O Antigravity lê a saída do gatilho como JSON, e o `decision` do Stop é obrigatório. Qualquer
+                    # valor diferente de "continue" deixa o turno terminar (https://antigravity.google/docs/hooks.md).
+                    "saida_do_gatilho": '{"decision": "stop"}'},
 }
 ORDEM_DAS_SUPERFICIES = ["claude-code", "codex", "grok-build-terminal", "grok-build-editor", "antigravity"]
 EXECUTAVEIS = ["claude", "codex", "grok", "agy"]
@@ -256,7 +259,7 @@ TEXTOS = {
         "motivo_assunto_repetido": "conversa_simplificada with more than 1 subject line",
         "motivo_paragrafo_origem": ("paragraph of conversa_simplificada without only source messages in parentheses at "
                                     "the end: {inicio}"),
-        "regra_origem": "the source of a new item or a change is a message from {inicio} to {fim} or an existing item",
+        "regra_origem": "the source of a new item or a change is a message between {inicio} and {fim}, a range written as \"{inicio} a {fim}\", or an existing item",
         "nova_tentativa": "Problems in the previous response: {problemas}.",
         "motivo_gravacao": "the project folder does not accept writes",
         "motivo_leitura": "could not read {arquivo}",
@@ -892,7 +895,12 @@ VALOR_SEM_ASPAS = re.compile(r"(?![\\\"'\[])[^\s,;}\]]+")
 MARCA_DE_MARKDOWN = re.compile(r"[*_~`]+")
 VALOR_ALEATORIO = re.compile(r"(?<![A-Za-z0-9_+=/-])[A-Za-z0-9_+=-]{20,}(?![A-Za-z0-9_+=/-])")
 PREFIXOS_TECNICOS = ("call_", "fc_", "msg_", "toolu_", "req_", "resp_", "chatcmpl-")
-URL_COM_LOGIN = re.compile(r"(?i)(?<![a-z0-9+.-])([a-z][a-z0-9+.-]*://[^\s:/@]+:)[^\s@/]+(?=@)")
+# O usuário pode faltar, como em `redis://:senha@host`.
+URL_COM_LOGIN = re.compile(r"(?i)(?<![a-z0-9+.-])([a-z][a-z0-9+.-]*://[^\s:/@]*:)[^\s@/]+(?=@)")
+# Prefixos de chave dos fornecedores: OpenAI e Anthropic, GitHub, GitLab, Slack e chaves restritas do Stripe.
+CHAVE_COM_PREFIXO = re.compile(r"(?i)\b(?:sk|ghp|github_pat|glpat|xox[baprs]|xapp|rk_live|rk_test)[-_][A-Za-z0-9_-]{8,}")
+# O endereço de webhook do Slack é a própria credencial; o nome do serviço fica.
+WEBHOOK_DO_SLACK = re.compile(r"(?i)(hooks\.slack\.com/(?:services|workflows|triggers)/)[A-Za-z0-9/_-]+")
 OPCAO_COM_SEGREDO = re.compile(r"(?i)(?:(?<![\w-])|(?<=\\[nrt]))--?(?:password|passwd|pass|token|secret|api[-_]?key)\s+(?!-)")
 SEGREDO_DITO = re.compile(r"(?i)(?:\b|(?<=\\[nrt]))(?:senha|password|passwd)(?:\s+\S+){0,4}?\s+(?:é|era|is|was)\s+")
 PALAVRA = re.compile(r"\S+")
@@ -1013,7 +1021,8 @@ def ocultar(texto):
             partes.append(texto[posicao:chave.end()] + T["oculto"])
             posicao = sem_aspas.end()
     texto = "".join(partes) + texto[posicao:]
-    texto = re.sub(r"(?i)\b(?:sk|ghp|github_pat|xox[baprs])[-_][A-Za-z0-9_-]{8,}", T["oculto"], texto)
+    texto = CHAVE_COM_PREFIXO.sub(T["oculto"], texto)
+    texto = WEBHOOK_DO_SLACK.sub(lambda m: m.group(1) + T["oculto"], texto)
     texto = re.sub(r"(?i)(bearer\s+)[A-Za-z0-9._~+/=-]{8,}", lambda m: m.group(1) + T["oculto"], texto)
     texto = URL_COM_LOGIN.sub(lambda m: m.group(1) + T["oculto"], texto)
     texto = re.sub(r"(?i)(authorization:\s*basic\s+)\S+", lambda m: m.group(1) + T["oculto"], texto)
@@ -1283,6 +1292,8 @@ RE_ORIGEM_FINAL = re.compile(rf"\(({ORIGEM}(?:, {ORIGEM})*)\)$")
 RE_ORIGEM_MENSAGEM = re.compile(ORIGEM)
 RE_ORIGEM_ITEM = re.compile(rf"(?:{ITEM}|N\d+)")
 RE_PARENTESE_FINAL = re.compile(r"\(([^()]*)\)$")
+# Faixa de mensagens escrita em inglês, como `M3-e4bad083 to M7-e4bad083`; a forma dos documentos usa " a ".
+RE_FAIXA_EM_INGLES = re.compile(rf"\b({MENSAGEM}) to ({MENSAGEM})\b")
 RE_REFERENCIA = re.compile(rf"\b(?:M|D|F|PD)\d+-{CODIGO}\b")
 
 
@@ -1378,7 +1389,7 @@ def origens_finais_so_com_mensagens(texto):
         m = RE_PARENTESE_FINAL.search(paragrafo[:-1] if ponto else paragrafo)
         if not m:
             continue
-        partes = [x.strip() for x in m.group(1).split(",")]
+        partes = [faixa_canonica(x.strip()) for x in m.group(1).split(",")]
         mensagens = [x for x in partes if RE_ORIGEM_MENSAGEM.fullmatch(x)]
         itens = [x for x in partes if RE_ORIGEM_ITEM.fullmatch(x)]
         if not mensagens or len(mensagens) + len(itens) != len(partes):
@@ -1390,13 +1401,20 @@ def origens_finais_so_com_mensagens(texto):
     return "\n\n".join(paragrafos)
 
 
+def faixa_canonica(origem):
+    return RE_FAIXA_EM_INGLES.sub(r"\1 a \2", origem)
+
+
 def normalizar_resposta(resposta):
     """Cópia da resposta com os ajustes que não pedem outra chamada: a lista de origens no fim dos parágrafos do
-    documento 3 e os campos de pendência vazios nos itens que não são pendências."""
+    documento 3, a faixa de mensagens escrita com "to" e os campos de pendência vazios nos itens que não são
+    pendências."""
     import copy
     resposta = copy.deepcopy(resposta)
     if not resposta["nada_relevante"] and resposta["conversa_simplificada"].strip():
         resposta["conversa_simplificada"] = origens_finais_so_com_mensagens(resposta["conversa_simplificada"])
+    for item in resposta["itens_novos"] + resposta["mudancas"]:
+        item["origem"] = [faixa_canonica(o) for o in item["origem"]]
     for item in resposta["itens_novos"]:
         if item["tipo"] != "PD":
             item["recomendacao"], item["depende_de"] = "", ""
@@ -1512,7 +1530,7 @@ def horas_das_mensagens(pasta_doc):
 def listas_para_o_redator(pasta_doc, codigo, teto, medida, horas):
     """Blocos `decisoes`, `funcoes` e `pendencias` da entrada (Anexo D): decisões vigentes e funções concluídas desta
     conversa só com o texto, e pendências abertas sem a situação e o intervalo. Quando não cabem no teto, a fila põe
-    na frente os itens movidos nesta conversa e depois os movidos por último, para no 1º que não cabe e avisa que a
+    na frente os itens movidos nesta conversa e depois os movidos por último, pula o item que não cabe e avisa que a
     lista é parcial. O último movimento é a hora da mensagem mais recente citada na origem ou na situação do item."""
     docs = documentos_da_pasta(pasta_doc)
     fora_das_pendencias = tuple(f"- {T[k]}: " for k in ("situacao", "intervalo"))
@@ -1536,10 +1554,10 @@ def listas_para_o_redator(pasta_doc, codigo, teto, medida, horas):
     if total > teto:
         usado = 0
         for i in sorted(abertos, key=lambda i: i["chave"]):
-            usado += medida(i["texto"] + "\n\n")
-            if usado > teto:
-                break
-            i["vai"] = True
+            tamanho = medida(i["texto"] + "\n\n")
+            if usado + tamanho <= teto:
+                usado += tamanho
+                i["vai"] = True
     enviados = [i for i in abertos if total <= teto or i.get("vai")]
     aviso = T["lista_parcial"].format(n=len(enviados), total=len(abertos)) + "\n" if len(enviados) < len(abertos) else ""
     return aviso, {tipo: "\n\n".join(i["texto"] for i in enviados if i["tipo"] == tipo) for tipo in ("D", "F", "PD")}
@@ -1553,17 +1571,27 @@ def arquivo_da_skill(nome):
     return ler(raiz_da_skill() / nome).strip()
 
 
+# Marca de bloco da entrada do redator (Anexo D) dentro de um conteúdo. O "<" dela vira "&lt;", para que uma mensagem
+# ou um documento não feche o bloco em que está nem abra outro.
+MARCA_DA_ENTRADA = re.compile(r"(?i)<(?=\s*/?\s*(?:regras_de_escrita|modelos|decisoes|funcoes|pendencias|handoff_anterior"
+                              r"|trecho_novo|instrucao|esquema)\s*>)")
+
+
+def cercar(texto):
+    return MARCA_DA_ENTRADA.sub("&lt;", texto)
+
+
 def entrada_do_redator(ctx, pasta, intervalo, listas, trecho):
     aviso, itens = listas
     return (T["primeira_linha"].format(ferramenta=ctx.ferramenta, conversa=ctx.conversa, codigo=ctx.codigo,
                                        intervalo=intervalo) + "\n"
             f"<regras_de_escrita>\n{arquivo_da_skill(T['regras'])}\n</regras_de_escrita>\n"
             f"<modelos>\n{arquivo_da_skill(T['modelos'])}\n</modelos>\n"
-            f"{aviso}<decisoes>\n{itens['D']}\n</decisoes>\n"
-            f"<funcoes>\n{itens['F']}\n</funcoes>\n"
-            f"<pendencias>\n{itens['PD']}\n</pendencias>\n"
-            f"<handoff_anterior>\n{ler(pasta / T['d7']).strip()}\n</handoff_anterior>\n"
-            f"<trecho_novo>\n{trecho.strip()}\n</trecho_novo>\n{T['tarefa']}\n")
+            f"{aviso}<decisoes>\n{cercar(itens['D'])}\n</decisoes>\n"
+            f"<funcoes>\n{cercar(itens['F'])}\n</funcoes>\n"
+            f"<pendencias>\n{cercar(itens['PD'])}\n</pendencias>\n"
+            f"<handoff_anterior>\n{cercar(ler(pasta / T['d7']).strip())}\n</handoff_anterior>\n"
+            f"<trecho_novo>\n{cercar(trecho.strip())}\n</trecho_novo>\n{T['tarefa']}\n")
 
 
 def cortar_para_o_redator(texto, maximo):
@@ -1892,14 +1920,15 @@ def chamar_redator(ctx, entrada):
 
 def guardar_saida(ctx, codigo, saida, erro):
     """Saída bruta da rodada (glossário): `<pasta de dados>/saidas/<código>-<AAAAMMDD-HHMMSS>.log`, com as chamadas
-    da rodada em sequência. A pasta guarda só as saídas mais recentes, para não crescer sem limite."""
+    da rodada em sequência e com a ocultação de R23, porque o redator pode repetir um segredo da conversa. A pasta
+    guarda só as saídas mais recentes, para não crescer sem limite."""
     try:
         if ctx.saida_bruta is None:
             pasta = subpasta("saidas")
             apagar_saidas_antigas(pasta)
             ctx.saida_bruta = pasta / f"{nome_seguro(ctx.codigo)}-{agora().strftime('%Y%m%d-%H%M%S')}.log"
         with open(ctx.saida_bruta, "a", encoding="utf-8") as arquivo:
-            arquivo.write(f"codigo: {codigo}\n--- saida ---\n{saida}\n--- erro ---\n{erro}\n")
+            arquivo.write(f"codigo: {codigo}\n--- saida ---\n{ocultar(saida)}\n--- erro ---\n{ocultar(erro)}\n")
     except OSError:
         pass
 
@@ -2051,14 +2080,14 @@ def escrever(ctx):
             maximo = min(LIMITE_DA_PARTE, espaco)
             parte, tamanho = [], 0
             for m in restantes:
-                bloco = medida(bloco_de_mensagem_gravada(m)) + (medida("\n\n") if parte else 0)
+                bloco = medida(cercar(bloco_de_mensagem_gravada(m))) + (medida("\n\n") if parte else 0)
                 if parte and tamanho + bloco > maximo:
                     break
                 parte.append(m)
                 tamanho += bloco
             a, b = parte[0]["n"], parte[-1]["n"]
             intervalo = intervalo_de(ctx.codigo, a, b)
-            trecho = "\n\n".join(bloco_de_mensagem_gravada(m) for m in parte)
+            trecho = "\n\n".join(cercar(bloco_de_mensagem_gravada(m)) for m in parte)
             # Só a 1ª mensagem de uma parte passa do limite da parte, e ela vai inteira enquanto cabe na entrada.
             if medida(trecho) > espaco:
                 trecho = cortar_na_medida(trecho, espaco, medida)
@@ -2187,13 +2216,25 @@ def rodada_do_pedido(codigo, proprio, config):
 # Comandos.
 # ---------------------------------------------------------------------------------------------------------------------
 def comando_gatilho(_opcoes):
-    """Grava a entrada, inicia a verificação em processo separado e sai (C04, R06). Nunca escreve na saída padrão."""
-    if os.environ.get("HOPPER_DOCUMENTATION_RUN") == "1":
-        return 0
+    """Grava a entrada, inicia a verificação em processo separado e sai (C04, R06). Na saída padrão, só escreve a
+    resposta que a ferramenta exige, que deixa o turno terminar (R15)."""
     try:
         texto = sys.stdin.buffer.read().decode("utf-8", "replace")
     except (OSError, ValueError):
         texto = ""
+    try:
+        ident = identificar(json.loads(texto))
+    except Exception:
+        ident = None
+    resposta = SUPERFICIES[ident["superficie"]].get("saida_do_gatilho", "") if ident else ""
+    if resposta:
+        try:
+            sys.stdout.write(resposta + "\n")
+            sys.stdout.flush()
+        except (OSError, ValueError):
+            pass
+    if os.environ.get("HOPPER_DOCUMENTATION_RUN") == "1":
+        return 0
     try:
         base = dados()
     except DadosIndisponiveis:
@@ -2209,10 +2250,6 @@ def comando_gatilho(_opcoes):
         subprocess.Popen([sys.executable, os.path.abspath(sys.argv[0]), "verificar", "--entrada", str(arquivo)],
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                          cwd=str(base), start_new_session=True, close_fds=True)
-        try:
-            ident = identificar(json.loads(texto))
-        except ValueError:
-            ident = None
         anexar("verificacoes.jsonl", {"data": iso(agora()), "tipo": "gatilho",
                                       "superficie": ident["superficie"] if ident else "",
                                       "conversa": ident["conversa"] if ident else "",

@@ -13,7 +13,8 @@ import time
 import unittest
 
 from apoio import (CASOS, IDIOMA, TEXTO, CasoDeAceite, assistente, caso, casos_b1, corpo_do_documento_2, entrada_b5,
-                   json_de, le, mensagens, registros_de, rollout_de_thread, sem_hora_do_historico, usuario)
+                   json_de, le, mensagens, registros_de, rollout_de_thread, sem_hora_do_historico, troca_codigo,
+                   usuario)
 from test_gatilho import altera_formato
 
 
@@ -236,6 +237,27 @@ class Copiador(CasoDeAceite):
                 self.assertEqual(corpo, TEXTO["oculto"], "R23: %r" % c)
             else:
                 self.assertEqual(corpo, c["esperado_" + IDIOMA], "R23")
+
+    def test_R23_saida_bruta_sem_segredo(self):
+        """T23: a saída bruta do redator passa pela ocultação, porque a ferramenta pode escrever um segredo na saída
+        padrão ou na saída de erro."""
+        b2 = json_de(CASOS / "b2" / "ocultacao.json")["casos_da_spec"][0]
+        segredos = [p for p in b2["texto"].split() if p not in b2["esperado_pt-br"].split()]
+        self.assertTrue(segredos, "R23: caso B2 sem valor oculto")
+        c = self.amb.instala("s1")
+        resposta = json_de(CASOS / "redator" / c.caso["resposta"])
+        if isinstance(resposta.get("resposta"), str):
+            resposta = json_de(CASOS / "redator" / resposta["resposta"])
+        de = re.search(r"M\d+-([0-9a-f]{8,12})", json.dumps(resposta)).group(1)
+        resposta = troca_codigo(resposta, de, c.codigo)
+        resposta["resumo"] = b2["texto"][:80]
+        r = self.amb.rodada(c, respostas=[self.amb.resposta_objeto({"resposta": resposta, "stderr": b2["texto"]})])
+        self.sucesso(r, "R23")
+        saidas = sorted((self.amb.dados / "saidas").glob("*.log"))
+        self.assertTrue(saidas, "R23: saída bruta da rodada")
+        for caminho in saidas:
+            for segredo in segredos:
+                self.assertNotIn(segredo, le(caminho), "R23: segredo na saída bruta")
 
     def test_R23_ocultacao_em_tempo_linear(self):
         """T23: os 8 textos longos da classe Masking, cada rodada em menos de 2 segundos."""
