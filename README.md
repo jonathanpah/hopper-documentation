@@ -41,9 +41,10 @@ To use another model or effort, use the `redatores` field in `config.json` (see 
 
 ## How it runs
 
-- **At the end of each turn.** The tool's end-of-turn hook starts a check in a separate process and exits right away, without delaying the tool. The check reads only the new part of the history and adds up the estimated volume in tokens. When the pending volume goes over the limit, 150 thousand tokens by default, it starts a run. The run copies the new messages to document 2 and calls the model for documents 3 to 7.
+- **At the end of each turn.** The tool's end-of-turn hook starts a check in a separate process and exits right away, without delaying the tool. The check reads only the new part of the history and adds up the estimated volume in tokens. When the pending volume goes over the limit, 150 thousand tokens by default, it starts a run. The run copies the new messages to document 2 and calls the model for documents 3 to 7. In the 1st turn of a conversation, the check already copies it to document 2 and lists it in document 1, without the model.
+- **When a conversation stops.** When a conversation has no new line for 30 minutes and has pending volume, the check of any conversation in the same account, in any folder, runs 1 round of it. With 5 thousand estimated tokens or more, the round calls the model. Below that, it only completes documents 2 and 1. Closing the tool starts nothing by itself, so the round comes with the next turn of any conversation.
 - **On request.** When you ask to document or record the conversation, save progress or write a handoff, the skill runs the `pedido` command. It answers with 1 line and does not wait. The run happens at the end of the response, without waiting for the limit.
-- **Another conversation, on request.** By the conversation code shown in the index, with 8 characters (12 when the 8-character code repeats in the folder), as in "document conversation b2b21be3". The conversation must have run on the same machine and in the same account.
+- **Another conversation, on request.** By the conversation code shown in the index, with 8 characters (12 when the 8-character code repeats in the folder), as in "document conversation b2b21be3". The conversation must have run on the same machine and in the same account. The `pedido` command documents that conversation before it answers, and the AI reads the updated handoff. In a sandboxed tool, such as Codex, the command needs permission to write outside the project and to use the network. Without it, the run happens at the end of the response.
 - **Version 2.x folders.** In a folder created by `hopper-documentation-anth` or `hopper-documentation-openai` 2.x, the program keeps the files, continues the numbering and continues document 2 of the Claude Code conversations. The `docs-by-hopper-documentation-openai/` folder stays as it is. A Codex conversation already documented there gets a new folder in `docs-by-hopper-documentation/`, copied from the 1st message.
 
 A failed run is recorded in document 1 and in the data folder. The next run by limit only starts 30 minutes after the failure, and a request runs right away.
@@ -57,13 +58,13 @@ A failed run is recorded in document 1 and in the data folder. The next run by l
 
 ## Installation
 
-Clone the version you want into a fixed folder. The example uses the `v3.0.0` tag.
+Clone the version you want into a fixed folder. The example uses the `v3.1.0` tag.
 
 ```sh
 BASE="$HOME/.local/share/hopper-documentation"
-DEST="$BASE/v3.0.0"
+DEST="$BASE/v3.1.0"
 git init -q "$DEST"
-git -C "$DEST" fetch -q --depth 1 https://github.com/jonathanpah/hopper-documentation.git v3.0.0
+git -C "$DEST" fetch -q --depth 1 https://github.com/jonathanpah/hopper-documentation.git v3.1.0
 git -C "$DEST" checkout -q FETCH_HEAD
 ln -sfn "$DEST" "$BASE/atual"
 PACKAGE="$BASE/atual/hopper-documentation"

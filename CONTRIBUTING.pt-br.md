@@ -17,6 +17,7 @@ Para mudanças nas regras de escrita ou nos modelos, explique a regra atual, o p
 - O documento 2 só recebe acréscimos. Uma resposta do modelo que não passa na validação não é gravada.
 - O gatilho de fim de turno não pode atrasar a ferramenta. As falhas ficam registradas no documento 1 e na pasta de dados.
 - O que é próprio de uma ferramenta fica no adaptador dela. O núcleo não depende de uma ferramenta só.
+- O texto da conversa e dos documentos entra na entrada do modelo com as marcas de bloco trocadas por texto, e toda saída gravada da ferramenta ou do modelo passa pela ocultação. Um formato novo de segredo entra primeiro como caso B2.
 - Mantenha o programa apenas com a biblioteca padrão do Python e compatível com Python 3.9.
 - `SPEC.md`, `aceite/` e `.github/workflows/verificar.yml` são critérios congelados. Eles só mudam com a aprovação do mantenedor. Quando um teste de aceite reprova, corrija o pacote, não o teste.
 - Diferencie o comportamento observado das afirmações da documentação e das suposições. Não afirme ganhos de velocidade ou de custo sem medições comparáveis.

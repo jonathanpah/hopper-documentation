@@ -1,4 +1,5 @@
-"""Testes de aceite T05 a T15 (gatilho e verificação). Critério congelado de U2 (SPEC.md, 5.2)."""
+"""Testes de aceite T05 a T15 e T59 (gatilho e verificação). Critério congelado de U2 (SPEC.md, 5.2), com T59 da
+marca criterios-v3.0.0-8."""
 import json
 import os
 import signal
@@ -9,8 +10,8 @@ import time
 import unittest
 from pathlib import Path
 
-from apoio import (AMBIENTE_U1, CASOS, EXECUTAR, IDIOMA, PACOTE, TEXTO, CasoDeAceite, casos_b1, casos_de_volume,
-                   entrada_b5, espera, grava_json,
+from apoio import (AMBIENTE_U1, CASOS, EXECUTAR, IDIOMA, PACOTE, TEXTO, CasoDeAceite, assistente, casos_b1,
+                   casos_de_volume, entrada_b5, espera, grava_json, mensagens,
                    inventario, json_de, le, linhas_json, registros_de, sem_hora_do_historico, usuario,
                    volume_esperado)
 
@@ -242,8 +243,9 @@ class Gatilho(CasoDeAceite):
 
     def test_R09_volume_de_cada_superficie(self):
         """T09: a verificação lê só a parte nova, soma o volume pela regra de B6 e grava a posição e o volume
-        pendente, sem chamar IA e sem gravar documentos. Os casos capturados em U1 (S3 a S5 e os casos de volume de
-        S1 e S2) trazem o comando `pedido` da mensagem 5 (Anexo B), e a mesma verificação faz a rodada (R17)."""
+        pendente, sem chamar IA e sem os documentos do redator (R58). Os casos capturados em U1 (S3 a S5 e os casos
+        de volume de S1 e S2) trazem o comando `pedido` da mensagem 5 (Anexo B), e a mesma verificação faz a rodada
+        (R17)."""
         nomes = casos_b1() + [n for n in casos_de_volume() if n not in casos_b1()]
         for nome in nomes:
             with self.subTest(caso=nome):
@@ -263,7 +265,8 @@ class Gatilho(CasoDeAceite):
                 else:
                     self.assertEqual(linha.get("volume_pendente"), esperado["tokens_estimados"], "R09")
                     self.assertEqual(amb.chamadas(), [], "R09: a verificação chamou o redator")
-                    self.assertFalse(amb.doc.exists(), "R09: a verificação gravou documentos")
+                    # Na 1ª verificação, a conversa só ganha a cópia de R58, sem os documentos do redator.
+                    self.assertFalse(c.d(3).exists() or c.d(7).exists(), "R09: a verificação gravou documentos")
                 pendente = linha.get("volume_pendente")
                 self.sucesso(amb.verificar(c.entrada()), "R09")
                 linha = self.ultima("R09", amb)
@@ -498,16 +501,22 @@ class Gatilho(CasoDeAceite):
 
     def test_R15_nunca_sai_com_2_nem_pede_para_continuar(self):
         """T15: o gatilho e a verificação, com as entradas do caso B5, entrada vazia, JSON inválido, interrupção em
-        cada etapa e erro interno, nunca saem com código 2 nem escrevem pedido à ferramenta. O gatilho nunca escreve
-        na saída padrão."""
+        cada etapa e erro interno, nunca saem com código 2 nem escrevem pedido à ferramenta. O gatilho só escreve
+        na saída padrão no Antigravity, com o `decision` do Stop que deixa o turno terminar (C04)."""
         b5 = json_de(CASOS / "b5" / "caso.json")
         nomes = b5["validas"] + list(b5["invalidas"])
         entradas = [entrada_b5(n, self.amb, conversa=CONVERSA_B5, historico=self.amb.raiz / "h.jsonl") for n in nomes]
+        saidas = [{"decision": "stop"} if n == "antigravity.json" else "" for n in nomes]
+        self.assertIn({"decision": "stop"}, saidas, "R15: caso B5 do Antigravity")
         entradas += ["", "{", "[]", "null"]
-        for entrada in entradas:
+        saidas += ["", "", "", ""]
+        for entrada, saida in zip(entradas, saidas):
             r = self.amb.gatilho(entrada)
             self.assertNotEqual(r.returncode, 2, "R15")
-            self.assertEqual(r.stdout, "", "R15: saída do gatilho com a entrada %r" % (entrada,))
+            if saida:
+                self.assertEqual(json.loads(r.stdout), saida, "R15: saída do gatilho do Antigravity")
+            else:
+                self.assertEqual(r.stdout, "", "R15: saída do gatilho com a entrada %r" % (entrada,))
             r = self.amb.verificar(entrada)
             self.assertNotEqual(r.returncode, 2, "R15")
             self.assertEqual(pedidos_na_saida(r.stdout), [], "R15")
@@ -532,6 +541,77 @@ class Gatilho(CasoDeAceite):
             self.assertNotEqual(r.returncode, 2, "R15: interrupção " + etapa)
             self.assertEqual(pedidos_na_saida(r.stdout), [], "R15")
         time.sleep(1)  # as verificações iniciadas pelos gatilhos terminam antes da limpeza do ambiente
+
+
+def parar(amb, c, minutos=31):
+    """Recua a hora da última linha nova no estado da conversa (C06), como se ela estivesse parada há `minutos`."""
+    caminho = amb.dados / "conversas" / ("%s-%s.json" % (c.superficie, c.conversa))
+    estado = json.loads(caminho.read_text(encoding="utf-8"))
+    estado["atividade"] = time.time() - minutos * 60
+    caminho.write_text(json.dumps(estado, ensure_ascii=False), encoding="utf-8")
+
+
+class ConversaParada(CasoDeAceite):
+    def rodadas_de(self, c):
+        return [(l.get("acionamento"), l.get("etapa"), l.get("resultado")) for l in self.amb.rodadas()
+                if l.get("conversa") == c.conversa]
+
+    def pendente(self, c):
+        return json_de(self.amb.dados / "conversas" / ("%s-%s.json" % (c.superficie, c.conversa))).get("pendente")
+
+    def test_R59_conversa_parada_ganha_1_rodada(self):
+        """T59: a conversa parada há 30 minutos com volume pendente ganha 1 rodada de acionamento `parada` na
+        verificação de outra conversa da conta, de outra pasta. Com 5.000 tokens pendentes ou mais, a rodada chama o
+        redator e zera o volume. Abaixo disso, só copia o documento 2, e o volume continua. A conversa ainda ativa fica
+        como está, e a conversa parada não ganha outra rodada sem linha nova."""
+        amb = self.amb
+        grande = amb.instala("s1")
+        self.sucesso(amb.verificar(grande.entrada()), "R59")
+        self.assertGreaterEqual(self.pendente(grande), 5000, "R59: o caso S1 não passa do piso")
+        curta = amb.conversa_claude("cccc5959-0000-4000-8000-000000000059",
+                                    [usuario("c1", "Oi.", "2026-03-14T15:00:00.000Z")])
+        self.sucesso(amb.verificar(curta.entrada()), "R59")
+        amb.acrescenta_claude(curta.conversa, [assistente("c2", "Olá.", "2026-03-14T15:00:05.000Z")])
+        self.sucesso(amb.verificar(curta.entrada()), "R59")
+        self.assertEqual([m[0] for m in mensagens(le(curta.d(2)))], [curta.M(1)], "R59: cópia fora de R58")
+        terceira = amb.raiz / "terceiro-projeto"
+        terceira.mkdir()
+        outra = amb.conversa_claude("dddd5959-0000-4000-8000-000000000059",
+                                    [usuario("d1", "Outra conversa.", "2026-03-14T15:00:00.000Z")], pasta_do_projeto=terceira)
+        self.sucesso(amb.verificar(outra.entrada()), "R59")
+        self.assertFalse([r for c in (grande, curta) for r in self.rodadas_de(c) if r[0] == "parada"],
+                         "R59: rodada de conversa ainda ativa")
+        parar(amb, grande)
+        parar(amb, curta)
+        pendente_da_curta = self.pendente(curta)
+        resposta = amb.resposta(grande.caso["resposta"], conversa=grande)
+        amb.acrescenta_claude(outra.conversa, [usuario("d2", "Mais uma.", "2026-03-14T15:40:00.000Z")], terceira)
+        self.sucesso(amb.verificar(outra.entrada(), respostas=[resposta]), "R59")
+        self.assertEqual(self.rodadas_de(grande)[-2:], [("parada", "copia", TEXTO["res_nada_novo"]),
+                                                       ("parada", "escrita", TEXTO["res_concluida"])],
+                         "R59: rodada com o redator acima do piso")
+        self.assertTrue(grande.d(7).is_file(), "R59: documento 7")
+        self.assertEqual(self.pendente(grande), 0, "R59: volume da conversa documentada")
+        self.assertEqual(len(amb.chamadas()), 1, "R59: chamadas ao redator")
+        self.assertEqual(self.rodadas_de(curta)[-1], ("parada", "copia", TEXTO["res_concluida"]),
+                         "R59: cópia abaixo do piso")
+        self.assertEqual([m[0] for m in mensagens(le(curta.d(2)))], [curta.M(1), curta.M(2)], "R59: documento 2")
+        self.assertFalse(curta.d(7).exists(), "R59: redator abaixo do piso")
+        self.assertEqual(self.pendente(curta), pendente_da_curta, "R59: volume abaixo do piso")
+        antes = len(amb.rodadas())
+        amb.acrescenta_claude(outra.conversa, [usuario("d3", "Ainda outra.", "2026-03-14T15:50:00.000Z")], terceira)
+        self.sucesso(amb.verificar(outra.entrada(), respostas=[resposta]), "R59")
+        self.assertFalse([l for l in amb.rodadas()[antes:] if l.get("acionamento") == "parada"],
+                         "R59: 2ª rodada na mesma parada")
+        self.assertEqual(len(amb.chamadas()), 1, "R59")
+        amb.acrescenta_claude(curta.conversa, [usuario("c3", "Voltei.", "2026-03-14T16:30:00.000Z")])
+        self.sucesso(amb.verificar(curta.entrada()), "R59")
+        parar(amb, curta)
+        amb.acrescenta_claude(outra.conversa, [usuario("d4", "De novo.", "2026-03-14T17:10:00.000Z")], terceira)
+        self.sucesso(amb.verificar(outra.entrada()), "R59")
+        self.assertEqual(self.rodadas_de(curta)[-1], ("parada", "copia", TEXTO["res_concluida"]),
+                         "R59: a parada depois da linha nova não ganhou rodada")
+        self.assertEqual([m[0] for m in mensagens(le(curta.d(2)))], [curta.M(n) for n in (1, 2, 3)], "R59")
 
 
 if __name__ == "__main__":

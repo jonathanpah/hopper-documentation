@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""hopper-documentation 3.0.0.
+"""hopper-documentation 3.1.0.
 
 Documenta conversas do Claude Code, do Codex, do Grok Build (terminal e editor) e do Antigravity em 7 documentos
 Markdown na pasta docs-by-hopper-documentation do projeto: índice, conversa integral, conversa simplificada,
@@ -30,7 +30,7 @@ sys.dont_write_bytecode = True
 sys.modules.setdefault("hopper_documentation", sys.modules[__name__])
 
 INICIO = time.monotonic()
-VERSAO = "3.0.0"
+VERSAO = "3.1.0"
 PASTA_DOC = "docs-by-hopper-documentation"
 LIMITE_PADRAO = 150000
 TOKENS_POR_IMAGEM = 5000
@@ -49,6 +49,10 @@ HISTORICO_PARADO = 1
 PAUSA_DO_HISTORICO = 0.5
 TEMPO_DO_REDATOR = 30 * 60
 PAUSA_DEPOIS_DE_FALHA = 30 * 60
+# Conversa parada (R59): sem linha nova há 30 minutos. A rodada da conversa parada chama o redator só a partir de
+# 5.000 tokens estimados pendentes; abaixo disso, ela só copia o documento 2.
+PARADA = 30 * 60
+PISO_DO_REDATOR = 5000
 # Modelo e esforço padrão do redator de cada ferramenta. Para trocar, use a chave "redatores" de config.json, por
 # exemplo {"redatores": {"claude": {"modelo": "claude-opus-5-5", "esforco": "medium"}}}. O agy não tem opção de
 # esforço: o nível faz parte do nome do modelo.
@@ -75,7 +79,10 @@ SUPERFICIES = {
     "grok-build-editor": {"ferramenta": "Grok Build", "fabricante": "xai", "executavel": "grok", "divisor": 3.5,
                           "autor": "Grok", "modulo": "grok_build"},
     "antigravity": {"ferramenta": "Antigravity", "fabricante": "google", "executavel": "agy", "divisor": 3.5,
-                    "autor": "Gemini", "modulo": "antigravity"},
+                    "autor": "Gemini", "modulo": "antigravity",
+                    # O Antigravity lê a saída do gatilho como JSON, e o `decision` do Stop é obrigatório. Qualquer
+                    # valor diferente de "continue" deixa o turno terminar (https://antigravity.google/docs/hooks.md).
+                    "saida_do_gatilho": '{"decision": "stop"}'},
 }
 ORDEM_DAS_SUPERFICIES = ["claude-code", "codex", "grok-build-terminal", "grok-build-editor", "antigravity"]
 EXECUTAVEIS = ["claude", "codex", "grok", "agy"]
@@ -112,8 +119,8 @@ TEXTOS = {
         "ordem": "Ordem de leitura", "secao_conversas": "Conversas",
         "ordem_itens": ["Este índice.",
                         "Antes de continuar uma conversa, peça à skill para documentá-la, com o código da tabela abaixo, por "
-                        "exemplo \"documente a conversa {exemplo}\". A documentação roda no fim da resposta da IA, e os "
-                        "documentos só mudam quando existe conteúdo novo.",
+                        "exemplo \"documente a conversa {exemplo}\". A IA espera a documentação terminar e lê o handoff "
+                        "atualizado. Os documentos só mudam quando existe conteúdo novo.",
                         "O handoff da conversa que você vai continuar (documento 7). Sem indicação, o da conversa mais recente.",
                         "Os demais documentos ficam para consulta, quando precisar de um detalhe. São as pendências "
                         "([{d6}]({d6})), as decisões ([{d4}]({d4})), as funções implementadas ([{d5}]({d5})), a conversa "
@@ -145,7 +152,11 @@ TEXTOS = {
         "nao_informado": "não informado", "redator_sem_modelo": "{modelo} (modelo pedido, não informado pela ferramenta)",
         "config_redator": "Redator {nome}: ", "config_motivo": "Configuração: ",
         "pedido": "Pedido registrado. A documentação desta conversa roda no fim desta resposta.",
-        "pedido_conversa": "Pedido registrado para a conversa {codigo}. A documentação roda no fim desta resposta.",
+        "pedido_documentada": "Conversa {codigo} documentada. O handoff dela está em {caminho}.",
+        "pedido_sem_handoff": "Conversa {codigo} documentada, ainda sem handoff.",
+        "pedido_falhou": ("A documentação da conversa {codigo} não terminou agora ({motivo}). Ela roda de novo no fim "
+                          "desta resposta."),
+        "motivo_dados": "a pasta de dados não aceita gravação",
         "busca_nenhuma": "nenhuma conversa com o código {codigo}",
         "busca_mais_de_uma": "mais de 1 conversa com o código {codigo}",
         "config_dados": "Pasta de dados: ", "config_idioma": "Idioma: ", "config_limite": "Limite em {pasta}: {n} tokens",
@@ -205,8 +216,8 @@ TEXTOS = {
         "ordem": "Reading order", "secao_conversas": "Conversations",
         "ordem_itens": ["This index.",
                         "Before continuing a conversation, ask the skill to document it, with the code from the table below, "
-                        "for example \"document conversation {exemplo}\". The documentation runs at the end of the AI's "
-                        "response, and the documents only change when there is new content.",
+                        "for example \"document conversation {exemplo}\". The AI waits for the documentation to finish "
+                        "and reads the updated handoff. The documents only change when there is new content.",
                         "The handoff of the conversation you are going to continue (document 7). Without an indication, the one "
                         "of the most recent conversation.",
                         "The other documents are for reference, when you need a detail. They are the pending items "
@@ -238,7 +249,11 @@ TEXTOS = {
         "nao_informado": "not informed", "redator_sem_modelo": "{modelo} (requested model, not reported by the tool)",
         "config_redator": "Writer {nome}: ", "config_motivo": "Configuration: ",
         "pedido": "Request recorded. This conversation is documented at the end of this response.",
-        "pedido_conversa": "Request recorded for conversation {codigo}. It is documented at the end of this response.",
+        "pedido_documentada": "Conversation {codigo} documented. Its handoff is at {caminho}.",
+        "pedido_sem_handoff": "Conversation {codigo} documented, still without a handoff.",
+        "pedido_falhou": ("Documenting conversation {codigo} did not finish now ({motivo}). It runs again at the end of "
+                          "this response."),
+        "motivo_dados": "the data folder does not accept writes",
         "busca_nenhuma": "no conversation with code {codigo}",
         "busca_mais_de_uma": "more than 1 conversation with code {codigo}",
         "config_dados": "Data folder: ", "config_idioma": "Language: ", "config_limite": "Limit in {pasta}: {n} tokens",
@@ -256,7 +271,7 @@ TEXTOS = {
         "motivo_assunto_repetido": "conversa_simplificada with more than 1 subject line",
         "motivo_paragrafo_origem": ("paragraph of conversa_simplificada without only source messages in parentheses at "
                                     "the end: {inicio}"),
-        "regra_origem": "the source of a new item or a change is a message from {inicio} to {fim} or an existing item",
+        "regra_origem": "the source of a new item or a change is a message between {inicio} and {fim}, a range written as \"{inicio} a {fim}\", or an existing item",
         "nova_tentativa": "Problems in the previous response: {problemas}.",
         "motivo_gravacao": "the project folder does not accept writes",
         "motivo_leitura": "could not read {arquivo}",
@@ -892,7 +907,12 @@ VALOR_SEM_ASPAS = re.compile(r"(?![\\\"'\[])[^\s,;}\]]+")
 MARCA_DE_MARKDOWN = re.compile(r"[*_~`]+")
 VALOR_ALEATORIO = re.compile(r"(?<![A-Za-z0-9_+=/-])[A-Za-z0-9_+=-]{20,}(?![A-Za-z0-9_+=/-])")
 PREFIXOS_TECNICOS = ("call_", "fc_", "msg_", "toolu_", "req_", "resp_", "chatcmpl-")
-URL_COM_LOGIN = re.compile(r"(?i)(?<![a-z0-9+.-])([a-z][a-z0-9+.-]*://[^\s:/@]+:)[^\s@/]+(?=@)")
+# O usuário pode faltar, como em `redis://:senha@host`.
+URL_COM_LOGIN = re.compile(r"(?i)(?<![a-z0-9+.-])([a-z][a-z0-9+.-]*://[^\s:/@]*:)[^\s@/]+(?=@)")
+# Prefixos de chave dos fornecedores: OpenAI e Anthropic, GitHub, GitLab, Slack e chaves restritas do Stripe.
+CHAVE_COM_PREFIXO = re.compile(r"(?i)(?:\b|(?<=\\[nrt]))(?:sk|ghp|github_pat|glpat|xox[baprs]|xapp|rk_live|rk_test)[-_][A-Za-z0-9_-]{8,}")
+# O endereço de webhook do Slack é a própria credencial; o nome do serviço fica.
+WEBHOOK_DO_SLACK = re.compile(r"(?i)(hooks\.slack\.com/(?:services|workflows|triggers)/)[A-Za-z0-9/_-]+")
 OPCAO_COM_SEGREDO = re.compile(r"(?i)(?:(?<![\w-])|(?<=\\[nrt]))--?(?:password|passwd|pass|token|secret|api[-_]?key)\s+(?!-)")
 SEGREDO_DITO = re.compile(r"(?i)(?:\b|(?<=\\[nrt]))(?:senha|password|passwd)(?:\s+\S+){0,4}?\s+(?:é|era|is|was)\s+")
 PALAVRA = re.compile(r"\S+")
@@ -1013,13 +1033,14 @@ def ocultar(texto):
             partes.append(texto[posicao:chave.end()] + T["oculto"])
             posicao = sem_aspas.end()
     texto = "".join(partes) + texto[posicao:]
-    texto = re.sub(r"(?i)\b(?:sk|ghp|github_pat|xox[baprs])[-_][A-Za-z0-9_-]{8,}", T["oculto"], texto)
+    texto = CHAVE_COM_PREFIXO.sub(T["oculto"], texto)
+    texto = WEBHOOK_DO_SLACK.sub(lambda m: m.group(1) + T["oculto"], texto)
     texto = re.sub(r"(?i)(bearer\s+)[A-Za-z0-9._~+/=-]{8,}", lambda m: m.group(1) + T["oculto"], texto)
     texto = URL_COM_LOGIN.sub(lambda m: m.group(1) + T["oculto"], texto)
     texto = re.sub(r"(?i)(authorization:\s*basic\s+)\S+", lambda m: m.group(1) + T["oculto"], texto)
     texto = ocultar_depois(texto, OPCAO_COM_SEGREDO)
     texto = ocultar_depois(texto, SEGREDO_DITO, parece_segredo)
-    texto = re.sub(r"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b", T["oculto"], texto)
+    texto = re.sub(r"(?:\b|(?<=\\[nrt]))(?:AKIA|ASIA)[A-Z0-9]{16}\b", T["oculto"], texto)
     texto = ocultar_jwt(texto)
     texto = VALOR_ALEATORIO.sub(ocultar_aleatorio, texto)
     return texto
@@ -1201,7 +1222,7 @@ def garantir_documentos_compartilhados(pasta_doc):
 
 
 def copiar(ctx):
-    """Etapa de cópia: acrescenta ao documento 2 as mensagens depois da âncora (R20)."""
+    """Etapa de cópia: acrescenta ao documento 2 as mensagens depois da âncora (R20) e devolve quantas foram."""
     ctx.etapa = "copia"
     try:
         registros = ctx.adaptador.registros_da_copia(ctx)
@@ -1240,9 +1261,13 @@ def copiar(ctx):
     if not novas:
         registrar_rodada(ctx, "copia", "res_nada_novo", observacoes=observacoes)
         ctx.limpar_observacoes()
-        return
+        return 0
     hora_do_registro = {r.get("_id"): r.get("_hora") for r in registros}
-    horas = {m["ultimo"]: hora_do_registro.get(m["ultimo"]) for m in novas if hora_do_registro.get(m["ultimo"])}
+    # Só as âncoras possíveis depois desta cópia: a anterior, quando nada é gravado; a 1ª nova, quando a cópia para
+    # depois do 1º bloco (troca `meio-da-copia` de C31); e a última nova. A hora de todas as mensagens deixaria o
+    # estado do tamanho da conversa, e o estado é lido várias vezes em cada verificação (R10).
+    horas = {m["ultimo"]: hora_do_registro.get(m["ultimo"]) for m in (novas[0], novas[-1])
+             if hora_do_registro.get(m["ultimo"])}
     anteriores = ctx.estado.get("horas_das_ancoras") if isinstance(ctx.estado.get("horas_das_ancoras"), dict) else {}
     if gravadas and (hora_do_registro.get(gravadas[-1]["ultimo"]) or anteriores.get(gravadas[-1]["ultimo"])):
         horas[gravadas[-1]["ultimo"]] = hora_do_registro.get(gravadas[-1]["ultimo"]) or anteriores[gravadas[-1]["ultimo"]]
@@ -1261,14 +1286,23 @@ def copiar(ctx):
                          f"- {T['fuso']}: {fuso(hora_local(novas[0]['hora']))}\n\n")
             n = gravadas[-1]["n"] if gravadas else 0
             primeiro = n + 1
+            # Só o 1º bloco se soma ao texto inteiro. Os demais se juntam no fim, porque somar ao texto inteiro a cada
+            # mensagem custa o quadrado do tamanho da conversa.
+            partes = []
             for mensagem in novas:
                 n += 1
-                texto = acrescentar_bloco(texto, bloco_de_mensagem(n, ctx.codigo, mensagem))
-            gravar_atomico(doc2.caminho, texto)
+                bloco = bloco_de_mensagem(n, ctx.codigo, mensagem)
+                if partes:
+                    fim = partes[-1][-2:]
+                    partes.append(acrescentar_bloco(fim, bloco)[len(fim):])
+                else:
+                    partes.append(acrescentar_bloco(texto, bloco))
+            gravar_atomico(doc2.caminho, "".join(partes))
         except OSError:
             raise FalhaSemIndice(T["motivo_gravacao"])
     registrar_rodada(ctx, "copia", "res_concluida", intervalo=intervalo_de(ctx.codigo, primeiro, n), observacoes=observacoes)
     ctx.limpar_observacoes()
+    return len(novas)
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -1283,6 +1317,8 @@ RE_ORIGEM_FINAL = re.compile(rf"\(({ORIGEM}(?:, {ORIGEM})*)\)$")
 RE_ORIGEM_MENSAGEM = re.compile(ORIGEM)
 RE_ORIGEM_ITEM = re.compile(rf"(?:{ITEM}|N\d+)")
 RE_PARENTESE_FINAL = re.compile(r"\(([^()]*)\)$")
+# Faixa de mensagens escrita em inglês, como `M3-e4bad083 to M7-e4bad083`; a forma dos documentos usa " a ".
+RE_FAIXA_EM_INGLES = re.compile(rf"\b({MENSAGEM}) to ({MENSAGEM})\b")
 RE_REFERENCIA = re.compile(rf"\b(?:M|D|F|PD)\d+-{CODIGO}\b")
 
 
@@ -1378,7 +1414,7 @@ def origens_finais_so_com_mensagens(texto):
         m = RE_PARENTESE_FINAL.search(paragrafo[:-1] if ponto else paragrafo)
         if not m:
             continue
-        partes = [x.strip() for x in m.group(1).split(",")]
+        partes = [faixa_canonica(x.strip()) for x in m.group(1).split(",")]
         mensagens = [x for x in partes if RE_ORIGEM_MENSAGEM.fullmatch(x)]
         itens = [x for x in partes if RE_ORIGEM_ITEM.fullmatch(x)]
         if not mensagens or len(mensagens) + len(itens) != len(partes):
@@ -1390,13 +1426,20 @@ def origens_finais_so_com_mensagens(texto):
     return "\n\n".join(paragrafos)
 
 
+def faixa_canonica(origem):
+    return RE_FAIXA_EM_INGLES.sub(r"\1 a \2", origem)
+
+
 def normalizar_resposta(resposta):
     """Cópia da resposta com os ajustes que não pedem outra chamada: a lista de origens no fim dos parágrafos do
-    documento 3 e os campos de pendência vazios nos itens que não são pendências."""
+    documento 3, a faixa de mensagens escrita com "to" e os campos de pendência vazios nos itens que não são
+    pendências."""
     import copy
     resposta = copy.deepcopy(resposta)
     if not resposta["nada_relevante"] and resposta["conversa_simplificada"].strip():
         resposta["conversa_simplificada"] = origens_finais_so_com_mensagens(resposta["conversa_simplificada"])
+    for item in resposta["itens_novos"] + resposta["mudancas"]:
+        item["origem"] = [faixa_canonica(o) for o in item["origem"]]
     for item in resposta["itens_novos"]:
         if item["tipo"] != "PD":
             item["recomendacao"], item["depende_de"] = "", ""
@@ -1512,7 +1555,7 @@ def horas_das_mensagens(pasta_doc):
 def listas_para_o_redator(pasta_doc, codigo, teto, medida, horas):
     """Blocos `decisoes`, `funcoes` e `pendencias` da entrada (Anexo D): decisões vigentes e funções concluídas desta
     conversa só com o texto, e pendências abertas sem a situação e o intervalo. Quando não cabem no teto, a fila põe
-    na frente os itens movidos nesta conversa e depois os movidos por último, para no 1º que não cabe e avisa que a
+    na frente os itens movidos nesta conversa e depois os movidos por último, pula o item que não cabe e avisa que a
     lista é parcial. O último movimento é a hora da mensagem mais recente citada na origem ou na situação do item."""
     docs = documentos_da_pasta(pasta_doc)
     fora_das_pendencias = tuple(f"- {T[k]}: " for k in ("situacao", "intervalo"))
@@ -1536,10 +1579,10 @@ def listas_para_o_redator(pasta_doc, codigo, teto, medida, horas):
     if total > teto:
         usado = 0
         for i in sorted(abertos, key=lambda i: i["chave"]):
-            usado += medida(i["texto"] + "\n\n")
-            if usado > teto:
-                break
-            i["vai"] = True
+            tamanho = medida(i["texto"] + "\n\n")
+            if usado + tamanho <= teto:
+                usado += tamanho
+                i["vai"] = True
     enviados = [i for i in abertos if total <= teto or i.get("vai")]
     aviso = T["lista_parcial"].format(n=len(enviados), total=len(abertos)) + "\n" if len(enviados) < len(abertos) else ""
     return aviso, {tipo: "\n\n".join(i["texto"] for i in enviados if i["tipo"] == tipo) for tipo in ("D", "F", "PD")}
@@ -1553,17 +1596,27 @@ def arquivo_da_skill(nome):
     return ler(raiz_da_skill() / nome).strip()
 
 
+# Marca de bloco da entrada do redator (Anexo D) dentro de um conteúdo. O "<" dela vira "&lt;", para que uma mensagem
+# ou um documento não feche o bloco em que está nem abra outro.
+MARCA_DA_ENTRADA = re.compile(r"(?i)<(?=\s*/?\s*(?:regras_de_escrita|modelos|decisoes|funcoes|pendencias|handoff_anterior"
+                              r"|trecho_novo|instrucao|esquema)\s*>)")
+
+
+def cercar(texto):
+    return MARCA_DA_ENTRADA.sub("&lt;", texto)
+
+
 def entrada_do_redator(ctx, pasta, intervalo, listas, trecho):
     aviso, itens = listas
     return (T["primeira_linha"].format(ferramenta=ctx.ferramenta, conversa=ctx.conversa, codigo=ctx.codigo,
                                        intervalo=intervalo) + "\n"
             f"<regras_de_escrita>\n{arquivo_da_skill(T['regras'])}\n</regras_de_escrita>\n"
             f"<modelos>\n{arquivo_da_skill(T['modelos'])}\n</modelos>\n"
-            f"{aviso}<decisoes>\n{itens['D']}\n</decisoes>\n"
-            f"<funcoes>\n{itens['F']}\n</funcoes>\n"
-            f"<pendencias>\n{itens['PD']}\n</pendencias>\n"
-            f"<handoff_anterior>\n{ler(pasta / T['d7']).strip()}\n</handoff_anterior>\n"
-            f"<trecho_novo>\n{trecho.strip()}\n</trecho_novo>\n{T['tarefa']}\n")
+            f"{aviso}<decisoes>\n{cercar(itens['D'])}\n</decisoes>\n"
+            f"<funcoes>\n{cercar(itens['F'])}\n</funcoes>\n"
+            f"<pendencias>\n{cercar(itens['PD'])}\n</pendencias>\n"
+            f"<handoff_anterior>\n{cercar(ler(pasta / T['d7']).strip())}\n</handoff_anterior>\n"
+            f"<trecho_novo>\n{cercar(trecho.strip())}\n</trecho_novo>\n{T['tarefa']}\n")
 
 
 def cortar_para_o_redator(texto, maximo):
@@ -1823,6 +1876,9 @@ def gravar_documento_1(pasta_doc, projeto):
         doc2 = Documento2(pasta / T["d2"]).mensagens() if d2 else []
         ultima = f"M{doc2[-1]['n']}-{codigo}" if doc2 else T["sem_integral"]
         registros = [r for r in rodadas if r.get("conversa") == conversa and r.get("resultado") in finais]
+        # A cópia concluída sem escrita (R58, R59) não é rodada: vale a última escrita, se existir.
+        if registros and registros[-1].get("etapa") == "copia" and registros[-1].get("resultado") in RESULTADOS["res_concluida"]:
+            registros = [r for r in registros if r.get("etapa") == "escrita"]
         if registros:
             ultimo = registros[-1]
             ultima_rodada = hora_curta(hora_local(ultimo.get("data")))
@@ -1892,14 +1948,15 @@ def chamar_redator(ctx, entrada):
 
 def guardar_saida(ctx, codigo, saida, erro):
     """Saída bruta da rodada (glossário): `<pasta de dados>/saidas/<código>-<AAAAMMDD-HHMMSS>.log`, com as chamadas
-    da rodada em sequência. A pasta guarda só as saídas mais recentes, para não crescer sem limite."""
+    da rodada em sequência e com a ocultação de R23, porque o redator pode repetir um segredo da conversa. A pasta
+    guarda só as saídas mais recentes, para não crescer sem limite."""
     try:
         if ctx.saida_bruta is None:
             pasta = subpasta("saidas")
             apagar_saidas_antigas(pasta)
             ctx.saida_bruta = pasta / f"{nome_seguro(ctx.codigo)}-{agora().strftime('%Y%m%d-%H%M%S')}.log"
         with open(ctx.saida_bruta, "a", encoding="utf-8") as arquivo:
-            arquivo.write(f"codigo: {codigo}\n--- saida ---\n{saida}\n--- erro ---\n{erro}\n")
+            arquivo.write(f"codigo: {codigo}\n--- saida ---\n{ocultar(saida)}\n--- erro ---\n{ocultar(erro)}\n")
     except OSError:
         pass
 
@@ -2051,14 +2108,14 @@ def escrever(ctx):
             maximo = min(LIMITE_DA_PARTE, espaco)
             parte, tamanho = [], 0
             for m in restantes:
-                bloco = medida(bloco_de_mensagem_gravada(m)) + (medida("\n\n") if parte else 0)
+                bloco = medida(cercar(bloco_de_mensagem_gravada(m))) + (medida("\n\n") if parte else 0)
                 if parte and tamanho + bloco > maximo:
                     break
                 parte.append(m)
                 tamanho += bloco
             a, b = parte[0]["n"], parte[-1]["n"]
             intervalo = intervalo_de(ctx.codigo, a, b)
-            trecho = "\n\n".join(bloco_de_mensagem_gravada(m) for m in parte)
+            trecho = "\n\n".join(cercar(bloco_de_mensagem_gravada(m)) for m in parte)
             # Só a 1ª mensagem de uma parte passa do limite da parte, e ela vai inteira enquanto cabe na entrada.
             if medida(trecho) > espaco:
                 trecho = cortar_na_medida(trecho, espaco, medida)
@@ -2141,20 +2198,27 @@ def registrar_busca(codigo, motivo):
     registrar_rodada(busca, "busca", "res_falhou", motivo=motivo)
 
 
-def fazer_rodada(estado, acionamento, config):
-    """Cópia e escrita de 1 conversa. Devolve True quando a rodada terminou sem falha."""
+def fazer_rodada(estado, acionamento, config, so_copia=False):
+    """Cópia e escrita de 1 conversa. Com `so_copia`, a rodada copia o documento 2 e reescreve o documento 1, sem o
+    redator, e o volume pendente fica (R58, R59). Devolve o motivo da falha prevista, ou vazio quando a rodada terminou
+    sem falha."""
     ctx = Contexto(estado, acionamento, config)
     try:
         with Trava("rodada-" + nome_seguro(ctx.conversa), ESPERA_DA_TRAVA):
-            copiar(ctx)
+            copiadas = copiar(ctx)
+            if so_copia:
+                if copiadas:
+                    with trava_da_pasta(ctx.pasta_doc):
+                        gravar_documento_1(ctx.pasta_doc, ctx.projeto)
+                return ""
             escrever(ctx)
         gravar_estado(ctx.conversa, {"pendente": 0, "ultima_falha": None})
-        return True
+        return ""
     except Exception as erro:
         # A falha prevista (Falha) vira motivo legível; a imprevista segue para o registro de verificações.
         prevista = isinstance(erro, Falha)
-        registrar_rodada(ctx, ctx.etapa, "res_falhou", observacoes=ctx.observacoes,
-                         motivo=(str(erro) or erro.__class__.__name__) if prevista else repr(erro)[:300])
+        motivo = (str(erro) or erro.__class__.__name__) if prevista else repr(erro)[:300]
+        registrar_rodada(ctx, ctx.etapa, "res_falhou", observacoes=ctx.observacoes, motivo=motivo)
         gravar_estado(ctx.conversa, {"ultima_falha": time.time()})
         if not isinstance(erro, FalhaSemIndice) and Path(ctx.pasta_doc).is_dir():
             try:
@@ -2164,36 +2228,88 @@ def fazer_rodada(estado, acionamento, config):
                 pass
         if not prevista:
             raise
-        return False
+        return motivo
 
 
-def rodada_do_pedido(codigo, proprio, config):
-    """Rodada de outra conversa pelo código (R17): 1 linha de busca com falha quando o código não acha 1 conversa."""
+def achar_conversa(codigo):
+    """Busca de R17: o estado da única conversa com o código, ou None e o motivo fixo."""
     alvo = codigo.lower()
     achados = [e for e in todos_os_estados() if e.get("codigo", "").lower() == alvo or e.get("conversa", "").lower() == alvo]
     achados = [e for e in achados if e.get("superficie") in SUPERFICIES and e.get("projeto")]
     if not achados:
-        registrar_busca(codigo, T["busca_nenhuma"].format(codigo=codigo))
-        return None
+        return None, T["busca_nenhuma"].format(codigo=codigo)
     if len(achados) > 1:
-        registrar_busca(codigo, T["busca_mais_de_uma"].format(codigo=codigo))
+        return None, T["busca_mais_de_uma"].format(codigo=codigo)
+    return achados[0], ""
+
+
+def rodada_do_pedido(codigo, proprio, config):
+    """Rodada de outra conversa pelo código (R17): 1 linha de busca com falha quando o código não acha 1 conversa."""
+    estado, motivo = achar_conversa(codigo)
+    if estado is None:
+        registrar_busca(codigo, motivo)
         return None
-    if achados[0]["conversa"] == proprio:
+    if estado["conversa"] == proprio:
         return "proprio"
-    return fazer_rodada(achados[0], "pedido", config)
+    return fazer_rodada(estado, "pedido", config)
+
+
+def documentar_conversa(codigo):
+    """R60: a rodada da conversa indicada roda antes da resposta do comando `pedido`, que devolve a linha do resultado.
+    A busca que falha não vai para o registro, porque a verificação do fim do turno repete o pedido (R17)."""
+    config, _ = configuracao()
+    idioma = idioma_da_pasta(Path.cwd() / PASTA_DOC, config)
+    usar_idioma(idioma)
+    try:
+        estado, motivo = achar_conversa(codigo)
+    except DadosIndisponiveis:
+        return T["pedido_falhou"].format(codigo=codigo, motivo=T["motivo_dados"])
+    if estado is None:
+        return motivo[:1].upper() + motivo[1:] + "."
+    try:
+        motivo = fazer_rodada(estado, "pedido", config)
+    except DadosIndisponiveis:
+        usar_idioma(idioma)
+        motivo = T["motivo_dados"]
+    except Exception as erro:
+        # Por exemplo, a gravação recusada pelo isolamento da ferramenta que rodou o comando.
+        motivo = (erro.strerror if isinstance(erro, OSError) else "") or erro.__class__.__name__
+    pasta_doc = Path(estado["projeto"]) / PASTA_DOC
+    usar_idioma(idioma_da_pasta(pasta_doc, config))
+    pasta = pasta_da_conversa(pasta_doc, estado["codigo"])
+    handoff = pasta / T["d7"] if pasta else None
+    usar_idioma(idioma)
+    if motivo:
+        # O motivo pode citar texto do redator com quebras de linha, e a resposta é 1 linha só (R60).
+        return T["pedido_falhou"].format(codigo=estado["codigo"], motivo=" ".join(motivo.split()))
+    if handoff and handoff.is_file():
+        return T["pedido_documentada"].format(codigo=estado["codigo"], caminho=handoff)
+    return T["pedido_sem_handoff"].format(codigo=estado["codigo"])
 
 
 # ---------------------------------------------------------------------------------------------------------------------
 # Comandos.
 # ---------------------------------------------------------------------------------------------------------------------
 def comando_gatilho(_opcoes):
-    """Grava a entrada, inicia a verificação em processo separado e sai (C04, R06). Nunca escreve na saída padrão."""
-    if os.environ.get("HOPPER_DOCUMENTATION_RUN") == "1":
-        return 0
+    """Grava a entrada, inicia a verificação em processo separado e sai (C04, R06). Na saída padrão, só escreve a
+    resposta que a ferramenta exige, que deixa o turno terminar (R15)."""
     try:
         texto = sys.stdin.buffer.read().decode("utf-8", "replace")
     except (OSError, ValueError):
         texto = ""
+    try:
+        ident = identificar(json.loads(texto))
+    except Exception:
+        ident = None
+    resposta = SUPERFICIES[ident["superficie"]].get("saida_do_gatilho", "") if ident else ""
+    if resposta:
+        try:
+            sys.stdout.write(resposta + "\n")
+            sys.stdout.flush()
+        except (OSError, ValueError):
+            pass
+    if os.environ.get("HOPPER_DOCUMENTATION_RUN") == "1":
+        return 0
     try:
         base = dados()
     except DadosIndisponiveis:
@@ -2209,10 +2325,6 @@ def comando_gatilho(_opcoes):
         subprocess.Popen([sys.executable, os.path.abspath(sys.argv[0]), "verificar", "--entrada", str(arquivo)],
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                          cwd=str(base), start_new_session=True, close_fds=True)
-        try:
-            ident = identificar(json.loads(texto))
-        except ValueError:
-            ident = None
         anexar("verificacoes.jsonl", {"data": iso(agora()), "tipo": "gatilho",
                                       "superficie": ident["superficie"] if ident else "",
                                       "conversa": ident["conversa"] if ident else "",
@@ -2243,6 +2355,11 @@ def comando_verificar(opcoes):
     linha["duracao_ms"] = int((time.monotonic() - INICIO) * 1000)
     try:
         anexar("verificacoes.jsonl", linha)
+    except Exception:
+        pass
+    # As conversas paradas vêm depois da linha desta verificação, para não atrasar nem mudar a medida dela (R10).
+    try:
+        documentar_paradas(linha["conversa"])
     except Exception:
         pass
     return 0
@@ -2296,7 +2413,9 @@ def verificar(arquivo, linha):
     linha["motivo"] = juntar_motivos(*(T["motivo_config"].format(campo=campo) for campo in invalidos))
     adaptador = carregar_adaptador(ident["superficie"])
     trava = Trava("verificacao-" + nome_seguro(conversa))
-    if not trava.tentar():
+    # A rodada por parada desta conversa, feita pela verificação de outra conversa, não lê a parte nova ao terminar.
+    # Por isso esta verificação espera por ela, para o pedido deste turno não ficar sem rodada (R59, R12).
+    if not trava.tentar() and not esperar_rodada_por_parada(conversa, trava):
         linha["resultado"] = V_ANDAMENTO
         linha["volume_pendente"] = ler_estado(conversa).get("pendente", 0)
         return
@@ -2364,6 +2483,9 @@ def processar(ident, adaptador, config, linha):
     usar_idioma(idioma_da_pasta(pasta_doc, config))
     mudancas = {"superficie": ident["superficie"], "projeto": str(projeto), "historico": ident["historico"],
                 "posicao": leitura["posicao"]}
+    if leitura["linhas"]:
+        # Hora da última linha nova lida, para a regra da conversa parada (R59).
+        mudancas["atividade"] = time.time()
     mudancas.update(mudancas_da_leitura(estado, leitura, linha["data"]))
     if not estado.get("codigo"):
         codigo, observacao = calcular_codigo(conversa, pasta_doc)
@@ -2381,8 +2503,10 @@ def processar(ident, adaptador, config, linha):
                   "resultado": V_OK if leitura["linhas"] else V_SEM_LINHAS})
     linha["motivo"] = juntar_motivos(linha["motivo"], leitura.get("motivo", ""))
     pedidos = list(leitura.get("pedidos") or [])
+    feitas = 0
     for volta in range(1, RODADAS_POR_VERIFICACAO + 1):
         rodadas = decidir_e_rodar(estado, pedidos, config, linha)
+        feitas += rodadas
         estado = ler_estado(conversa)
         if not rodadas or volta == RODADAS_POR_VERIFICACAO:
             break
@@ -2403,7 +2527,77 @@ def processar(ident, adaptador, config, linha):
         linha["imagens"] += seguinte["imagens"]
         linha["tokens_estimados"] += extra
         pedidos = list(seguinte["pedidos"])
+    # R58: a conversa que ainda não tem documento 2 é copiada já na verificação, sem o redator.
+    if not feitas and pasta_da_conversa(pasta_doc, estado["codigo"]) is None and not falha_recente(estado):
+        linha["rodada"] = "inicio"
+        fazer_rodada(estado, "inicio", config, so_copia=True)
     linha["volume_pendente"] = ler_estado(conversa).get("pendente", 0)
+
+
+def falha_recente(estado):
+    falha = estado.get("ultima_falha")
+    return isinstance(falha, (int, float)) and time.time() - falha < PAUSA_DEPOIS_DE_FALHA
+
+
+def parada_sem_documentar(estado, propria, agora_):
+    """Conversa sem linha nova há PARADA segundos, com volume pendente e ainda não tratada nesta parada (R59)."""
+    atividade = estado.get("atividade")
+    return (estado.get("conversa") != propria and isinstance(atividade, (int, float)) and agora_ - atividade >= PARADA
+            and estado.get("parada") != atividade and (estado.get("pendente") or 0) > 0
+            and estado.get("superficie") in SUPERFICIES and bool(estado.get("codigo"))
+            and bool(estado.get("projeto")) and os.path.isdir(estado["projeto"]))
+
+
+def esperar_rodada_por_parada(conversa, trava):
+    """Enquanto a rodada por parada da conversa tem a marca, espera a trava de verificação, sem tempo-limite, porque a
+    rodada termina ou morre com o processo dela (R59, C32). Sem a marca, tenta a trava 1 vez mais, para o caso da
+    rodada que acabou de soltar as 2. Devolve se a trava veio."""
+    marca = Trava("parada-" + nome_seguro(conversa))
+    while not marca.tentar():
+        if trava.tentar():
+            return True
+        time.sleep(PAUSA_DA_TRAVA)
+    marca.soltar()
+    return trava.tentar()
+
+
+def documentar_paradas(propria):
+    """R59: depois de verificar 1 conversa, a verificação documenta as outras conversas paradas, 1 vez por parada. A
+    partir do piso de tokens pendentes, a rodada chama o redator; abaixo dele, só copia. A conversa que tem uma
+    verificação em andamento fica para a próxima."""
+    config, _ = configuracao()
+    agora_ = time.time()
+    for estado in todos_os_estados():
+        if not parada_sem_documentar(estado, propria, agora_):
+            continue
+        conversa = estado["conversa"]
+        # A marca vem antes da trava de verificação e sai depois dela, para a verificação desta conversa que achar
+        # a trava ocupada saber que deve esperar (esperar_rodada_por_parada).
+        marca = Trava("parada-" + nome_seguro(conversa))
+        if not marca.tentar():
+            continue
+        trava = Trava("verificacao-" + nome_seguro(conversa))
+        try:
+            if not trava.tentar():
+                continue
+            try:
+                estado = ler_estado(conversa)
+                if parada_sem_documentar(estado, propria, agora_):
+                    documentar_parada(estado, config)
+            finally:
+                trava.soltar()
+        finally:
+            marca.soltar()
+
+
+def documentar_parada(estado, config):
+    """1 rodada por parada (R59). A falha imprevista já fica no registro de rodadas e não impede as outras conversas
+    paradas. A parada fica marcada mesmo quando a rodada falha."""
+    try:
+        fazer_rodada(estado, "parada", config, so_copia=(estado.get("pendente") or 0) < PISO_DO_REDATOR)
+    except Exception:
+        pass
+    gravar_estado(estado["conversa"], {"parada": estado["atividade"]})
 
 
 def decidir_e_rodar(estado, pedidos, config, linha):
@@ -2429,9 +2623,7 @@ def decidir_e_rodar(estado, pedidos, config, linha):
             linha["rodada"] = "pedido"
         return feitas
     pendente = estado.get("pendente") or 0
-    falha = estado.get("ultima_falha")
-    recente = isinstance(falha, (int, float)) and time.time() - falha < PAUSA_DEPOIS_DE_FALHA
-    if pendente > linha["limite"] and not recente:
+    if pendente > linha["limite"] and not falha_recente(estado):
         linha["rodada"] = "limite"
         fazer_rodada(estado, "limite", config)
         feitas += 1
@@ -2439,9 +2631,12 @@ def decidir_e_rodar(estado, pedidos, config, linha):
 
 
 def comando_pedido(opcoes):
+    """Sem `--conversa`, só imprime a linha fixa (R16). Com `--conversa`, documenta antes a conversa indicada (R60)."""
+    if opcoes.conversa:
+        print(documentar_conversa(opcoes.conversa))
+        return 0
     usar_idioma(idioma_da_pasta(Path.cwd() / PASTA_DOC, configuracao()[0]))
-    codigo = opcoes.conversa
-    print(T["pedido_conversa"].format(codigo=codigo) if codigo else T["pedido"])
+    print(T["pedido"])
     return 0
 
 
