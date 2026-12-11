@@ -1,5 +1,17 @@
 # Registro de mudanças / Changelog
 
+## 3.2.0
+
+### Português
+
+- Comando `retomar`, só de leitura. Ele mostra a conversa da pasta com a última mensagem mais nova, ou a indicada por `--conversa <código>`, com o assunto, o estado atual, o próximo passo e o caminho do handoff, e lista as outras conversas. Ele diz se o handoff cobre a última mensagem e, quando não cobre, manda rodar `pedido --conversa <código>` antes de seguir. Ele não grava nada e não chama modelo.
+- A skill roda o `retomar` quando o usuário pede para continuar ou retomar o trabalho de outra conversa ou sessão, como em "vamos continuar" ou "onde paramos?". Pedir para seguir uma tarefa em andamento na própria conversa não dispara a skill.
+
+### English
+
+- New read-only `retomar` command. It shows the conversation in the folder with the newest last message, or the one given by `--conversa <code>`, with its subject, current state, next step and the path of its handoff, and lists the other conversations. It says whether the handoff covers the last message and, when it does not, tells the AI to run `pedido --conversa <code>` before it continues. It writes nothing and does not call a model.
+- The skill runs `retomar` when the user asks to continue or resume the work of an earlier conversation or session, as in "let's continue" or "where did we stop?". Asking to go on with a task already in progress in this conversation does not trigger the skill.
+
 ## 3.1.0
 
 ### Português

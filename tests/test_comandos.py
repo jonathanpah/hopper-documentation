@@ -593,6 +593,38 @@ class PedidoEConfig(unittest.TestCase):
         self.assertEqual((r.returncode, r.stdout),
                          (0, N.T["pedido_falhou"].format(codigo=CODIGO, motivo=N.T["motivo_dados"]) + "\n"))
 
+    def test_retomar_segue_a_copia_e_a_rodada(self):
+        """R61: o comando `retomar` lê a pasta que o próprio programa grava, no idioma dela. Depois da cópia do 1º
+        turno, a conversa ainda não tem handoff; depois do pedido, a documentação está em dia; com volume novo, está
+        atrasada. O comando não grava nada e não chama o redator."""
+        amb = Ambiente(self)
+        r = amb.rodar("retomar")
+        self.assertEqual((r.returncode, r.stdout), (0, N.T["retomar_nenhuma"] + "\n"))
+        amb.verificar(amb.entrada())
+        r = amb.rodar("retomar")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue(r.stdout.startswith(N.T["retomar_mais_recente"].split("{")[0] + CODIGO + " (Claude Code), "),
+                        r.stdout)
+        self.assertIn(N.T["retomar_sem_handoff"].format(codigo=CODIGO), r.stdout.splitlines())
+        amb.rodar("pedido", "--conversa", CODIGO, REDATOR_ASSUNTO=N.T["assunto"])
+        handoff = Path(N.PASTA_DOC) / N.T["conversas"] / ("2026-03-14-" + CODIGO) / N.T["d7"]
+        antes = {p: p.stat().st_mtime_ns for p in list(amb.raiz.rglob("*")) if p.is_file()}
+        chamadas = len(amb.chamadas_feitas())
+        r = amb.rodar("retomar", "--conversa", CODIGO.upper())
+        linhas = r.stdout.splitlines()
+        self.assertTrue(linhas[0].startswith(N.T["retomar_indicada"].split("{")[0] + CODIGO + " ("), r.stdout)
+        self.assertTrue([l for l in linhas if l.startswith(N.T["retomar_em_dia"].split("{")[0])], r.stdout)
+        self.assertIn(N.T["retomar_handoff"].format(caminho=handoff), linhas)
+        self.assertIn(N.T["retomar_proximo"] + "Sem mudança.", linhas)
+        self.assertEqual({p: p.stat().st_mtime_ns for p in list(amb.raiz.rglob("*")) if p.is_file()}, antes)
+        self.assertEqual(len(amb.chamadas_feitas()), chamadas)
+        amb.acrescentar({"type": "user", "uuid": "u-nova", "timestamp": "2026-03-14T16:00:00.000Z",
+                         "message": {"role": "user", "content": "Mais uma pergunta sobre o relatório."}})
+        amb.verificar(amb.entrada())
+        r = amb.rodar("retomar")
+        self.assertTrue([l for l in r.stdout.splitlines()
+                         if l.startswith(N.T["retomar_atrasada"].split("{")[0])], r.stdout)
+
     def test_config_mostra_dados_limite_executaveis_e_gatilhos(self):
         """R57 e C23: o comando `config` mostra a pasta de dados, o limite da pasta e os executáveis achados."""
         amb = Ambiente(self)

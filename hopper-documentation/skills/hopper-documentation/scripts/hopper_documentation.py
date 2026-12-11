@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""hopper-documentation 3.1.0.
+"""hopper-documentation 3.2.0.
 
 Documenta conversas do Claude Code, do Codex, do Grok Build (terminal e editor) e do Antigravity em 7 documentos
 Markdown na pasta docs-by-hopper-documentation do projeto: índice, conversa integral, conversa simplificada,
@@ -30,7 +30,7 @@ sys.dont_write_bytecode = True
 sys.modules.setdefault("hopper_documentation", sys.modules[__name__])
 
 INICIO = time.monotonic()
-VERSAO = "3.1.0"
+VERSAO = "3.2.0"
 PASTA_DOC = "docs-by-hopper-documentation"
 LIMITE_PADRAO = 150000
 TOKENS_POR_IMAGEM = 5000
@@ -157,6 +157,19 @@ TEXTOS = {
         "pedido_falhou": ("A documentação da conversa {codigo} não terminou agora ({motivo}). Ela roda de novo no fim "
                           "desta resposta."),
         "motivo_dados": "a pasta de dados não aceita gravação",
+        "retomar_mais_recente": "Conversa mais recente: {codigo} ({ferramenta}), última mensagem em {hora}.",
+        "retomar_indicada": "Conversa {codigo} ({ferramenta}), última mensagem em {hora}.",
+        "retomar_assunto": "Assunto: ", "retomar_estado": "Estado atual: ", "retomar_proximo": "Próximo passo: ",
+        "retomar_em_dia": "Documentação: em dia. O handoff cobre até a última mensagem, {ultima}.",
+        "retomar_atrasada": ("Documentação: atrasada. O handoff cobre até {coberta}, e a conversa continuou depois disso. "
+                             "Para atualizar o handoff antes de seguir, rode o comando pedido da skill com --conversa "
+                             "{codigo}."),
+        "retomar_sem_handoff": ("Documentação: a conversa ainda não tem handoff. Para criar, rode o comando pedido da "
+                                "skill com --conversa {codigo}."),
+        "retomar_handoff": "Handoff completo: {caminho}", "retomar_outras": "Outras conversas:",
+        "retomar_outra": "- {codigo} ({ferramenta}), {data}: {assunto}", "retomar_mais": "Mais {n} conversas no índice.",
+        "retomar_como": "Para outra conversa, rode de novo com --conversa <código>.",
+        "retomar_nenhuma": "Nenhuma conversa documentada nesta pasta.",
         "busca_nenhuma": "nenhuma conversa com o código {codigo}",
         "busca_mais_de_uma": "mais de 1 conversa com o código {codigo}",
         "config_dados": "Pasta de dados: ", "config_idioma": "Idioma: ", "config_limite": "Limite em {pasta}: {n} tokens",
@@ -254,6 +267,20 @@ TEXTOS = {
         "pedido_falhou": ("Documenting conversation {codigo} did not finish now ({motivo}). It runs again at the end of "
                           "this response."),
         "motivo_dados": "the data folder does not accept writes",
+        "retomar_mais_recente": "Most recent conversation: {codigo} ({ferramenta}), last message at {hora}.",
+        "retomar_indicada": "Conversation {codigo} ({ferramenta}), last message at {hora}.",
+        "retomar_assunto": "Subject: ", "retomar_estado": "Current state: ", "retomar_proximo": "Next step: ",
+        "retomar_em_dia": "Documentation: up to date. The handoff covers up to the last message, {ultima}.",
+        "retomar_atrasada": ("Documentation: behind. The handoff covers up to {coberta}, and the conversation went on "
+                             "after that. To update the handoff before you continue, run the skill's pedido command with "
+                             "--conversa {codigo}."),
+        "retomar_sem_handoff": ("Documentation: the conversation has no handoff yet. To create it, run the skill's "
+                                "pedido command with --conversa {codigo}."),
+        "retomar_handoff": "Full handoff: {caminho}", "retomar_outras": "Other conversations:",
+        "retomar_outra": "- {codigo} ({ferramenta}), {data}: {assunto}",
+        "retomar_mais": "{n} more conversations in the index.",
+        "retomar_como": "For another conversation, run again with --conversa <code>.",
+        "retomar_nenhuma": "No documented conversation in this folder.",
         "busca_nenhuma": "no conversation with code {codigo}",
         "busca_mais_de_uma": "more than 1 conversation with code {codigo}",
         "config_dados": "Data folder: ", "config_idioma": "Language: ", "config_limite": "Limit in {pasta}: {n} tokens",
@@ -1846,6 +1873,26 @@ def celula(texto, tamanho=200):
     return texto[:tamanho]
 
 
+def rotulos(chave):
+    """O rótulo nos 2 idiomas, porque o documento guarda o idioma em que nasceu (R48)."""
+    return [TEXTOS[i][chave] for i in TEXTOS]
+
+
+def ferramenta_da_conversa(d2, d7):
+    """A linha "Ferramenta" do documento 7 ou do documento 2 (Anexo E)."""
+    return campo_do_cabecalho(d7, rotulos("ferramenta_rotulo")) or campo_do_cabecalho(d2, rotulos("ferramenta_rotulo")) \
+        or T["nao_informada"]
+
+
+def assunto_da_conversa(pasta, d7, leitor=None):
+    """A linha "Assunto" do documento 7 ou, sem ela, a linha de assunto do último bloco do documento 3 (Anexo E)."""
+    assunto = campo_do_cabecalho(d7, rotulos("assunto_rotulo"))
+    if not assunto:
+        achados = re.findall(r"^\*\*(?:Assunto|Subject): (.*?)\.?\*\*\s*$", (leitor or ler)(pasta / T["d3"]), re.M)
+        assunto = achados[-1] if achados else ""
+    return assunto
+
+
 def gravar_documento_1(pasta_doc, projeto):
     """Reescreve o documento 1 (R38) com a ordem de leitura e a tabela das conversas, da mais nova para a mais antiga."""
     base = Path(pasta_doc) / T["conversas"]
@@ -1862,17 +1909,12 @@ def gravar_documento_1(pasta_doc, projeto):
                "| " + " | ".join(["---"] * len(T["colunas"])) + " |"]
     rodadas = linhas_do_registro("rodadas.jsonl")
     finais = RESULTADOS["res_concluida"] | RESULTADOS["res_falhou"]
-    todos = {"conversa": [TEXTOS[i]["conversa"] for i in TEXTOS],
-             "ferramenta": [TEXTOS[i]["ferramenta_rotulo"] for i in TEXTOS],
-             "assunto": [TEXTOS[i]["assunto_rotulo"] for i in TEXTOS],
-             "data": [TEXTOS[i]["data_da_rodada"] for i in TEXTOS]}
     for pasta in pastas:
         partes = pasta.name.split("-")
         data, codigo = "-".join(partes[:3]), "-".join(partes[3:])
         d2, d7 = ler(pasta / T["d2"]), ler(pasta / T["d7"])
-        conversa = campo_do_cabecalho(d7, todos["conversa"]) or campo_do_cabecalho(d2, todos["conversa"]) or codigo
-        ferramenta = campo_do_cabecalho(d7, todos["ferramenta"]) or campo_do_cabecalho(d2, todos["ferramenta"]) \
-            or T["nao_informada"]
+        conversa = campo_do_cabecalho(d7, rotulos("conversa")) or campo_do_cabecalho(d2, rotulos("conversa")) or codigo
+        ferramenta = ferramenta_da_conversa(d2, d7)
         doc2 = Documento2(pasta / T["d2"]).mensagens() if d2 else []
         ultima = f"M{doc2[-1]['n']}-{codigo}" if doc2 else T["sem_integral"]
         registros = [r for r in rodadas if r.get("conversa") == conversa and r.get("resultado") in finais]
@@ -1887,12 +1929,9 @@ def gravar_documento_1(pasta_doc, projeto):
             else:
                 resultado = f"{T['res_falhou']}: {celula(ultimo.get('motivo'))}"
         else:
-            ultima_rodada = campo_do_cabecalho(d7, todos["data"])
+            ultima_rodada = campo_do_cabecalho(d7, rotulos("data_da_rodada"))
             resultado = T["res_concluida"] if ultima_rodada else ""
-        assunto = campo_do_cabecalho(d7, todos["assunto"])
-        if not assunto:
-            achados = re.findall(r"^\*\*(?:Assunto|Subject): (.*?)\.?\*\*\s*$", ler(pasta / T["d3"]), re.M)
-            assunto = achados[-1] if achados else ""
+        assunto = assunto_da_conversa(pasta, d7)
         linhas.append(f"| [{codigo}]({T['conversas']}/{pasta.name}/) | {celula(ferramenta)} | {data} | {ultima} | "
                       f"{ultima_rodada} | {resultado} | {celula(assunto)} |")
     gravar_atomico(Path(pasta_doc) / T["d1"], "\n".join(linhas) + "\n")
@@ -2285,6 +2324,163 @@ def documentar_conversa(codigo):
     if handoff and handoff.is_file():
         return T["pedido_documentada"].format(codigo=estado["codigo"], caminho=handoff)
     return T["pedido_sem_handoff"].format(codigo=estado["codigo"])
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Retomada (R61, C34): só leitura, sem IA.
+# ---------------------------------------------------------------------------------------------------------------------
+TAMANHO_DO_ESTADO_ATUAL = 700
+TAMANHO_DO_PROXIMO_PASSO = 500
+OUTRAS_CONVERSAS = 5
+REFERENCIA = rf"(?:(?:M|D|F|PD)\d+-{CODIGO}|N\d+)"
+RE_CABECALHO_COM_REGISTROS = re.compile(Documento2.CABECALHO.pattern[:-1] + r"\n" + Documento2.REGISTROS.pattern[1:],
+                                        re.M)
+# Origens no fim de um parágrafo do documento 7, também com ponto depois ou com "to" e "and" do inglês.
+RE_ORIGENS_DO_HANDOFF = re.compile(rf"\s*\(({REFERENCIA}(?:(?:, | a | to | e | and ){REFERENCIA})*)\)(\.?)$")
+
+
+def ler_se_der(caminho):
+    """Texto do arquivo, ou "" quando ele não existe ou não se lê: a retomada mostra o que conseguir ler."""
+    try:
+        return ler(caminho)
+    except Falha:
+        return ""
+
+
+def ultima_mensagem_do_documento_2(texto):
+    """Número e hora da última mensagem do documento 2, pela regra de `Documento2.mensagens`: um cabeçalho com o código
+    do título, o número seguinte e o comentário de registros logo abaixo. Um cabeçalho citado dentro de uma mensagem
+    quebra a numeração e não conta. A busca roda sobre o texto inteiro, sem montar as mensagens."""
+    titulo = re.match(rf"^# .* · ({CODIGO})\n", texto)
+    n, hora = 0, ""
+    for m in RE_CABECALHO_COM_REGISTROS.finditer(texto):
+        if titulo and m.group(3) == titulo.group(1) and int(m.group(2)) == n + 1:
+            n, hora = n + 1, m.group(4)
+    return n, hora
+
+
+def ler_documento_2(caminho):
+    """O documento 2 como `ler` o lê, mas com os bytes que não são UTF-8 trocados, para que 1 trecho ruim não esconda
+    a conversa."""
+    try:
+        with open(caminho, encoding="utf-8", errors="replace") as f:
+            return f.read()
+    except OSError:
+        return ""
+
+
+def conversas_da_pasta(pasta_doc):
+    """As conversas da pasta de documentação, da última mensagem mais nova para a mais antiga."""
+    try:
+        pastas = [p for p in (Path(pasta_doc) / T["conversas"]).iterdir()
+                  if p.is_dir() and re.match(r"^\d{4}-\d{2}-\d{2}-.+", p.name)]
+    except OSError:
+        return []
+    saida = []
+    for pasta in pastas:
+        partes = pasta.name.split("-")
+        data, codigo = "-".join(partes[:3]), "-".join(partes[3:])
+        d2 = ler_documento_2(pasta / T["d2"])
+        n, hora = ultima_mensagem_do_documento_2(d2)
+        d7 = ler_se_der(pasta / T["d7"])
+        momento = ler_data(hora) or ler_data(data + " 00:00")
+        saida.append({"pasta": pasta, "codigo": codigo, "data": data, "n": n, "hora": hora or data, "d7": d7,
+                      "ferramenta": ferramenta_da_conversa(d2[:4096], d7),
+                      "assunto": assunto_da_conversa(pasta, d7, ler_se_der),
+                      "ordem": momento.timestamp() if momento else 0})
+    return sorted(saida, key=lambda c: c["ordem"], reverse=True)
+
+
+def volumes_pendentes(projeto):
+    """Volume pendente de cada código do projeto, lido dos estados sem criar a pasta de dados (C06)."""
+    saida = {}
+    try:
+        arquivos = list((pasta_de_dados() / "conversas").glob("*.json"))
+    except OSError:
+        arquivos = []
+    for arquivo in arquivos:
+        try:
+            estado = json.loads(arquivo.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(estado, dict) and isinstance(estado.get("projeto"), str) and estado.get("codigo") \
+                and os.path.realpath(estado["projeto"]) == os.path.realpath(projeto):
+            saida[estado["codigo"]] = estado.get("pendente") or 0
+    return saida
+
+
+def secao_do_handoff(d7, titulo, tamanho):
+    """O texto de 1 seção do documento 7 em 1 linha, sem as origens do fim dos parágrafos, em até `tamanho`
+    caracteres, cortado em palavra inteira seguida de "…"."""
+    m = re.search(rf"^## {re.escape(titulo)}\n(.*?)(?=^## |\Z)", d7, re.M | re.S)
+    if not m:
+        return ""
+    paragrafos = []
+    for paragrafo in m.group(1).split("\n\n"):
+        paragrafo = " ".join(paragrafo.split())
+        sem_origem = RE_ORIGENS_DO_HANDOFF.sub("", paragrafo)
+        if sem_origem != paragrafo and paragrafo.endswith(".") and not sem_origem.endswith((".", "!", "?", ":")):
+            sem_origem += "."
+        paragrafos.append(sem_origem)
+    texto = " ".join(" ".join(paragrafos).split())
+    return texto if len(texto) <= tamanho else texto[:tamanho - 1].rsplit(" ", 1)[0] + "…"
+
+
+def situacao_da_documentacao(conversa, pendentes):
+    """Em dia quando o handoff cobre a última mensagem do documento 2 e o estado não tem volume pendente (R61)."""
+    if not conversa["d7"]:
+        return T["retomar_sem_handoff"].format(codigo=conversa["codigo"])
+    coberta = campo_do_cabecalho(conversa["d7"], rotulos("ultima_coberta"))
+    m = re.match(r"M(\d+)-", coberta)
+    if m and conversa["n"] and int(m.group(1)) >= conversa["n"] and not pendentes.get(conversa["codigo"]):
+        return T["retomar_em_dia"].format(ultima=coberta)
+    return T["retomar_atrasada"].format(coberta=coberta or T["nao_informada"], codigo=conversa["codigo"])
+
+
+def resumo_da_conversa(conversa, modelo, projeto, pendentes):
+    linhas = [T[modelo].format(codigo=conversa["codigo"], ferramenta=conversa["ferramenta"], hora=conversa["hora"])]
+    if conversa["assunto"]:
+        linhas.append(T["retomar_assunto"] + conversa["assunto"])
+    for chave, secao, tamanho in (("retomar_estado", 1, TAMANHO_DO_ESTADO_ATUAL),
+                                  ("retomar_proximo", 2, TAMANHO_DO_PROXIMO_PASSO)):
+        texto = secao_do_handoff(conversa["d7"], T["secoes_d7"][secao], tamanho)
+        if texto:
+            linhas.append(T[chave] + texto)
+    linhas.append(situacao_da_documentacao(conversa, pendentes))
+    if conversa["d7"]:
+        linhas.append(T["retomar_handoff"].format(caminho=(conversa["pasta"] / T["d7"]).relative_to(projeto)))
+    return linhas
+
+
+def comando_retomar(opcoes):
+    """Mostra onde parou a conversa mais recente da pasta do projeto, ou a indicada, e lista as outras (R61)."""
+    projeto = Path.cwd()
+    pasta_doc = projeto / PASTA_DOC
+    usar_idioma(idioma_da_pasta(pasta_doc, configuracao()[0]))
+    conversas = conversas_da_pasta(pasta_doc)
+    if not conversas:
+        print(T["retomar_nenhuma"])
+        return 0
+    if opcoes.conversa:
+        achadas = [c for c in conversas if c["codigo"].lower() == opcoes.conversa.lower()]
+        escolhida, modelo = (achadas[0] if achadas else None), "retomar_indicada"
+    else:
+        escolhida, modelo = conversas[0], "retomar_mais_recente"
+    if escolhida:
+        linhas = resumo_da_conversa(escolhida, modelo, projeto, volumes_pendentes(projeto))
+    else:
+        motivo = T["busca_nenhuma"].format(codigo=opcoes.conversa)
+        linhas = [motivo[:1].upper() + motivo[1:] + "."]
+    outras = [c for c in conversas if c is not escolhida]
+    if outras:
+        linhas.append(T["retomar_outras"])
+        linhas += [T["retomar_outra"].format(codigo=c["codigo"], ferramenta=c["ferramenta"], data=c["hora"][:10],
+                                             assunto=c["assunto"]).removesuffix(": ") for c in outras[:OUTRAS_CONVERSAS]]
+        if len(outras) > OUTRAS_CONVERSAS:
+            linhas.append(T["retomar_mais"].format(n=len(outras) - OUTRAS_CONVERSAS))
+        linhas.append(T["retomar_como"])
+    print("\n".join(linhas))
+    return 0
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -2691,6 +2887,9 @@ def main(argv):
     pedido = comandos.add_parser("pedido", help="registers a request to document this or another conversation")
     pedido.add_argument("--conversa")
     pedido.set_defaults(funcao=comando_pedido)
+    retomar = comandos.add_parser("retomar", help="shows where the most recent or the given conversation stopped")
+    retomar.add_argument("--conversa")
+    retomar.set_defaults(funcao=comando_retomar)
     config = comandos.add_parser("config", help="shows the effective settings")
     config.add_argument("--pasta")
     config.set_defaults(funcao=comando_config)
