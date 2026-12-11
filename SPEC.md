@@ -145,6 +145,7 @@ As palavras estão copiadas do chat do projeto ou da thread de trabalho. "[…]"
 | J28 | 2026-12-11 11:53 e 11:54 | "blz. 30." e "ok, pode implementar" | 30 minutos sem linha nova para a conversa parada (R59). |
 | J29 | 2026-12-11 12:39 | "sim, autorizo as mudanças do PR 2 no SPEC.md e em aceite/, com o MANIFESTO refeito, e enviar a marca criterios-v3.0.0-8 no último commit da branch claude/project-thread-3gycwc para jonathanpah/hopper-documentation no GitHub" | As mudanças do PR 2 no SPEC.md e em `aceite/` e a marca `criterios-v3.0.0-8`. |
 | J30 | 2026-12-11 12:39 | "sim, autorizo, depois que o aceite no Mac passar, incorporar o PR 2 à main por squash e enviar a marca v3.1.0 para jonathanpah/hopper-documentation no GitHub" | Depois do aceite no Mac, a incorporação do PR 2 à `main` por squash e a marca `v3.1.0`, com a versão `3.1.0` nos manifestos (R50). |
+| J31 | 2026-12-11 12:43 | Escolha da opção "Autorização permanente" em cartão de decisão. | Ficam autorizadas as mudanças nos critérios congelados que implementam pedido de Jonathan, com o manifesto refeito e a marca `criterios-v3.0.0-<n>` nova, e, depois que o aceite passa, a incorporação do PR à `main` por squash e a marca da versão (`AGENTS.md`). |
 
 ### 4.2 Instruções persistentes de Jonathan que esta spec segue
 
@@ -935,6 +936,8 @@ Em 2026-12-11, depois da 3.0.0, Jonathan aprovou correções e o registro de con
 
 A 2ª etapa da marca `criterios-v3.0.0-8` vem de J27 e J28. Ela acrescenta R58, com a cópia do 1º turno sem o redator; R59, com a rodada da conversa parada; R60, com o pedido de outra conversa que espera a rodada; e as decisões C32 e C33. Ela muda R09, R10, R12, R16, C06, C09, C14, o Anexo E e o passo F-O do roteiro. T58, T59 e T60 são novos, e T09, T16 e T17 seguem as mudanças. A spec passa a ter 60 requisitos e 33 decisões de como. Jonathan autorizou a marca em J29 e, em J30, a versão `3.1.0`, que muda a versão pedida em R50 e T50. O desvio registrado na garantia G02 vale também para R16, R23, R58, R59 e R60, e R12 passa a ter 3 frases, como já valia para R18, R29 e R48 desde as marcas `criterios-v3.0.0-4` e `criterios-v3.0.0-5`.
 
+A marca `criterios-v3.0.0-9` vem do aceite da 3.1.0 no Mac. Uma pasta de teste só com conversas copiadas sem o redator, como R58 cria, reprovou no conferidor em F3 e F5, porque não havia documento 3 nem documento 7. O Anexo F e `aceite/conferir.py` passam a mostrar F3 e F5 como "não se aplica" nesse caso, e `aceite/testes/test_conferidor.py` ganhou o teste. A marca segue a autorização permanente de J31.
+
 ### Leitura por revisor sem contexto
 
 Em 2026-12-07, um subagente sem o contexto do autor leu a spec como executor e apontou 30 achados, 10 deles bloqueantes. Todos foram ajustados, e a conferência por programa foi repetida depois, com o mesmo resultado.
@@ -1584,15 +1587,15 @@ A mesma nos 2 idiomas, com instruções em inglês e exemplos de pedido em portu
 
 ### Conferidor
 
-`python3 aceite/conferir.py <pasta de documentação> --idioma pt-br|en [--roteiro aceite/roteiro.json --conversa <código>]` imprime o total de verificações rodadas, aprovadas e reprovadas. Ele sai com código 0 só se todas as verificações que rodaram passarem. Uma verificação que não encontra o objeto que deve conferir reprova.
+`python3 aceite/conferir.py <pasta de documentação> --idioma pt-br|en [--roteiro aceite/roteiro.json --conversa <código>]` imprime o total de verificações rodadas, aprovadas e reprovadas. Ele sai com código 0 só se todas as verificações que rodaram passarem. Uma verificação que não encontra o objeto que deve conferir reprova. A exceção são F3 e F5 em uma pasta em que nenhuma conversa passou pelo redator, porque cada uma só tem a cópia sem escrita de R58 e R59.
 
 | ID | Verificação |
 | --- | --- |
 | F1 | Os arquivos da árvore do Anexo E existem. Uma conversa sem trecho novo ainda pode não ter os documentos 3 e 7. |
 | F2 | No documento 2, os cabeçalhos seguem o Anexo E, n começa em 1 sem saltos, cada mensagem tem o comentário de registros, e nenhum registro aparece em 2 mensagens. |
-| F3 | No documento 3, os blocos cobrem intervalos seguidos desde M1, sem sobreposição. Cada bloco começa com a linha de assunto, e cada parágrafo depois dela termina com mensagens de origem, inclusive no bloco sem conteúdo novo. |
+| F3 | No documento 3, os blocos cobrem intervalos seguidos desde M1, sem sobreposição. Cada bloco começa com a linha de assunto, e cada parágrafo depois dela termina com mensagens de origem, inclusive no bloco sem conteúdo novo. Quando todas as conversas da pasta só têm o documento 2 ou são migradas, F3 aparece como "não se aplica" e fica fora do total. |
 | F4 | Nos documentos 4, 5 e 6, cada item tem identificador único, texto, origem, situação permitida e intervalo da rodada. "substituída por" aponta um item existente. |
-| F5 | Cada documento 7 tem as linhas de cabeçalho e as 9 seções do Anexo E. |
+| F5 | Cada documento 7 tem as linhas de cabeçalho e as 9 seções do Anexo E. Na pasta em que nenhuma conversa passou pelo redator, F5 aparece como "não se aplica", como F3. |
 | F6 | O documento 1 tem a ordem de leitura, a coluna "Ferramenta", links válidos e todas as pastas de conversa. |
 | F7 | Nos documentos 3 a 7, no mínimo 90% das frases têm até 25 palavras, nenhuma passa de 40, e nenhum parágrafo passa de 6 frases. Ficam fora da contagem os títulos, as linhas de assunto, as linhas de metadados, as tabelas, os blocos de código e os identificadores. |
 | F8 | Todo identificador de mensagem ou de item citado nos documentos 3 a 7 existe na pasta de documentação. |

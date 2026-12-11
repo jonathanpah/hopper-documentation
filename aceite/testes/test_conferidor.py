@@ -70,6 +70,22 @@ class Conferidor(unittest.TestCase):
                 self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
                 self.assertEqual(reprovadas(r.stdout), {verificacao} | set(MESMO_OBJETO.get(nome, {})), r.stdout)
 
+    def test_pasta_so_com_copias_deixa_F3_e_F5_fora_do_total(self):
+        """R58 e R59 (marca `criterios-v3.0.0-9`): quando nenhuma conversa da pasta passou pelo redator, cada uma só
+        tem o documento 2, e F3 e F5 aparecem como "não se aplica". Com 1 documento 3 sem o 7, F5 volta a reprovar."""
+        pasta = self.caso("valida")
+        conversa = pasta / "conversas" / "2026-03-14-3f9c2a71"
+        texto3 = le(conversa / "3-conversa-simplificada.md")
+        for nome in ("3-conversa-simplificada.md", "7-handoff.md"):
+            (conversa / nome).unlink()
+        r = self.confere(pasta)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("F3: não se aplica", r.stdout)
+        self.assertIn("F5: não se aplica", r.stdout)
+        self.assertRegex(r.stdout, r"\b7\b.*\b7\b.*\b0\b", "total de verificações")
+        (conversa / "3-conversa-simplificada.md").write_text(texto3, encoding="utf-8")
+        self.assertIn("F5: reprovada", self.confere(pasta).stdout)
+
     def test_F2_cabecalho_sem_comentario_reprova(self):
         r = self.confere(self.caso("invalida-F2-sem-registros"))
         self.assertIn("F2: reprovada", r.stdout)
