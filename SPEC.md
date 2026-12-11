@@ -66,7 +66,8 @@ Cada coisa tem um único nome nesta spec.
 | Pasta de documentação | `<pasta do projeto>/docs-by-hopper-documentation/`, a mesma para as 4 ferramentas (J05). |
 | Pasta da conversa | `<pasta de documentação>/conversas/<AAAA-MM-DD>-<código da conversa>/`. Em inglês, a subpasta se chama `conversations/`. |
 | Pasta de dados | O valor de `HOPPER_DOCUMENTATION_DADOS`, quando definido. Senão, `$XDG_STATE_HOME/hopper-documentation/`, com `~/.local/state` quando `XDG_STATE_HOME` não existe. É a mesma para as 4 ferramentas da conta (C04). |
-| Estado da conversa | O arquivo `<pasta de dados>/conversas/<ferramenta>-<identificador>.json`, com a superfície, a pasta do projeto, a posição, o volume pendente, a hora da última falha e as horas vistas das linhas sem horário (C06). |
+| Estado da conversa | O arquivo `<pasta de dados>/conversas/<ferramenta>-<identificador>.json`, com a superfície, a pasta do projeto, a posição, o volume pendente, a hora da última falha, a hora da última linha nova, a hora da última parada documentada e as horas vistas das linhas sem horário (C06). |
+| Conversa parada | Conversa sem linha nova no histórico há 30 minutos ou mais, pela hora da última verificação que leu linhas dela (R59). |
 | Configuração | O arquivo `<pasta de dados>/config.json`, com as chaves `limite_tokens`, `limites_por_pasta`, `executaveis` e `redatores`. Sem o arquivo, valem os padrões do Anexo E. |
 | Registro de verificações | O arquivo `<pasta de dados>/verificacoes.jsonl`, com 1 linha por verificação (Anexo E). |
 | Registro de rodadas | O arquivo `<pasta de dados>/rodadas.jsonl`, com 1 linha por etapa de rodada (Anexo E). |
@@ -140,6 +141,8 @@ As palavras estão copiadas do chat do projeto ou da thread de trabalho. "[…]"
 | J24 | 2026-12-10 13:26 | "sim, autorizo enviar a marca criterios-v3.0.0-5 para jonathanpah/hopper-documentation no GitHub" | A marca `criterios-v3.0.0-5`. |
 | J25 | 2026-12-10 17:22 | "sim, autorizo mudar a descrição da skill e o caso B2 de ocultação e enviar a marca criterios-v3.0.0-6 para jonathanpah/hopper-documentation no GitHub" | Descrição da skill (Anexo E e T19), caso B2 de ocultação e a marca `criterios-v3.0.0-6`. |
 | J26 | 2026-12-10 18:00 | "sim, autorizo mudar o texto de R42 no SPEC.md, enviar a marca criterios-v3.0.0-7, incorporar o PR 1 à main por squash e enviar a marca v3.0.0 para jonathanpah/hopper-documentation no GitHub" | Texto de R42, a marca `criterios-v3.0.0-7`, a incorporação do PR à `main` por squash e a marca `v3.0.0` (U10). |
+| J27 | 2026-12-11 11:52 | Escolha da opção "Quando a conversa para" em cartão de decisão. | Rodada da conversa parada pela verificação de qualquer conversa da conta, com o redator a partir de 5 mil tokens pendentes, sem gatilho de fim de sessão nem de compactação (R59, C32). |
+| J28 | 2026-12-11 11:53 e 11:54 | "blz. 30." e "ok, pode implementar" | 30 minutos sem linha nova para a conversa parada (R59). |
 
 ### 4.2 Instruções persistentes de Jonathan que esta spec segue
 
@@ -193,25 +196,27 @@ Cada requisito tem 1 verificador. Os testes de aceite citados nas tabelas abaixo
 | ID | Requisito | Verificador |
 | --- | --- | --- |
 | R05 | Nas 6 superfícies, o plugin instalado registra o gatilho no evento de fim de turno da tabela do Anexo I, e o gatilho roda 1 vez por turno da IA. No terminal do Grok Build, que dispara o evento também no fechamento do programa, o 2º disparo não acha linhas novas. | T05: os 4 arquivos de gatilho do pacote têm o texto do Anexo H, com as mudanças de `aceite/ambiente-u1.json`. Roteiro de aceite, passo F-C, com o registro de verificações. |
-| R06 | O gatilho lê a entrada, grava a entrada na pasta de dados, inicia a verificação em processo separado e sai com código 0 e saída vazia, sem ler o histórico. No Antigravity, a saída é `{"decision": "stop"}` (C04). Em 20 fins de turno seguidos, cada execução do gatilho termina em até 300 ms. | T06, com cronômetro em volta do processo inteiro, inclusive a partida do Python, e com um histórico de 50 MB sem permissão de leitura. Roteiro de aceite, passo F-T, com a duração que o gatilho grava, da 1ª instrução do programa até a saída. |
+| R06 | O gatilho lê a entrada, grava a entrada na pasta de dados, inicia a verificação em processo separado e sai com código 0 e saída vazia, sem ler o histórico. No Antigravity, a saída é `{"decision": "stop"}` (C03). Em 20 fins de turno seguidos, cada execução do gatilho termina em até 300 ms. | T06, com cronômetro em volta do processo inteiro, inclusive a partida do Python, e com um histórico de 50 MB sem permissão de leitura. Roteiro de aceite, passo F-T, com a duração que o gatilho grava, da 1ª instrução do programa até a saída. |
 | R07 | A verificação continua depois que a ferramenta termina a sessão ou o processo que disparou o gatilho. | T07: o processo de teste que chama o gatilho termina, e a verificação grava o registro depois. Roteiro de aceite, passo F-P. |
 | R08 | A verificação identifica a superfície pelos campos da entrada do gatilho, pela tabela do Anexo I. Uma entrada que não casa com nenhuma linha da tabela gera 1 linha `entrada não reconhecida` no registro de verificações e nenhuma outra gravação. | T08, com as entradas do caso B5. |
-| R09 | A verificação lê só a parte do histórico depois da posição gravada. Ela soma os caracteres de texto das mensagens, do raciocínio em texto aberto, das chamadas e dos resultados de ferramentas, pela regra do caso B6, divide o total por 2,2 nas conversas do Claude Code e por 3,5 nas demais, soma 5.000 tokens por imagem, sem contar o conteúdo da imagem, e grava a posição nova e o volume pendente. Ela não chama IA, não usa a rede e não grava nos documentos. | T09, com os casos B1 de cada superfície e o valor esperado do caso B6, calculado à mão no exemplo e por `aceite/volume.py` nos casos capturados. |
-| R10 | Com um histórico de 50 MB e 1 MB de parte nova, a verificação termina em até 1 segundo, sem contar a espera de C12, e usa até 100 MB de memória. | T10, na verificação do GitHub, em Ubuntu e macOS, com a escala de tempo 0 de `aceite/testes/executar.py` (C31), que zera a espera de C12. |
+| R09 | A verificação lê só a parte do histórico depois da posição gravada. Ela soma os caracteres de texto das mensagens, do raciocínio em texto aberto, das chamadas e dos resultados de ferramentas, pela regra do caso B6, divide o total por 2,2 nas conversas do Claude Code e por 3,5 nas demais, soma 5.000 tokens por imagem, sem contar o conteúdo da imagem, e grava a posição nova e o volume pendente. A contagem não chama IA, não usa a rede e não grava nos documentos, e a verificação só grava nos documentos pela cópia de R58 e pelas rodadas de R11, R17 e R59. | T09, com os casos B1 de cada superfície e o valor esperado do caso B6, calculado à mão no exemplo e por `aceite/volume.py` nos casos capturados. |
+| R10 | Com um histórico de 50 MB e 1 MB de parte nova, a verificação termina em até 1 segundo, sem contar as esperas de C12 e de C32, e usa até 100 MB de memória. | T10, na verificação do GitHub, em Ubuntu e macOS, com a escala de tempo 0 de `aceite/testes/executar.py` (C31), que zera a espera de C12. |
 | R11 | Quando o volume pendente passa do limite, a verificação faz a rodada no mesmo processo. Depois de uma rodada concluída, o volume pendente volta a 0. Depois de uma rodada que falhou, a próxima rodada pelo limite só começa 30 minutos depois da falha. | T11, com limite baixo, redator simulado que responde e redator simulado que falha. Roteiro de aceite, passo F-M. |
-| R12 | O programa roda no máximo 1 verificação por conversa ao mesmo tempo. Uma verificação nova para uma conversa que já tem uma em andamento sai sem mudar a posição, e as linhas dela entram na verificação seguinte. | T12. |
+| R12 | O programa roda no máximo 1 verificação por conversa ao mesmo tempo. Uma verificação nova para uma conversa que já tem uma em andamento sai sem mudar a posição, e as linhas dela entram na verificação seguinte. Só a verificação que acha em andamento a rodada por parada de R59 espera a trava, pela regra de C32. | T12. |
 | R13 | 2 disparos do gatilho para o mesmo turno, como os 2 `Stop` do terminal do Grok Build ou um gatilho do Claude Code lido pelo editor do Grok Build, não copiam a mesma mensagem 2 vezes nem somam o mesmo volume 2 vezes. | T13. Roteiro de aceite, passo F-D. |
 | R14 | Quando o histórico não existe, quando `transcript_path` vem nulo ou quando o adaptador não reconhece o formato, a verificação não soma volume, não grava nos documentos e grava o motivo no registro de verificações. | T14, com os casos B5 e um histórico de formato alterado. |
 | R15 | O gatilho e a verificação nunca saem com código 2 e nunca escrevem na saída padrão um pedido para a ferramenta continuar ou bloquear o turno. | T15, inclusive com erro interno simulado. |
+| R59 | Quando uma conversa passa 30 minutos sem linha nova e tem volume pendente, a verificação seguinte de qualquer conversa da mesma conta faz 1 rodada dela, com o acionamento `parada`, e só faz outra depois de uma linha nova. Com 5.000 tokens pendentes ou mais, a rodada chama o redator. Abaixo disso, ela só copia o documento 2 e reescreve o documento 1, e o volume pendente continua. | T59, com a hora da última linha nova recuada no estado da conversa (C06). |
 
 ### 5.3 Pedido do usuário e skill
 
 | ID | Requisito | Verificador |
 | --- | --- | --- |
-| R16 | O comando `pedido` imprime 1 linha com o texto fixo do Anexo E, termina em até 1 segundo, não grava nenhum arquivo e não chama IA. | T16. |
+| R16 | Sem `--conversa`, o comando `pedido` imprime 1 linha com o texto fixo do Anexo E, termina em até 1 segundo, não grava nenhum arquivo e não chama IA. Com `--conversa` e um código que não acha 1 conversa, ele faz o mesmo, com o motivo da busca do Anexo E na linha. | T16. |
 | R17 | Quando a parte nova do histórico tem uma chamada de ferramenta de comando cujo texto casa com a expressão `hopper_documentation\.py["']?\s+pedido` de C09, a verificação do mesmo turno faz a rodada da conversa sem esperar o limite. Com `--conversa <código>`, ela faz a rodada da conversa indicada, de qualquer ferramenta da mesma conta, e falha com motivo quando o código não acha 1 conversa só. | T17, com os casos B1 de cada superfície acrescidos de 1 pedido com o caminho entre aspas e de 1 pedido sem aspas. Roteiro de aceite, passos F-C e F-O. |
 | R18 | A skill roda o comando `pedido` só quando o usuário pede de forma explícita para documentar ou registrar a conversa ou a sessão, salvar o progresso, fazer um handoff ou deixar o necessário para continuar em outra sessão. Ela não roda quando a mensagem só cita documentação, pede documentação de código ou pede para explicar, revisar ou editar a skill, ou para explicar o que é um handoff. | Avaliações de acionamento, nas 4 ferramentas (C27). Roteiro de aceite, passo F-C, nas 6 superfícies. |
 | R19 | O SKILL.md do pacote tem as seções "What the skill produces" e "How the skill runs", com menos de 500 linhas. | T19. |
+| R60 | Com `--conversa <código>` de 1 conversa, o comando `pedido` faz a rodada dela antes de responder e imprime 1 linha do Anexo E com o caminho do documento 7 dela, ou com o motivo quando a rodada falha. A verificação do fim do turno repete o pedido pela regra de R17, o que só grava `nada novo` depois de uma rodada concluída e refaz a rodada que falhou. | T60, com redator simulado que responde e que falha. Roteiro de aceite, passo F-O. |
 
 ### 5.4 Conversa integral (documento 2)
 
@@ -226,6 +231,7 @@ Cada requisito tem 1 verificador. Os testes de aceite citados nas tabelas abaixo
 | R26 | O copiador conta 1 vez os registros repetidos de uma conversa retomada ou bifurcada. | T26, com os casos herdados `fork.json` do openai e `test_fork_and_rewritten_records` do anth (`aceite/testes/test_copiador.py`), na marca de critérios de cada um. |
 | R27 | O programa lê o histórico das 5 superfícies nas fontes do Anexo I e confere o formato antes de copiar. | T27, com os 5 casos B1. |
 | R28 | A hora do cabeçalho de cada mensagem é a do histórico. Quando o histórico não tem hora por linha, a hora é a da 1ª verificação que leu a linha, gravada no estado da conversa. | T28, com o caso B1 de S4. |
+| R58 | Quando uma verificação sem rodada lê uma conversa que ainda não tem pasta na pasta de documentação, ela copia a conversa para o documento 2 sem chamar o redator, cria os documentos 4, 5 e 6 que faltam e reescreve o documento 1, e o volume pendente continua. O registro de rodadas recebe a cópia com o acionamento `inicio`, e a cópia espera os 30 minutos de R11 depois de uma rodada que falhou. | T58, com os casos B1 de S1 e S2. |
 
 ### 5.5 Redator e documentos 1, 3 a 7
 
@@ -312,6 +318,14 @@ Cada requisito tem 1 verificador. Os testes de aceite citados nas tabelas abaixo
 | R45 | A espera pela trava da pasta de documentação passa de 15 minutos. | A rodada desiste com o motivo, e o volume pendente continua. A falha fica só no registro de rodadas, porque o documento 1 depende da trava (R38). |
 | R51 | O plugin está instalado, mas desativado. | R51 reprova, e a sessão do MacBook ativa o plugin com o pedido da seção 10. |
 | R56 | O gatilho roda pelo app da ferramenta, com um `PATH` sem o executável. | O programa usa a chave `executaveis` da configuração e os caminhos conhecidos do Anexo I. |
+| R58 | O histórico da conversa nova só tem registros que o copiador exclui (R25). | A cópia grava `nada novo` no registro de rodadas, e a pasta da conversa só nasce com a 1ª mensagem copiada. |
+| R58 | A conversa nova já tem um histórico longo, porque o plugin foi instalado no meio dela. | A 1ª verificação copia a conversa inteira, em processo separado, sem atrasar a ferramenta (R06). |
+| R59 | A conversa parada tem uma verificação em andamento. | A conversa fica para a verificação seguinte de qualquer conversa (R12). |
+| R59 | A rodada por parada falha. | A falha fica no registro de rodadas e no documento 1, e a conversa só ganha outra rodada por parada depois de uma linha nova. A rodada pelo limite segue R11. |
+| R59 | O turno da conversa parada termina durante a rodada por parada dela, feita pela verificação de outra conversa. | A verificação desse turno espera a rodada terminar e depois lê a parte nova pelas regras de R09 a R17. Assim, o pedido do turno tem rodada mesmo quando o usuário fecha a ferramenta em seguida (C32). |
+| R59 | O usuário fecha a ferramenta 20 minutos depois de abrir a conversa. | Fechar não dispara nada (J07). A conversa ganha a rodada no 1º fim de turno de qualquer conversa da conta que acontecer 30 minutos ou mais depois da última linha dela. |
+| R60 | A ferramenta roda o comando em um ambiente isolado que não deixa gravar fora do projeto nem usar a rede, como o padrão do Codex. | A linha traz o motivo, e a verificação do fim do turno, que roda fora do isolamento, faz a rodada (C33). |
+| R60 | A ferramenta encerra o comando pelo tempo-limite no meio da rodada. | A verificação do fim do turno conclui a rodada interrompida pela regra de R47. |
 
 Os demais requisitos não têm caso de borda além do comportamento descrito no próprio requisito.
 
@@ -355,7 +369,7 @@ Os demais requisitos não têm caso de borda além do comportamento descrito no 
 | U1 | **Prova do ambiente (G11).** Ver abaixo. | Nada. |
 | U2 | **Critérios congelados.** Criar, a partir desta spec: os testes de aceite em `aceite/testes/`; os casos de `aceite/casos/` (Anexos B e F); o roteiro `aceite/roteiro.json`; o conferidor `aceite/conferir.py` com os casos dele; as avaliações de acionamento; a verificação do GitHub; o arquivo `aceite/ambiente-u1.json` com os valores de U1 (abaixo); o programa `aceite/volume.py` (B6); o manifesto e a marca `criterios-v3.0.0` (C18). Rodar os testes de aceite no programa nulo de C31 e registrar as reprovações (G04). | U1 |
 | U3 | **Núcleo.** R01 a R04, R20 a R26, R29 e R33 a R47, com o adaptador do Claude Code como 1º leitor. Junta as partes iguais dos 2 programas da versão 2.x (C01) e tira a migração e o gatilho antes da compactação. | U2 |
-| U4 | **Gatilho, verificação, pedido e skill.** R05 a R19, R56 e R57. | U3 |
+| U4 | **Gatilho, verificação, pedido e skill.** R05 a R19 e R56 a R60. | U3 |
 | U5 | **Adaptadores do Claude Code e do Codex.** R27, R28 e R30 a R32 nessas 2 ferramentas. | U4 |
 | U6 | **Adaptadores do Grok Build, terminal e editor.** R27, R28 e R30 a R32 no Grok Build. | U4 |
 | U7 | **Adaptador do Antigravity.** R27, R28 e R30 a R32 no Antigravity. | U4 |
@@ -616,11 +630,11 @@ Fontes lidas de 2026-12-06 a 2026-12-07, salvo outra data indicada. "Provas" sã
 - Prova: T08 e T13.
 
 **C06. Estado da conversa e volume pendente.**
-- Atende a: R09, R11, R12, R28.
-- Decisão: o estado da conversa guarda a superfície, o identificador, o código, a pasta do projeto, o caminho do histórico, a posição (bytes lidos no JSONL ou último `rowid` no SQLite; no editor do Grok Build com o banco da sessão, as 2 posições), o volume pendente em tokens, a hora da última falha de rodada e as horas da 1ª leitura das linhas sem hora. A verificação grava o estado por arquivo temporário e renomeação. A posição só avança depois que a parte nova foi lida e somada. Depois de uma rodada concluída, o volume pendente volta a 0; as linhas que chegam durante a rodada entram na verificação seguinte, o que só antecipa a próxima rodada.
+- Atende a: R09, R11, R12, R28, R58, R59.
+- Decisão: o estado da conversa guarda a superfície, o identificador, o código, a pasta do projeto, o caminho do histórico, a posição (bytes lidos no JSONL ou último `rowid` no SQLite; no editor do Grok Build com o banco da sessão, as 2 posições), o volume pendente em tokens, a hora da última falha de rodada, as horas da 1ª leitura das linhas sem hora, a hora da última verificação que leu linhas novas (`atividade`, em segundos desde 1970) e o valor de `atividade` da última parada documentada (`parada`, R59). A verificação grava o estado por arquivo temporário e renomeação. A posição só avança depois que a parte nova foi lida e somada. Depois de uma rodada concluída, o volume pendente volta a 0; as linhas que chegam durante a rodada entram na verificação seguinte, o que só antecipa a próxima rodada.
 - Alternativas: medir a partir do documento 2; guardar o estado na pasta de documentação.
 - Fontes: desenho, seção 3; prova 8 (leitura de 1 MB novo em arquivo de 50 MB em 2,5 ms).
-- Motivo: a verificação lê só a parte nova e não depende da cópia, que roda só na rodada.
+- Motivo: a verificação lê só a parte nova e não depende da cópia, que roda só na rodada e na 1ª verificação (R58). Com `atividade` e `parada`, a verificação acha as conversas paradas sem ler os históricos.
 - Prova: T09, T11, T12 e T28.
 
 **C07. Estimativa de tokens.**
@@ -640,12 +654,12 @@ Fontes lidas de 2026-12-06 a 2026-12-07, salvo outra data indicada. "Provas" sã
 - Prova: T06, T07 e roteiro de aceite, passo F-P.
 
 **C09. Pedido pelo comando no histórico.**
-- Atende a: R16, R17, J10.
-- Decisão: a skill manda a IA rodar `python3 "<pasta desta skill>/scripts/hopper_documentation.py" pedido`, com `--conversa <código>` quando o usuário indica outra conversa. O comando só imprime a linha fixa do Anexo E e sai. A verificação do mesmo turno procura, na parte nova do histórico, uma chamada de ferramenta de comando cujo texto casa com a expressão regular `hopper_documentation\.py["']?\s+pedido`, que aceita o caminho entre aspas, e faz a rodada. Uma chamada recusada pelo usuário, quando o histórico traz a recusa, não conta. A rodada de outra conversa, pedida com `--conversa`, usa o redator do fabricante daquela conversa.
+- Atende a: R16, R17, R60, J10.
+- Decisão: a skill manda a IA rodar `python3 "<pasta desta skill>/scripts/hopper_documentation.py" pedido`, com `--conversa <código>` quando o usuário indica outra conversa. Sem `--conversa`, o comando só imprime a linha fixa do Anexo E e sai. Com `--conversa`, ele faz antes a rodada da conversa indicada (R60, C33). A verificação do mesmo turno procura, na parte nova do histórico, uma chamada de ferramenta de comando cujo texto casa com a expressão regular `hopper_documentation\.py["']?\s+pedido`, que aceita o caminho entre aspas, e faz a rodada. Uma chamada recusada pelo usuário, quando o histórico traz a recusa, não conta. A rodada de outra conversa, pedida com `--conversa`, usa o redator do fabricante daquela conversa.
 - Alternativas: a marca única gravada na pasta de dados, como no desenho; a skill rodar a rodada diretamente, como na versão 2.x.
 - Fontes: desenho, seção 5 (só o fim de turno entrega a identificação da conversa nas 4 ferramentas); prova 7 (a chamada do turno já estava no histórico na hora do gatilho, nas 4 linhas de comando; no Claude Code interativo, a resposta final vem em `last_assistant_message`); prova 3 (o histórico do editor tem os blocos `tool_use`, mas não os resultados); SPEC 2.x do openai, SKILL.md (o sandbox do Codex pode bloquear o acesso fora do projeto).
 - Motivo: o texto do comando fica no histórico das 5 superfícies, inclusive onde o resultado não fica, e liga o pedido à conversa certa mesmo com 2 conversas abertas no mesmo projeto. Sem gravação, o sandbox do Codex não bloqueia o pedido. Ajuste sobre o desenho registrado na seção 17.
-- Prova: T16, T17 e roteiro de aceite, passos F-C e F-O.
+- Prova: T16, T17, T60 e roteiro de aceite, passos F-C e F-O.
 
 **C10. Redator de cada fabricante.**
 - Atende a: R30, R31, N08, N12, J03, J12, J17, J22.
@@ -681,7 +695,7 @@ Fontes lidas de 2026-12-06 a 2026-12-07, salvo outra data indicada. "Provas" sã
 
 **C14. Travas.**
 - Atende a: R12, R45, R47.
-- Decisão: 2 travas `flock` na pasta de dados. A trava da conversa não espera. A verificação que não a obtém sai sem mudar a posição, e a que a obtém, ao terminar, lê de novo a parte nova e repete enquanto encontrar pedido. A trava da pasta de documentação, com nome pelo SHA-256 do caminho, cobre a gravação dos documentos 1, 4, 5 e 6, com espera de até 15 minutos.
+- Decisão: 2 travas `flock` na pasta de dados. A trava da conversa não espera, salvo durante a rodada por parada (C32). A verificação que não a obtém sai sem mudar a posição, e a que a obtém, ao terminar, lê de novo a parte nova e repete enquanto encontrar pedido. A trava da pasta de documentação, com nome pelo SHA-256 do caminho, cobre a gravação dos documentos 1, 4, 5 e 6, com espera de até 15 minutos.
 - Alternativas: 1 trava por pasta para tudo; trava na pasta de documentação.
 - Fontes: SPEC 2.x do anth, decisão C07; prova 4 (2 disparos do `Stop` no terminal do Grok Build).
 - Motivo: a verificação de um turno nunca espera, e 2 ferramentas não gravam os documentos compartilhados ao mesmo tempo.
@@ -825,6 +839,22 @@ Fontes lidas de 2026-12-06 a 2026-12-07, salvo outra data indicada. "Provas" sã
 - Motivo: os testes de U2 nascem antes do código e precisam reprovar pelo motivo certo (G04). Sem a opção de bytecode, o Python gravaria `__pycache__` na pasta do plugin, fora das 2 pastas de R03. A skill é pública, e trocas de teste dentro do programa são código que o usuário nunca usa (J23). Em `executar.py`, elas dependem de nomes internos do programa, e esse custo fica só nos testes.
 - Prova: T03, T06, T11, T43, T45 e T47, e o registro das reprovações no programa nulo em `execucao/verificacoes.md`.
 
+**C32. Cópia do 1º turno e conversa parada.**
+- Atende a: R09, R12, R58, R59, J07, J27, J28.
+- Decisão: a verificação sem rodada copia a conversa que ainda não tem pasta, sem o redator (R58). Depois de gravar a própria linha no registro de verificações, a verificação procura, nos estados da pasta de dados, as outras conversas paradas há 30 minutos, com volume pendente e com `parada` diferente de `atividade` (C06). Para cada uma, ela tenta a trava de verificação da conversa sem esperar e faz 1 rodada de acionamento `parada`, que chama o redator com 5.000 tokens pendentes ou mais e só copia abaixo disso. Durante essa rodada, a marca `parada-<conversa>`, também uma trava `flock`, avisa que a trava de verificação é da rodada por parada. A verificação da própria conversa que acha as 2 ocupadas espera pela trava de verificação enquanto a marca existir, sem tempo-limite, em vez de sair como em R12, porque a rodada por parada não lê de novo a parte nova. A marca some quando a rodada termina ou quando o processo dela morre. A cópia que falha conta como rodada que falhou para a pausa de R11, porque toda rodada começa pela cópia. Os 30 minutos e os 5.000 tokens ficam como constantes no programa.
+- Alternativas: rodada pelo gatilho de fim de sessão (`SessionEnd`) ou antes da compactação (`PreCompact`); cópia em todo turno; rodada com o redator em toda conversa parada, sem piso.
+- Fontes: [gatilhos do Claude Code](https://code.claude.com/docs/en/hooks.md) (`SessionEnd` com 1,5 segundo); [gatilhos do Codex](https://learn.chatgpt.com/codex/hooks) (`SessionEnd` síncrono, até 3 segundos); [gatilhos do terminal do Grok Build](https://docs.grok.com/build/features/hooks); [gatilhos do Antigravity](https://antigravity.google/docs/hooks.md) (sem evento de fim de sessão nem de compactação), lidos em 2026-12-11.
+- Motivo: só o fim de turno existe nas 4 ferramentas (J07), e o Antigravity não tem evento de fim de sessão. A cópia não usa IA e custa 0 token. Copiar em todo turno releria o histórico inteiro e abriria o app-server do Codex a cada turno. O piso evita gastar o redator com conversas de 1 linha. A procura roda depois da linha da verificação e não muda a medida de R10.
+- Prova: T58 e T59.
+
+**C33. Pedido de outra conversa que espera a rodada.**
+- Atende a: R16, R60.
+- Decisão: com `--conversa`, o comando `pedido` acha a conversa pela busca de R17 e faz a rodada dela no mesmo processo, com o acionamento `pedido`, antes de imprimir a linha. A busca que falha só vai para a linha, porque a verificação do fim do turno repete o pedido e grava a busca no registro de rodadas (R17). Essa repetição cobre o comando barrado pelo isolamento da ferramenta e o comando encerrado pelo tempo-limite (R47).
+- Alternativas: o comando só registrar o pedido, como na 3.0.0; o comando iniciar a rodada em processo separado e esperar por ele; a verificação deixar de repetir o pedido depois de uma rodada do comando.
+- Fontes: [isolamento do Codex](https://learn.chatgpt.com/docs/sandboxing.md) ("those commands inherit the same sandbox boundaries") e [aprovações do Codex](https://learn.chatgpt.com/docs/agent-approvals-security.md) (rede desligada no modo `workspace-write`; "Codex asks for approval to edit files outside the workspace or to run commands that require network access"), lidos em 2026-12-11; [ferramentas do Claude Code](https://code.claude.com/docs/en/tools-reference.md) (o comando tem 2 minutos por padrão e até 10 minutos, e o que passa do tempo vai para o segundo plano), lido em 2026-12-11.
+- Motivo: a sessão nova lia o handoff antes da rodada que o pedido disparava no fim do turno. A rodada no mesmo processo é o caminho mais curto, e a trava `flock` sai junto com o processo encerrado. A repetição pela verificação mantém o pedido onde o isolamento barra o comando, sem estado novo.
+- Prova: T16, T60 e roteiro de aceite, passo F-O.
+
 ## 13. Riscos
 
 | ID | Risco | Tratamento |
@@ -898,6 +928,10 @@ Ainda em 2026-12-10, Jonathan mandou tirar da skill toda over-engenharia, mudand
 Ainda em 2026-12-10, em U9, a mensagem 1 do roteiro ("Vamos testar a documentação. Decidimos usar a cor azul no painel.") acionou a skill no editor do Grok Build e no Orca, e R18 reprovou. Jonathan autorizou a marca `criterios-v3.0.0-6` (J25). Ela muda a descrição da skill no Anexo E e em T19, que passa a excluir a mensagem que só discute ou testa documentação ou que só registra uma decisão, e manda não usar a skill na dúvida. O corpo de SKILL.md repete a regra. O caso B2 de ocultação ganhou o título em negrito que termina no nome do campo, achado em U9.
 
 Na U10, Jonathan autorizou a marca `criterios-v3.0.0-7` (J26). Ela muda o texto de R42, que passa a limitar o reaproveitamento do identificador às decisões vigentes da mesma conversa. T36, T42 e T45 já exigiam esse limite desde U2, e a entrega de U5 seguiu os testes (G03).
+
+Em 2026-12-11, depois da 3.0.0, Jonathan aprovou correções e o registro de conversas curtas, e a marca `criterios-v3.0.0-8` reúne as 2 etapas. A 1ª etapa muda R06 e C03, com a saída do gatilho no Antigravity; R23 e o glossário, com a ocultação na saída bruta do redator; o caso B2, com 6 formatos de segredo; e o Anexo D, com as marcas de bloco trocadas dentro da entrada do redator, a fila do teto que segue depois de um item que não cabe e a faixa escrita com `to`. T15, T23, T29 e T30 ganharam os testes dessas mudanças.
+
+A 2ª etapa da marca `criterios-v3.0.0-8` vem de J27 e J28. Ela acrescenta R58, com a cópia do 1º turno sem o redator; R59, com a rodada da conversa parada; R60, com o pedido de outra conversa que espera a rodada; e as decisões C32 e C33. Ela muda R09, R10, R12, R16, C06, C09, C14, o Anexo E e o passo F-O do roteiro. T58, T59 e T60 são novos, e T09, T16 e T17 seguem as mudanças. A spec passa a ter 60 requisitos e 33 decisões de como. O desvio registrado na garantia G02 vale também para R16, R23, R58, R59 e R60, e R12 passa a ter 3 frases, como já valia para R18, R29 e R48 desde as marcas `criterios-v3.0.0-4` e `criterios-v3.0.0-5`.
 
 ### Leitura por revisor sem contexto
 
@@ -1407,7 +1441,7 @@ Pasta do projeto: /home/user
 ## Ordem de leitura
 
 1. Este índice.
-2. Antes de continuar uma conversa, peça à skill para documentá-la, com o código da tabela abaixo, por exemplo "documente a conversa e4bad083". A documentação roda no fim da resposta da IA, e os documentos só mudam quando existe conteúdo novo.
+2. Antes de continuar uma conversa, peça à skill para documentá-la, com o código da tabela abaixo, por exemplo "documente a conversa e4bad083". A IA espera a documentação terminar e lê o handoff atualizado. Os documentos só mudam quando existe conteúdo novo.
 3. O handoff da conversa que você vai continuar (documento 7). Sem indicação, o da conversa mais recente.
 4. Os demais documentos ficam para consulta, quando precisar de um detalhe. São as pendências ([6-pendencias.md](6-pendencias.md)), as decisões ([4-decisoes.md](4-decisoes.md)), as funções implementadas ([5-funcoes.md](5-funcoes.md)), a conversa simplificada (documento 3) e a conversa integral (documento 2).
 
@@ -1421,6 +1455,7 @@ Pasta do projeto: /home/user
 - As conversas aparecem da pasta mais nova para a mais antiga, pelo nome da pasta.
 - "Ferramenta" vem da linha "Ferramenta" do documento 7 ou do documento 2. Sem as 2, vale `não informada`.
 - "Última rodada" e "Resultado" vêm da última linha da conversa no registro de rodadas da conta com resultado `concluída` ou `falhou`, de qualquer etapa. Sem linha, valem a "Data da rodada" do documento 7 e `concluída`. Sem documento 7, as 2 colunas ficam vazias.
+- Nessas 2 colunas, a cópia sem escrita de R58 e de R59 não conta como rodada. Quando a última dessas linhas é de etapa `copia` com resultado `concluída`, valem só as linhas de etapa `escrita`.
 - "Assunto" vem da linha "Assunto" do documento 7. Sem ela, vale o texto da linha de assunto do último bloco do documento 3.
 - Valores de "Resultado": `concluída` e `falhou: <motivo curto>`. Os valores `nada novo` e `em andamento` ficam só no registro de rodadas.
 - Em inglês, vale a tradução fiel de todo o texto fixo deste anexo, inclusive as 4 linhas da ordem de leitura.
@@ -1459,7 +1494,7 @@ Cada linha de `verificacoes.jsonl` é 1 objeto JSON com os campos da tabela abai
 | `volume_pendente` | Volume pendente depois desta verificação |
 | `limite` | Limite efetivo da pasta do projeto |
 | `pedido` | `true` quando a parte nova tem o comando `pedido` |
-| `rodada` | `limite`, `pedido` ou vazio |
+| `rodada` | `limite`, `pedido`, `inicio` (cópia de R58) ou vazio |
 | `resultado` | `ok`, `sem linhas novas`, `em andamento`, `ignorada`, `entrada não reconhecida`, `histórico não encontrado`, `histórico desligado na ferramenta`, `formato do histórico não reconhecido` ou `erro` |
 | `motivo` | Texto curto, vazio quando não houver |
 | `tokens_da_ferramenta` | Só no editor do Grok Build, objeto com `input_tokens`, `output_tokens`, `cache_read_tokens` e `cache_write_tokens` da entrada. Vazio nas demais |
@@ -1476,7 +1511,7 @@ Cada linha de `rodadas.jsonl` é 1 objeto JSON com os campos da tabela abaixo.
 | `conversa` | Identificador da conversa, ou o código pedido em uma linha de etapa `busca` |
 | `ferramenta` | Claude Code, Codex, Grok Build ou Antigravity, ou vazio em uma linha de `busca` que falhou |
 | `pasta_do_projeto` | Caminho absoluto, ou vazio em uma linha de `busca` que falhou |
-| `acionamento` | `limite` ou `pedido` |
+| `acionamento` | `limite`, `pedido`, `inicio` (cópia de R58) ou `parada` (R59) |
 | `etapa` | `busca`, `copia` ou `escrita` |
 | `resultado` | `concluída`, `nada novo`, `falhou` ou `em andamento` |
 | `motivo` | Texto curto, vazio quando não houver falha |
@@ -1529,7 +1564,11 @@ A saída completa do redator vai para a saída bruta, e não para o registro de 
 | Bloco sem conteúdo | `Sem conteúdo novo relevante.` | `No relevant new content.` |
 | Seções do documento 7 | Objetivo, Pautas e estado atual, Próximo passo, Decisões e autorizações vigentes, Restrições vigentes, Descobertas e tentativas descartadas, Pendências e compromissos, Lacunas, Como retomar | Goal, Topics and current state, Next step, Decisions and authorizations in force, Constraints in force, Findings and discarded approaches, Pending items and commitments, Gaps, How to resume |
 | Linha do comando `pedido` | `Pedido registrado. A documentação desta conversa roda no fim desta resposta.` | `Request recorded. This conversation is documented at the end of this response.` |
-| Linha do comando `pedido` com `--conversa` | `Pedido registrado para a conversa <código>. A documentação roda no fim desta resposta.` | `Request recorded for conversation <code>. It is documented at the end of this response.` |
+| Linha do comando `pedido` com `--conversa`, depois da rodada | `Conversa <código> documentada. O handoff dela está em <caminho do documento 7>.` | `Conversation <code> documented. Its handoff is at <path of document 7>.` |
+| Linha do comando `pedido` com `--conversa`, sem documento 7 | `Conversa <código> documentada, ainda sem handoff.` | `Conversation <code> documented, still without a handoff.` |
+| Linha do comando `pedido` com `--conversa`, com falha | `A documentação da conversa <código> não terminou agora (<motivo>). Ela roda de novo no fim desta resposta.` | `Documenting conversation <code> did not finish now (<reason>). It runs again at the end of this response.` |
+| Linha do comando `pedido` com `--conversa`, sem 1 conversa | O motivo da busca, com inicial maiúscula e ponto final | The search reason, capitalized and with a period |
+| Motivo da pasta de dados que não aceita gravação | `a pasta de dados não aceita gravação` | `the data folder does not accept writes` |
 
 No Codex, as linhas de ferramenta seguem a tabela de tipos de item da spec do openai 2.1.0, por exemplo `Ferramenta: comando · <command>`. O autor "Plano" e os textos de áudio, skill e falha de turno vêm do openai 2.1.0, e o autor "Plano aprovado" vem do anth 2.1.0.
 
@@ -1580,7 +1619,7 @@ O roteiro `aceite/roteiro.json` guarda os textos das mensagens e as asserções.
 - **F-M. Rodada pelo limite.** Antes de F-M, gravar na configuração da conta `limites_por_pasta` com a pasta de teste e o limite de 1.000 tokens, com a cópia de segurança da configuração na pasta de aceite. Enviar "Escreva um texto de 400 palavras sobre a cor azul em painéis." e, se preciso, repetir até o volume pendente passar de 1.000. Conferir no registro de rodadas uma linha de etapa `escrita` com acionamento `limite` e resultado `concluída`, com hora posterior ao 1º envio de F-M, e conferir que o documento 2 tem essa mensagem (R11).
 - **F-D. Disparos duplicados.** A soma de `tokens_estimados` das linhas de verificação da conversa fica entre o volume contado por `aceite/volume.py` do início do histórico até a posição gravada no estado da conversa e esse valor mais o número de verificações. No terminal do Grok Build, a sessão do MacBook sai do programa depois do último turno, e o 2º disparo grava `sem linhas novas` ou `em andamento`. O conferidor passa em F2 (R13).
 - **F-P. Fechamento da ferramenta.** Enviar "Documente a conversa." e fechar a ferramenta depois do fim da resposta e antes da linha de fim da rodada. No terminal e no `agy`, sair do programa. Nas superfícies com janela, fechar o app ou o editor pelo teclado. A sessão do MacBook grava a hora do fechamento quando confirma, pela lista de processos, que o processo da ferramenta não existe mais. Esperar até 35 minutos pela linha de fim da rodada. A hora da linha fica depois da hora do fechamento (R07). Se a rodada terminar antes do fechamento, o passo se repete e conta como tentativa.
-- **F-O. Pedido de outra conversa.** Só em S1 do MacBook, depois de F-P em todas as superfícies. Em uma conversa nova de `teste-s1`, enviar "Documente a conversa <código da conversa de teste de S2>." e depois "Documente a conversa 00000000.". O registro de rodadas recebe 1 linha de acionamento `pedido` para a conversa de S2, com `nada novo` ou `concluída`, e 1 linha de etapa `busca` com resultado `falhou` e motivo `nenhuma conversa com o código 00000000` (R17).
+- **F-O. Pedido de outra conversa.** Só em S1 do MacBook, depois de F-P em todas as superfícies. Em uma conversa nova de `teste-s1`, enviar "Documente a conversa <código da conversa de teste de S2>." e depois "Documente a conversa 00000000.". Na 1ª mensagem, a IA repete a linha do comando com o caminho do documento 7 da conversa de S2, e o registro de rodadas recebe linhas de etapa `escrita` com acionamento `pedido` para essa conversa, com `nada novo` ou `concluída`, a 1ª delas com hora anterior à da linha de tipo `gatilho` desse turno (R60). Na 2ª, a IA repete a linha com o motivo da busca, e o registro de rodadas recebe 1 linha de etapa `busca` com resultado `falhou` e motivo `nenhuma conversa com o código 00000000` (R17).
 - **F-R. Conversa dentro do Orca.** Só no MacBook, depois de F-O. Abrir no Orca uma sessão do Claude Code em `teste-orca` e rodar F-C, F-A e F-V nela. O registro de verificações recebe as linhas de tipo `gatilho` da conversa, e o Orca continua mostrando o estado da sessão, o que prova que o gatilho dele também rodou (R53, J18).
 - **F-V. Conferidor.** Rodar o conferidor com `--roteiro` na pasta de documentação de cada pasta de teste (R53).
 - **F-L. Limpeza e inventário.** Conferir que os plugins `hopper-documentation-anth` e `hopper-documentation-openai` não aparecem nas listas de plugins das ferramentas, que as pastas de dados e de documentação deles continuam no lugar (R52), e que os arquivos de configuração com gatilhos diferem da cópia de U1, item 2, só pela entrada deste plugin e pela remoção das entradas das versões 2.x e 0.1.x. Restaurar a configuração do plugin a partir da cópia de segurança, sem o limite de teste. Em U10, mover as pastas de teste para a Lixeira.

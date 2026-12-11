@@ -437,6 +437,16 @@ class Ocultacao(unittest.TestCase):
                    "https://hooks.slack.com/ e rk_live sem valor")
         self.assertEqual(N.ocultar(mantido), mantido)
 
+    def test_chave_logo_depois_de_quebra_escrita_em_json(self):
+        """R23: na saída bruta do redator, que é JSON, a chave pode vir logo depois de `\\n` ou `\\t`. Os valores
+        são montados aqui, para a varredura de R55 não achá-los no arquivo."""
+        oculto = N.T["oculto"]
+        for chave in ("glpat" + "-fictional_example_token_01", "ghp" + "_fictional0example0token0value",
+                      "AKIA" + "FICTIONAL0EXAMPLE"[:16]):
+            for quebra in ("\\n", "\\t", "\\r"):
+                texto = '{"a": "ok%s%s fim"}' % (quebra, chave)
+                self.assertEqual(N.ocultar(texto), '{"a": "ok%s%s fim"}' % (quebra, oculto), texto)
+
     def test_negrito_depois_do_campo_nao_e_valor(self):
         """A marca de negrito que fecha um rótulo terminado no nome do campo fica. O texto é montado aqui porque a
         varredura de R55, no arquivo, contaria a marca como valor."""

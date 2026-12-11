@@ -1,4 +1,5 @@
-"""Testes de aceite T20 a T28 (conversa integral, documento 2). Critério congelado de U2 (SPEC.md, 5.4).
+"""Testes de aceite T20 a T28 e T58 (conversa integral, documento 2). Critério congelado de U2 (SPEC.md, 5.4), com
+T58 da marca criterios-v3.0.0-8.
 
 Os testes de S1 vêm dos testes de aceite do anth 2.1.0 e os de S2 dos do openai 2.1.0, na marca de critérios de cada
 um, com a cópia feita por uma rodada pelo limite (C31) no lugar do comando de cópia da versão 2.x.
@@ -518,6 +519,47 @@ class Copiador(CasoDeAceite):
 
 def sha256_bytes(dados):
     return hashlib.sha256(dados).hexdigest()
+
+
+class CopiaDoPrimeiroTurno(CasoDeAceite):
+    def test_R58_copia_no_1o_turno_sem_o_redator(self):
+        """T58: a 1ª verificação de uma conversa sem pasta, abaixo do limite, copia a conversa para o documento 2 com
+        o corpo de T21, cria os documentos 4, 5 e 6 e põe a conversa no documento 1 sem rodada e sem resultado. Ela
+        não chama o redator, mantém o volume pendente e grava a cópia com o acionamento `inicio`. A verificação seguinte,
+        com mensagem nova abaixo do limite, não copia de novo."""
+        for nome in ("s1", "s2"):
+            with self.subTest(caso=nome):
+                amb = self.novo_ambiente()
+                c = amb.instala(nome)
+                ultima = c.caso["ultima_mensagem"]
+                self.sucesso(amb.verificar(c.entrada()), "R58")
+                linha = [l for l in amb.verificacoes() if l.get("tipo") == "verificacao"][-1]
+                self.assertEqual(linha.get("rodada"), "inicio", "R58: campo rodada do registro de verificações")
+                self.assertEqual(linha.get("volume_pendente"), linha.get("tokens_estimados"), "R58: volume pendente")
+                self.assertEqual(amb.chamadas(), [], "R58: a cópia chamou o redator")
+                texto = le(c.d(2))
+                self.assertEqual([m[0] for m in mensagens(texto)], [c.M(n) for n in range(1, ultima + 1)], "R58")
+                esperado = le(c.caso["pasta"] / c.caso["esperado"].format(idioma=IDIOMA))
+                self.assertEqual(sem_hora_do_historico(corpo_do_documento_2(texto), c.caso), esperado, "R58: corpo")
+                for n in (3, 7):
+                    self.assertFalse(c.d(n).exists(), "R58: documento %d sem o redator" % n)
+                for n in (4, 5, 6):
+                    self.assertTrue(amb.d(n).is_file(), "R58: documento %d" % n)
+                linhas = [l for l in le(amb.d(1)).splitlines() if l.startswith("| [%s](" % c.codigo)]
+                self.assertEqual(len(linhas), 1, "R58: conversa fora do documento 1")
+                celulas = [x.strip() for x in linhas[0].strip().strip("|").split("|")]
+                self.assertEqual(celulas[1:6], [c.ferramenta, c.data, c.M(ultima), "", ""], "R58: linha do documento 1")
+                self.assertEqual([(l.get("acionamento"), l.get("etapa"), l.get("resultado")) for l in amb.rodadas()],
+                                 [("inicio", "copia", TEXTO["res_concluida"])], "R58: registro de rodadas")
+                if nome == "s1":
+                    amb.acrescenta_claude(c.conversa, registros_de(CASOS / "b1" / "s1" / "segunda-rodada.jsonl"))
+                    self.sucesso(amb.verificar(c.entrada()), "R58")
+                    self.assertEqual(le(c.d(2)), texto, "R58: a 2ª verificação copiou de novo")
+                    self.assertEqual(len(amb.rodadas()), 1, "R58")
+                    self.assertFalse(self.ultima_rodada(amb), "R58")
+
+    def ultima_rodada(self, amb):
+        return [l for l in amb.verificacoes() if l.get("tipo") == "verificacao"][-1].get("rodada")
 
 
 if __name__ == "__main__":

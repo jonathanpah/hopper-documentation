@@ -1,5 +1,6 @@
 """Testes do executor dos comandos do programa (U4): gatilho, verificar, pedido e config, rodados como processo
 separado, com o caso B1 de S1 e um redator simulado do Claude Code. Só biblioteca padrão, Python 3.9."""
+import fcntl
 import json
 import os
 import shutil
@@ -179,22 +180,127 @@ class Gatilho(unittest.TestCase):
 
 
 class Verificar(unittest.TestCase):
-    def test_abaixo_do_limite_so_conta_o_volume(self):
-        """R09 a R11: 5.273 tokens do caso B1 de S1 ficam pendentes abaixo do limite padrão, sem rodada."""
+    def test_abaixo_do_limite_so_conta_o_volume_e_copia_no_1o_turno(self):
+        """R09 a R11 e R58: 5.273 tokens do caso B1 de S1 ficam pendentes abaixo do limite padrão, sem redator. Como a
+        conversa ainda não tem documento 2, a verificação copia a conversa e grava os documentos 1, 4, 5 e 6."""
         amb = Ambiente(self)
         r = amb.verificar(amb.entrada())
         self.assertEqual((r.returncode, r.stdout), (0, ""))
         linha = amb.linhas("verificacoes.jsonl")[-1]
         self.assertEqual((linha["superficie"], linha["conversa"], linha["resultado"], linha["rodada"]),
-                         ("claude-code", CONVERSA, N.V_OK, ""))
+                         ("claude-code", CONVERSA, N.V_OK, "inicio"))
         self.assertEqual((linha["caracteres"], linha["imagens"], linha["tokens_estimados"], linha["volume_pendente"],
                           linha["limite"]), (600, 1, 5273, 5273, N.LIMITE_PADRAO))
-        self.assertEqual(amb.documentos(), [])
+        conversa = N.T["conversas"] + "/2026-03-14-" + CODIGO + "/"
+        self.assertEqual(amb.documentos(), sorted([N.T["d1"], N.T["d4"], N.T["d5"], N.T["d6"], conversa + N.T["d2"]]))
         self.assertFalse(amb.chamadas.exists())
+        rodada = amb.linhas("rodadas.jsonl")[-1]
+        self.assertEqual((rodada["acionamento"], rodada["etapa"], rodada["resultado"]),
+                         ("inicio", "copia", N.T["res_concluida"]))
+        indice = (amb.projeto / N.PASTA_DOC / N.T["d1"]).read_text(encoding="utf-8")
+        self.assertIn("| [%s](%s) | Claude Code | 2026-03-14 | M6-%s |  |  |" % (CODIGO, conversa, CODIGO), indice,
+                      "a cópia sem redator não é rodada no documento 1")
         r = amb.verificar(amb.entrada())
         linha = amb.linhas("verificacoes.jsonl")[-1]
-        self.assertEqual((linha["resultado"], linha["tokens_estimados"], linha["volume_pendente"]),
-                         (N.V_SEM_LINHAS, 0, 5273), "a 2ª verificação leu de novo a parte já lida")
+        self.assertEqual((linha["resultado"], linha["tokens_estimados"], linha["volume_pendente"], linha["rodada"]),
+                         (N.V_SEM_LINHAS, 0, 5273, ""), "a 2ª verificação leu de novo a parte já lida")
+        self.assertEqual(len(amb.linhas("rodadas.jsonl")), 1, "a 2ª verificação copiou de novo")
+
+    def parar(self, amb, **mudancas):
+        """Põe a última linha nova da conversa 1 hora atrás, como se ela estivesse parada (R59)."""
+        caminho = amb.dados / "conversas" / ("claude-code-%s.json" % CONVERSA)
+        estado = json.loads(caminho.read_text(encoding="utf-8"))
+        estado["atividade"] = time.time() - 3600
+        estado.update(mudancas)
+        caminho.write_text(json.dumps(estado), encoding="utf-8")
+
+    def test_conversa_parada_acima_do_piso_chama_o_redator_1_vez(self):
+        """R59: a verificação de outra conversa faz a rodada da conversa parada há 30 minutos com 5.000 tokens
+        pendentes ou mais, com o redator, e não repete enquanto a conversa continua parada."""
+        amb = Ambiente(self)
+        amb.verificar(amb.entrada())
+        self.parar(amb)
+        amb.verificar("{}")
+        rodada = amb.linhas("rodadas.jsonl")[-1]
+        self.assertEqual((rodada["acionamento"], rodada["etapa"], rodada["resultado"]),
+                         ("parada", "escrita", N.T["res_concluida"]))
+        self.assertEqual(len(amb.chamadas_feitas()), 1)
+        estado = json.loads((amb.dados / "conversas" / ("claude-code-%s.json" % CONVERSA)).read_text(encoding="utf-8"))
+        self.assertEqual(estado["pendente"], 0)
+        linhas = len(amb.linhas("rodadas.jsonl"))
+        amb.verificar("{}")
+        self.assertEqual(len(amb.linhas("rodadas.jsonl")), linhas, "a conversa parada foi documentada 2 vezes")
+        self.assertEqual(len(amb.chamadas_feitas()), 1)
+
+    def test_conversa_parada_abaixo_do_piso_so_copia(self):
+        """R59: abaixo de 5.000 tokens pendentes, a conversa parada só ganha a cópia das mensagens novas, sem o
+        redator, e o volume pendente fica."""
+        amb = Ambiente(self)
+        amb.verificar(amb.entrada())
+        amb.acrescentar({"type": "user", "uuid": "parada-1", "timestamp": "2026-03-14T15:20:00.000Z",
+                         "message": {"role": "user", "content": "Mensagem depois da cópia."}})
+        self.parar(amb, pendente=100)
+        amb.verificar("{}")
+        rodada = amb.linhas("rodadas.jsonl")[-1]
+        self.assertEqual((rodada["acionamento"], rodada["etapa"], rodada["resultado"], rodada["intervalo"]),
+                         ("parada", "copia", N.T["res_concluida"], "M7-%s a M7-%s" % (CODIGO, CODIGO)))
+        self.assertFalse(amb.chamadas.exists())
+        estado = json.loads((amb.dados / "conversas" / ("claude-code-%s.json" % CONVERSA)).read_text(encoding="utf-8"))
+        self.assertEqual(estado["pendente"], 100)
+
+    def test_turno_durante_a_rodada_por_parada_espera_por_ela(self):
+        """R59 e R12: a verificação de um turno da conversa que está na rodada por parada, feita pela verificação de
+        outra conversa, espera a rodada terminar e lê a parte nova, em vez de sair sem mudar a posição."""
+        amb = Ambiente(self)
+        amb.verificar(amb.entrada())
+        travas = amb.dados / "travas"
+        travas.mkdir(exist_ok=True)
+        abertas = []
+        for nome in ("parada-", "verificacao-"):
+            f = (travas / (nome + CONVERSA + ".lock")).open("a+")
+            fcntl.flock(f.fileno(), fcntl.LOCK_EX)
+            abertas.append(f)
+        amb.acrescentar({"type": "user", "uuid": "parada-2", "timestamp": "2026-03-14T15:20:00.000Z",
+                         "message": {"role": "user", "content": "Mensagem durante a rodada por parada."}})
+        arquivo = amb.raiz / "entrada.json"
+        arquivo.write_text(amb.entrada(), encoding="utf-8")
+        processo = subprocess.Popen([sys.executable, str(EXECUTAR), "verificar", "--entrada", str(arquivo)], text=True,
+                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=str(amb.projeto),
+                                    env=amb.ambiente(HOPPER_DOCUMENTATION_ESCALA_DE_TEMPO="0.01"))
+        time.sleep(1)
+        self.assertIsNone(processo.poll(), "a verificação não esperou a rodada por parada")
+        for f in reversed(abertas):
+            fcntl.flock(f.fileno(), fcntl.LOCK_UN)
+            f.close()
+        processo.communicate(timeout=60)
+        linha = amb.linhas("verificacoes.jsonl")[-1]
+        self.assertEqual(linha["resultado"], N.V_OK)
+        self.assertGreater(linha["tokens_estimados"], 0)
+
+    def test_turno_com_verificacao_da_mesma_conversa_sai_sem_esperar(self):
+        """R12: sem a rodada por parada, a verificação nova da conversa que já tem uma em andamento sai sem esperar."""
+        amb = Ambiente(self)
+        amb.verificar(amb.entrada())
+        travas = amb.dados / "travas"
+        travas.mkdir(exist_ok=True)
+        with (travas / ("verificacao-" + CONVERSA + ".lock")).open("a+") as f:
+            fcntl.flock(f.fileno(), fcntl.LOCK_EX)
+            amb.verificar(amb.entrada())
+        self.assertEqual(amb.linhas("verificacoes.jsonl")[-1]["resultado"], N.V_ANDAMENTO)
+
+    def test_conversa_ativa_ou_sem_volume_fica(self):
+        """R59: a conversa com linha nova há menos de 30 minutos, a conversa sem volume pendente e a conversa de antes
+        da regra, sem a hora da última linha, ficam como estão."""
+        amb = Ambiente(self)
+        amb.verificar(amb.entrada())
+        linhas = len(amb.linhas("rodadas.jsonl"))
+        amb.verificar("{}")
+        self.parar(amb, pendente=0)
+        amb.verificar("{}")
+        self.parar(amb, atividade=None)
+        amb.verificar("{}")
+        self.assertEqual(len(amb.linhas("rodadas.jsonl")), linhas)
+        self.assertFalse(amb.chamadas.exists())
 
     def test_entrada_nao_reconhecida(self):
         """R08: entrada sem os campos de nenhuma superfície gera 1 linha e nada mais."""
@@ -438,13 +544,51 @@ class CopiaEEscrita(unittest.TestCase):
 
 class PedidoEConfig(unittest.TestCase):
     def test_pedido_imprime_a_linha_fixa(self):
-        """R16: o comando `pedido` só imprime a linha fixa, com ou sem o código."""
+        """R16: sem o código, o comando `pedido` só imprime a linha fixa. Com um código que não acha conversa, ele
+        imprime o motivo da busca e também não grava nada (R60)."""
         amb = Ambiente(self)
         r = amb.rodar("pedido")
         self.assertEqual((r.returncode, r.stdout), (0, N.T["pedido"] + "\n"))
         r = amb.rodar("pedido", "--conversa", "abc12345")
-        self.assertEqual((r.returncode, r.stdout), (0, N.T["pedido_conversa"].format(codigo="abc12345") + "\n"))
+        motivo = N.T["busca_nenhuma"].format(codigo="abc12345")
+        self.assertEqual((r.returncode, r.stdout), (0, motivo[0].upper() + motivo[1:] + ".\n"))
         self.assertEqual(amb.arquivos_de_dados(), [])
+
+    def test_pedido_de_outra_conversa_responde_depois_da_rodada(self):
+        """R60: com o código de outra conversa, o comando só responde depois da rodada, com o caminho do handoff."""
+        amb = Ambiente(self)
+        amb.verificar(amb.entrada())
+        self.assertEqual(amb.chamadas_feitas(), [])
+        outra = amb.raiz / "outra"
+        outra.mkdir()
+        r = subprocess.run([sys.executable, str(EXECUTAR), "pedido", "--conversa", CODIGO], text=True,
+                           capture_output=True, env=amb.ambiente(REDATOR_ASSUNTO=N.T["assunto"]), cwd=str(outra),
+                           timeout=120)
+        handoff = amb.projeto / N.PASTA_DOC / N.T["conversas"] / ("2026-03-14-" + CODIGO) / N.T["d7"]
+        self.assertEqual((r.returncode, r.stdout), (0, N.T["pedido_documentada"].format(codigo=CODIGO, caminho=handoff)
+                                                    + "\n"))
+        self.assertTrue(handoff.is_file())
+        self.assertEqual(len(amb.chamadas_feitas()), 1)
+        escrita = [l for l in amb.linhas("rodadas.jsonl") if l.get("etapa") == "escrita"]
+        self.assertEqual([(l["acionamento"], l["resultado"]) for l in escrita], [("pedido", N.T["res_concluida"])])
+        r = amb.rodar("pedido", "--conversa", CODIGO)
+        self.assertEqual(r.stdout, N.T["pedido_documentada"].format(codigo=CODIGO, caminho=handoff) + "\n")
+        self.assertEqual(len(amb.chamadas_feitas()), 1, "sem trecho novo, o redator não roda de novo")
+
+    def test_pedido_de_outra_conversa_com_falha_diz_o_motivo(self):
+        """R60: a rodada que falha devolve o motivo e avisa que a verificação do fim do turno repete o pedido. Sem a
+        pasta de dados, o comando diz o motivo e não sai com erro."""
+        amb = Ambiente(self)
+        amb.verificar(amb.entrada())
+        (amb.bin / "claude").write_text("#!/bin/sh\nexit 3\n", encoding="utf-8")
+        r = amb.rodar("pedido", "--conversa", CODIGO)
+        motivo = N.T["motivo_erro_redator"].format(codigo=3)
+        self.assertEqual((r.returncode, r.stdout), (0, N.T["pedido_falhou"].format(codigo=CODIGO, motivo=motivo) + "\n"))
+        arquivo = amb.raiz / "arquivo"
+        arquivo.write_text("", encoding="utf-8")
+        r = amb.rodar("pedido", "--conversa", CODIGO, HOPPER_DOCUMENTATION_DADOS=str(arquivo / "dados"))
+        self.assertEqual((r.returncode, r.stdout),
+                         (0, N.T["pedido_falhou"].format(codigo=CODIGO, motivo=N.T["motivo_dados"]) + "\n"))
 
     def test_config_mostra_dados_limite_executaveis_e_gatilhos(self):
         """R57 e C23: o comando `config` mostra a pasta de dados, o limite da pasta e os executáveis achados."""
