@@ -12,6 +12,7 @@
 ## Regras
 
 - `SPEC.md`, `aceite/` e `.github/workflows/verificar.yml` são critérios congelados. Eles só mudam com autorização escrita do proprietário, com o `aceite/MANIFESTO.sha256` refeito e uma marca `criterios-v3.0.0-<n>` nova. Diante de um teste de aceite que reprova, corrija o pacote, nunca o teste.
+- Autorização permanente do proprietário, de 2026-12-11: já estão autorizadas as mudanças em `SPEC.md`, `aceite/` e `.github/workflows/verificar.yml` que implementam um pedido dele, com o manifesto refeito e a marca `criterios-v3.0.0-<n>` nova. Depois que o aceite passa, também estão autorizados incorporar o PR à `main` por squash e enviar a marca da versão. Qualquer outra ação no GitHub continua pedindo autorização, e a regra de corrigir o pacote, nunca o teste, continua valendo.
 - Antes de cada commit, rode os testes do executor e os testes de aceite nos 2 idiomas, como na seção de testes do `README.md`.
 - O repositório é público. Use só dados sintéticos. Históricos, diagnósticos e evidências reais ficam fora do Git, e o teste T55 procura e-mails, endereços IP, caminhos com nome de usuário e segredos.
 - A pasta `docs-by-hopper-documentation/` na raiz, quando existe, é gravada pelo plugin, fica fora do Git e não se edita à mão.

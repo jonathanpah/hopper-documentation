@@ -6,7 +6,8 @@ Uso: python3 aceite/conferir.py <pasta de documentação> --idioma pt-br|en
 
 Imprime o total de verificações rodadas, aprovadas e reprovadas e sai com código 0 só se todas as que rodaram
 passarem. Uma verificação que não encontra o objeto que deve conferir reprova. Sem `--roteiro`, F9 aparece como
-"não se aplica" e fica fora do total.
+"não se aplica" e fica fora do total. F3 e F5 também, quando todas as conversas da pasta só têm a cópia sem escrita
+de R58 e R59 (marca `criterios-v3.0.0-9`).
 
 Base: o conferidor do anth 2.1.0 (marca `criterios-v2.1.0`), com as mudanças da 3.0.0: os autores das 4
 ferramentas, as linhas de cabeçalho do documento 7 (F5), a ordem de leitura e a coluna "Ferramenta" do documento 1
@@ -88,6 +89,7 @@ class Conferencia:
         self.resultados = {}
         self.falhas = {}
         self.avisos = {}
+        self.sem_objeto = set()
 
     def falha(self, f, mensagem):
         self.falhas.setdefault(f, []).append(mensagem)
@@ -99,6 +101,14 @@ class Conferencia:
     def pastas_de_conversa(self):
         base = self.pasta / self.t["conversas"]
         return sorted(p for p in base.iterdir() if p.is_dir()) if base.is_dir() else []
+
+    def so_copias(self):
+        """Pasta em que nenhuma conversa passou pelo redator: cada uma tem só o documento 2 da cópia sem escrita de R58
+        e R59, ou é migrada do formato antigo. Nela, F3 e F5 não têm o que conferir."""
+        pastas = self.pastas_de_conversa()
+        return bool(pastas) and all(
+            self.migrada(p) or ((p / self.t["d2"]).exists() and not (p / self.t["d3"]).exists()
+                                and not (p / self.t["d7"]).exists()) for p in pastas)
 
     def migrada(self, pasta):
         """Conversa que a versão 2.x migrou do formato antigo: tem só o documento 7, sem documento 2."""
@@ -239,7 +249,10 @@ class Conferencia:
                     if not RE_ORIGEM_FINAL.search(p.replace("\n", " ")):
                         self.falha("F3", f"{pasta.name}: parágrafo sem origem no bloco {linhas[0]}: {p[:60]}")
         if not objeto:
-            self.falha("F3", "nenhum documento 3")
+            if self.so_copias():
+                self.sem_objeto.add("F3")
+            else:
+                self.falha("F3", "nenhum documento 3")
 
     def f4(self):
         ids = set()
@@ -286,7 +299,10 @@ class Conferencia:
             if obrigatorias != self.t["secoes_d7"]:
                 self.falha("F5", f"{pasta.name}: seções do documento 7: {secoes}")
         if not objeto:
-            self.falha("F5", "nenhum documento 7")
+            if self.so_copias():
+                self.sem_objeto.add("F5")
+            else:
+                self.falha("F5", "nenhum documento 7")
 
     def f6(self):
         d1 = self.pasta / self.t["d1"]
@@ -474,6 +490,9 @@ class Conferencia:
                 funcao()
             except Exception as erro:  # noqa: BLE001
                 self.falha(nome, f"erro na verificação: {erro!r}")
+            if nome in self.sem_objeto and nome not in self.falhas:
+                self.resultados[nome] = self.t["nao_se_aplica"]
+                continue
             self.resultados[nome] = "reprovada" if nome in self.falhas else "aprovada"
         rodadas = [n for n, r in self.resultados.items() if r != self.t["nao_se_aplica"]]
         aprovadas = [n for n in rodadas if self.resultados[n] == "aprovada"]
