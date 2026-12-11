@@ -1263,7 +1263,11 @@ def copiar(ctx):
         ctx.limpar_observacoes()
         return 0
     hora_do_registro = {r.get("_id"): r.get("_hora") for r in registros}
-    horas = {m["ultimo"]: hora_do_registro.get(m["ultimo"]) for m in novas if hora_do_registro.get(m["ultimo"])}
+    # Só as âncoras possíveis depois desta cópia: a anterior, quando nada é gravado; a 1ª nova, quando a cópia para
+    # depois do 1º bloco (troca `meio-da-copia` de C31); e a última nova. A hora de todas as mensagens deixaria o
+    # estado do tamanho da conversa, e o estado é lido várias vezes em cada verificação (R10).
+    horas = {m["ultimo"]: hora_do_registro.get(m["ultimo"]) for m in (novas[0], novas[-1])
+             if hora_do_registro.get(m["ultimo"])}
     anteriores = ctx.estado.get("horas_das_ancoras") if isinstance(ctx.estado.get("horas_das_ancoras"), dict) else {}
     if gravadas and (hora_do_registro.get(gravadas[-1]["ultimo"]) or anteriores.get(gravadas[-1]["ultimo"])):
         horas[gravadas[-1]["ultimo"]] = hora_do_registro.get(gravadas[-1]["ultimo"]) or anteriores[gravadas[-1]["ultimo"]]

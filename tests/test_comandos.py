@@ -197,6 +197,9 @@ class Verificar(unittest.TestCase):
         rodada = amb.linhas("rodadas.jsonl")[-1]
         self.assertEqual((rodada["acionamento"], rodada["etapa"], rodada["resultado"]),
                          ("inicio", "copia", N.T["res_concluida"]))
+        estado = json.loads((amb.dados / "conversas" / ("claude-code-%s.json" % CONVERSA)).read_text(encoding="utf-8"))
+        self.assertLessEqual(len(estado["horas_das_ancoras"]), 2,
+                             "o estado guarda só as âncoras possíveis, e não a hora de cada mensagem copiada (R10)")
         indice = (amb.projeto / N.PASTA_DOC / N.T["d1"]).read_text(encoding="utf-8")
         self.assertIn("| [%s](%s) | Claude Code | 2026-03-14 | M6-%s |  |  |" % (CODIGO, conversa, CODIGO), indice,
                       "a cópia sem redator não é rodada no documento 1")
