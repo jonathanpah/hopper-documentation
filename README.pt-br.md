@@ -43,6 +43,7 @@ Para usar outro modelo ou outro esforço, use o campo `redatores` de `config.jso
 - **Quando a conversa para.** Quando uma conversa fica 30 minutos sem linha nova e tem volume pendente, a verificação de qualquer conversa da mesma conta, em qualquer pasta, faz 1 rodada dela. Com 5 mil tokens estimados ou mais, a rodada chama o modelo. Abaixo disso, ela só completa os documentos 2 e 1. Fechar a ferramenta não dispara nada, então a rodada vem com o próximo turno de qualquer conversa.
 - **A pedido.** Quando você pede para documentar ou registrar a conversa, salvar o progresso ou fazer um handoff, a skill roda o comando `pedido`. Ele responde com 1 linha e não espera. A rodada roda no fim da resposta, sem esperar o limite.
 - **Outra conversa, a pedido.** Pelo código da conversa que aparece no índice, com 8 caracteres (12 quando o código de 8 se repete na pasta), como em "documente a conversa b2b21be3". A conversa precisa ter rodado na mesma máquina e na mesma conta. O comando `pedido` documenta essa conversa antes de responder, e a IA lê o handoff atualizado. Em uma ferramenta isolada, como o Codex, o comando precisa de permissão para gravar fora do projeto e usar a rede. Sem ela, a rodada roda no fim da resposta.
+- **Retomada de trabalho anterior.** Quando você pede para continuar ou retomar o trabalho de outra conversa ou sessão, como em "vamos continuar" ou "onde paramos?", a skill roda o comando `retomar`. Ele mostra a conversa da pasta com a última mensagem mais nova, ou a que você indicar pelo código, com o assunto, o estado atual, o próximo passo e o caminho do handoff, e lista as outras conversas. Ele não grava nada e não chama modelo. Quando o handoff ainda não cobre as últimas mensagens, o comando avisa, e a skill roda o `pedido` com o código da conversa antes de seguir.
 - **Pastas da versão 2.x.** Em uma pasta criada pelo `hopper-documentation-anth` ou pelo `hopper-documentation-openai` 2.x, o programa mantém os arquivos, continua a numeração e continua o documento 2 das conversas do Claude Code. A pasta `docs-by-hopper-documentation-openai/` fica como está. Uma conversa do Codex já documentada nela ganha uma pasta nova em `docs-by-hopper-documentation/`, copiada desde a 1ª mensagem.
 
 Uma rodada que falha fica registrada no documento 1 e na pasta de dados. A próxima rodada pelo limite só começa 30 minutos depois da falha, e um pedido roda na hora.
@@ -56,13 +57,13 @@ Uma rodada que falha fica registrada no documento 1 e na pasta de dados. A próx
 
 ## Instalação
 
-Clone a versão desejada em uma pasta fixa. O exemplo usa a marca `v3.1.0`.
+Clone a versão desejada em uma pasta fixa. O exemplo usa a marca `v3.2.0`.
 
 ```sh
 BASE="$HOME/.local/share/hopper-documentation"
-DEST="$BASE/v3.1.0"
+DEST="$BASE/v3.2.0"
 git init -q "$DEST"
-git -C "$DEST" fetch -q --depth 1 https://github.com/jonathanpah/hopper-documentation.git v3.1.0
+git -C "$DEST" fetch -q --depth 1 https://github.com/jonathanpah/hopper-documentation.git v3.2.0
 git -C "$DEST" checkout -q FETCH_HEAD
 ln -sfn "$DEST" "$BASE/atual"
 PACOTE="$BASE/atual/hopper-documentation"

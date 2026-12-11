@@ -1,6 +1,6 @@
 ---
 name: hopper-documentation
-description: Documents the current conversation in 7 documents (index, full conversation, simplified conversation, decisions, implemented functions, pending items and handoff) in the project's docs-by-hopper-documentation folder, in Claude Code, Codex, Grok Build and Antigravity. The plugin already documents every conversation by itself, so use this skill only when the user explicitly asks, in any language, to document or record this conversation or session, save progress, write a handoff or save what is needed to continue in a new session, as in "documente a conversa" or "faça o handoff". Do not use when the message only mentions, discusses or tests documentation, states a decision, asks to document code, or asks to explain, review or edit this skill. When in doubt, do not use it.
+description: Documents the current conversation in 7 documents (index, full conversation, simplified conversation, decisions, implemented functions, pending items and handoff) in the project's docs-by-hopper-documentation folder, in Claude Code, Codex, Grok Build and Antigravity, and shows where earlier work stopped. The plugin already documents every conversation by itself, so use this skill only when the user explicitly asks, in any language, to document or record this conversation or session, save progress, write a handoff or save what is needed to continue in a new session, as in "documente a conversa" or "faça o handoff", or asks to continue or resume work from an earlier conversation or session, as in "vamos continuar" or "onde paramos?". Do not use when the message only mentions, discusses or tests documentation, states a decision, asks to document code, asks to go on with a task already in progress in this conversation, or asks to explain, review or edit this skill. When in doubt, do not use it.
 ---
 
 # hopper-documentation
@@ -23,11 +23,15 @@ The documents are in English unless `config.json` sets `"idioma": "pt-br"`. A fo
 
 The documentation runs by itself at the end of each AI response, through the plugin's end-of-turn hook. The hook only measures the new volume of the conversation. The writer runs when that volume passes the limit or when the user asks.
 
-Only an explicit request runs the command. A message that only mentions, discusses or tests documentation, or that states a decision, is not a request: answer it normally, and the plugin documents it by itself later. When in doubt, do not run the command.
+Only an explicit request runs a command. A message that only mentions, discusses or tests documentation, or that states a decision, is not a request: answer it normally, and the plugin documents it by itself later. When in doubt, do not run a command.
+
+In the steps below, `<this skill's folder>` is the folder that contains this `SKILL.md`.
+
+### Documenting
 
 When the user explicitly asks to document or record this conversation, save progress, write a handoff or save what is needed to continue in a new session:
 
-1. Run the command below, with `<this skill's folder>` replaced by the folder that contains this `SKILL.md`.
+1. Run the command below.
 
    ```sh
    python3 "<this skill's folder>/scripts/hopper_documentation.py" pedido
@@ -38,4 +42,20 @@ When the user explicitly asks to document or record this conversation, save prog
 2. Repeat to the user the line the command prints, without changing the text.
 3. Without `--conversa`, continue the response normally, without waiting for the documentation. It runs at the end of this response, and the result appears in the folder's index. With `--conversa`, when the line gives the path of the handoff and the user wants to continue that conversation, read that handoff before going on. When the line says the documentation did not finish, or the command stops before it answers, the documentation runs again at the end of this response.
 
-Leave writing the documents to the program and do not edit the documents by hand. A request to explain, review or edit this skill, or to explain what a handoff is, asks only for that analysis or change, without running the command.
+### Resuming
+
+When the user asks to continue or resume work from an earlier conversation or session, as in "vamos continuar", "onde paramos?" or "vamos continuar a migração":
+
+1. Run the command below in the project folder. It only reads the documentation. It prints where the most recent conversation stopped, its next step, whether its handoff is up to date and the other conversations of the folder.
+
+   ```sh
+   python3 "<this skill's folder>/scripts/hopper_documentation.py" retomar
+   ```
+
+2. If the user named other work, or if the most recent conversation is this same conversation, run the command again with `--conversa <code>` for the conversation in the list that matches.
+3. If the output says that the handoff is behind or does not exist, run the `pedido` command with the same `--conversa <code>` before continuing, as described in Documenting, and read the handoff it points to.
+4. Tell the user where the work stopped and what the next step is, and continue from there. Read the full handoff when you need more detail.
+
+A request to go on with a task already in progress in this conversation is not a request to resume: just continue it.
+
+Leave writing the documents to the program and do not edit the documents by hand. A request to explain, review or edit this skill, or to explain what a handoff is, asks only for that analysis or change, without running a command.

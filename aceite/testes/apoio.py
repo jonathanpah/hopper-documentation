@@ -105,6 +105,19 @@ TEXTOS = {
                           "desta resposta."),
         "busca_nenhuma": "nenhuma conversa com o código {codigo}",
         "busca_mais_de_uma": "mais de 1 conversa com o código {codigo}",
+        "retomar_mais_recente": "Conversa mais recente: {codigo} ({ferramenta}), última mensagem em {hora}.",
+        "retomar_indicada": "Conversa {codigo} ({ferramenta}), última mensagem em {hora}.",
+        "retomar_assunto": "Assunto: ", "retomar_estado": "Estado atual: ", "retomar_proximo": "Próximo passo: ",
+        "retomar_em_dia": "Documentação: em dia. O handoff cobre até a última mensagem, {ultima}.",
+        "retomar_atrasada": ("Documentação: atrasada. O handoff cobre até {coberta}, e a conversa continuou depois disso. "
+                             "Para atualizar o handoff antes de seguir, rode o comando pedido da skill com --conversa "
+                             "{codigo}."),
+        "retomar_sem_handoff": ("Documentação: a conversa ainda não tem handoff. Para criar, rode o comando pedido da "
+                                "skill com --conversa {codigo}."),
+        "retomar_handoff": "Handoff completo: {caminho}", "retomar_outras": "Outras conversas:",
+        "retomar_mais": "Mais {n} conversas no índice.",
+        "retomar_como": "Para outra conversa, rode de novo com --conversa <código>.",
+        "retomar_nenhuma": "Nenhuma conversa documentada nesta pasta.",
         "autores": {"usuario": "Usuário", "evento": "Evento", "agente": "Relato de agente",
                     "resposta": "Resposta do usuário", "plano_aprovado": "Plano aprovado", "plano": "Plano"},
         "secoes_d7": ["Objetivo", "Pautas e estado atual", "Próximo passo", "Decisões e autorizações vigentes",
@@ -152,6 +165,19 @@ TEXTOS = {
                           "this response."),
         "busca_nenhuma": "no conversation with code {codigo}",
         "busca_mais_de_uma": "more than 1 conversation with code {codigo}",
+        "retomar_mais_recente": "Most recent conversation: {codigo} ({ferramenta}), last message at {hora}.",
+        "retomar_indicada": "Conversation {codigo} ({ferramenta}), last message at {hora}.",
+        "retomar_assunto": "Subject: ", "retomar_estado": "Current state: ", "retomar_proximo": "Next step: ",
+        "retomar_em_dia": "Documentation: up to date. The handoff covers up to the last message, {ultima}.",
+        "retomar_atrasada": ("Documentation: behind. The handoff covers up to {coberta}, and the conversation went on "
+                             "after that. To update the handoff before you continue, run the skill's pedido command with "
+                             "--conversa {codigo}."),
+        "retomar_sem_handoff": ("Documentation: the conversation has no handoff yet. To create it, run the skill's "
+                                "pedido command with --conversa {codigo}."),
+        "retomar_handoff": "Full handoff: {caminho}", "retomar_outras": "Other conversations:",
+        "retomar_mais": "{n} more conversations in the index.",
+        "retomar_como": "For another conversation, run again with --conversa <code>.",
+        "retomar_nenhuma": "No documented conversation in this folder.",
         "autores": {"usuario": "User", "evento": "Event", "agente": "Agent report", "resposta": "User answer",
                     "plano_aprovado": "Approved plan", "plano": "Plan"},
         "secoes_d7": ["Goal", "Topics and current state", "Next step", "Decisions and authorizations in force",
