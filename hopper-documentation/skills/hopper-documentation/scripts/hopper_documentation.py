@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""hopper-documentation 3.0.0.
+"""hopper-documentation 3.1.0.
 
 Documenta conversas do Claude Code, do Codex, do Grok Build (terminal e editor) e do Antigravity em 7 documentos
 Markdown na pasta docs-by-hopper-documentation do projeto: índice, conversa integral, conversa simplificada,
@@ -30,7 +30,7 @@ sys.dont_write_bytecode = True
 sys.modules.setdefault("hopper_documentation", sys.modules[__name__])
 
 INICIO = time.monotonic()
-VERSAO = "3.0.0"
+VERSAO = "3.1.0"
 PASTA_DOC = "docs-by-hopper-documentation"
 LIMITE_PADRAO = 150000
 TOKENS_POR_IMAGEM = 5000

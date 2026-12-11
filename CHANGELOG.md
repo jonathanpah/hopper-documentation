@@ -1,6 +1,6 @@
 # Registro de mudanças / Changelog
 
-## Não publicada / Unreleased
+## 3.1.0
 
 ### Português
 
