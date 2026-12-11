@@ -33,9 +33,9 @@ When the user explicitly asks to document or record this conversation, save prog
    python3 "<this skill's folder>/scripts/hopper_documentation.py" pedido
    ```
 
-   To document another conversation, add `--conversa <code>` with the code the user gives, as in "document conversation 57f1a26f". The code has 8 or 12 characters and appears in the table of the folder's index. The other conversation must have run on this same machine and account.
+   To document another conversation, add `--conversa <code>` with the code the user gives, as in "document conversation 57f1a26f". The code has 8 or 12 characters and appears in the table of the folder's index. The other conversation must have run on this same machine and account. With `--conversa`, the command documents that conversation before it answers, which can take several minutes, so give it the longest timeout your command tool allows. The command writes to the plugin's data folder and to the other conversation's folder and calls the writer, so a sandboxed command tool, such as Codex's, needs permission to write outside the project and to use the network. Ask for it when the tool offers it.
 
 2. Repeat to the user the line the command prints, without changing the text.
-3. Continue the response normally, without waiting for the documentation. It runs at the end of this response, and the result appears in the folder's index.
+3. Without `--conversa`, continue the response normally, without waiting for the documentation. It runs at the end of this response, and the result appears in the folder's index. With `--conversa`, when the line gives the path of the handoff and the user wants to continue that conversation, read that handoff before going on. When the line says the documentation did not finish, or the command stops before it answers, the documentation runs again at the end of this response.
 
 Leave writing the documents to the program and do not edit the documents by hand. A request to explain, review or edit this skill, or to explain what a handoff is, asks only for that analysis or change, without running the command.

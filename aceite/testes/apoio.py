@@ -99,7 +99,10 @@ TEXTOS = {
         "nao_informado": "não informado",
         "redator_sem_modelo": "{modelo} (modelo pedido, não informado pela ferramenta)",
         "pedido": "Pedido registrado. A documentação desta conversa roda no fim desta resposta.",
-        "pedido_conversa": "Pedido registrado para a conversa {codigo}. A documentação roda no fim desta resposta.",
+        "pedido_documentada": "Conversa {codigo} documentada. O handoff dela está em {caminho}.",
+        "pedido_sem_handoff": "Conversa {codigo} documentada, ainda sem handoff.",
+        "pedido_falhou": ("A documentação da conversa {codigo} não terminou agora ({motivo}). Ela roda de novo no fim "
+                          "desta resposta."),
         "busca_nenhuma": "nenhuma conversa com o código {codigo}",
         "busca_mais_de_uma": "mais de 1 conversa com o código {codigo}",
         "autores": {"usuario": "Usuário", "evento": "Evento", "agente": "Relato de agente",
@@ -143,7 +146,10 @@ TEXTOS = {
         "nao_informado": "not informed",
         "redator_sem_modelo": "{modelo} (requested model, not reported by the tool)",
         "pedido": "Request recorded. This conversation is documented at the end of this response.",
-        "pedido_conversa": "Request recorded for conversation {codigo}. It is documented at the end of this response.",
+        "pedido_documentada": "Conversation {codigo} documented. Its handoff is at {caminho}.",
+        "pedido_sem_handoff": "Conversation {codigo} documented, still without a handoff.",
+        "pedido_falhou": ("Documenting conversation {codigo} did not finish now ({motivo}). It runs again at the end of "
+                          "this response."),
         "busca_nenhuma": "no conversation with code {codigo}",
         "busca_mais_de_uma": "more than 1 conversation with code {codigo}",
         "autores": {"usuario": "User", "evento": "Event", "agente": "Agent report", "resposta": "User answer",
@@ -713,6 +719,12 @@ class Ambiente:
                                                            hora="2026-03-14T16:00:01.000Z"), self.outro_projeto)
         r = self.verificar(conversa.entrada(), respostas=[self.neutra()] if respostas is None else respostas, **kw)
         return r, conversa
+
+    def pedido_sincrono(self, codigo, respostas=None, **kw):
+        """O comando `pedido --conversa <codigo>` rodado pela IA em outra pasta do projeto, que responde só depois da
+        rodada (R60)."""
+        return self.roda("pedido", "--conversa", codigo, respostas=[self.neutra()] if respostas is None else respostas,
+                         cwd=self.outro_projeto, **kw)
 
     # Codex (S2).
     def rollout_codex(self, conversa, data="2026-03-14"):

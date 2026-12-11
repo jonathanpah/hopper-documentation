@@ -1,4 +1,5 @@
-"""Testes de aceite T16 e T17 (pedido do usuário). Critério congelado de U2 (SPEC.md, 5.3)."""
+"""Testes de aceite T16, T17 e T60 (pedido do usuário). Critério congelado de U2 (SPEC.md, 5.3), com T60 da marca
+criterios-v3.0.0-8."""
 import time
 import unittest
 
@@ -11,10 +12,11 @@ class Pedido(CasoDeAceite):
 
     def test_R16_comando_pedido(self):
         """T16: o comando imprime 1 linha com o texto fixo do Anexo E, termina em até 1 segundo, não grava nenhum
-        arquivo e não chama IA."""
+        arquivo e não chama IA. Com `--conversa` e um código que não acha conversa, a linha é o motivo da busca (R60)."""
         antes = inventario(self.amb.raiz)
+        busca = TEXTO["busca_nenhuma"].format(codigo="4e5f6a7b")
         for argumentos, linha in ((("pedido",), TEXTO["pedido"]),
-                                  (("pedido", "--conversa", "4e5f6a7b"), TEXTO["pedido_conversa"].format(codigo="4e5f6a7b"))):
+                                  (("pedido", "--conversa", "4e5f6a7b"), busca[0].upper() + busca[1:] + ".")):
             inicio = time.monotonic()
             r = self.amb.roda(*argumentos)
             duracao = time.monotonic() - inicio
@@ -94,9 +96,10 @@ class Pedido(CasoDeAceite):
         self.assertEqual(self.rodadas_de(pedinte.conversa), [], "R17: rodada da conversa que pediu")
         self.assertTrue(codex.d(2).is_file(), "R17")
         antes = len(self.amb.rodadas())
-        r, _ = self.amb.pedido_de_outra_conversa("00000000")
+        r, pedinte = self.amb.pedido_de_outra_conversa("00000000")
         self.assertNotEqual(r.returncode, 2, "R17")
-        novas = self.amb.rodadas()[antes:]
+        # A conversa que pede ganha a própria cópia de R58, que fica fora desta conferência.
+        novas = [l for l in self.amb.rodadas()[antes:] if l.get("conversa") != pedinte.conversa]
         self.assertEqual([(l.get("etapa"), l.get("resultado"), l.get("motivo"), l.get("conversa")) for l in novas],
                          [("busca", TEXTO["res_falhou"], TEXTO["busca_nenhuma"].format(codigo="00000000"), "00000000")],
                          "R17: busca sem conversa")
@@ -107,9 +110,9 @@ class Pedido(CasoDeAceite):
                                       pasta_do_projeto=self.amb.raiz / "terceiro-projeto")
         self.amb.verificar(c2.entrada())
         antes = len(self.amb.rodadas())
-        r, _ = self.amb.pedido_de_outra_conversa("3f9c2a71")
+        r, pedinte = self.amb.pedido_de_outra_conversa("3f9c2a71")
         self.assertNotEqual(r.returncode, 2, "R17")
-        novas = self.amb.rodadas()[antes:]
+        novas = [l for l in self.amb.rodadas()[antes:] if l.get("conversa") != pedinte.conversa]
         self.assertEqual([(l.get("etapa"), l.get("resultado"), l.get("motivo")) for l in novas],
                          [("busca", TEXTO["res_falhou"], TEXTO["busca_mais_de_uma"].format(codigo="3f9c2a71"))],
                          "R17: busca com 2 conversas")
@@ -135,6 +138,49 @@ class Pedido(CasoDeAceite):
                         or falhas and "history not found" in falhas[-1].get("motivo", ""),
                         "R17: conversa sem histórico")
         self.assertEqual({n: c.d(n).read_bytes() for n in documentos}, documentos, "R17")
+
+    def test_R60_pedido_de_outra_conversa_responde_depois_da_rodada(self):
+        """T60: com o código de outra conversa, de outra ferramenta, o comando `pedido` faz a rodada com o redator do
+        fabricante dela e só responde no fim, com o caminho do documento 7. A verificação do fim do turno repete o
+        pedido e grava `nada novo`, sem chamar o redator de novo."""
+        codex = self.amb.instala("s2")
+        self.sucesso(self.amb.verificar(codex.entrada()), "R60")
+        self.assertEqual(self.amb.chamadas(), [], "R60: a 1ª verificação chamou o redator")
+        r = self.amb.pedido_sincrono(codex.codigo)
+        self.sucesso(r, "R60")
+        self.assertTrue(codex.d(7).is_file(), "R60: o comando respondeu antes do documento 7")
+        self.assertEqual(r.stdout, TEXTO["pedido_documentada"].format(codigo=codex.codigo, caminho=codex.d(7)) + "\n",
+                         "R60: linha do comando")
+        escrita = self.rodadas_de(codex.conversa)
+        self.assertEqual([(l.get("acionamento"), l.get("resultado")) for l in escrita],
+                         [("pedido", TEXTO["res_concluida"])], "R60: rodada do comando")
+        chamadas = self.amb.chamadas()
+        self.assertEqual([c["ferramenta"] for c in chamadas], ["codex"], "R60: redator do fabricante da conversa")
+        documentos = {n: codex.d(n).read_bytes() for n in (2, 3, 7)}
+        r, _ = self.amb.pedido_de_outra_conversa(codex.codigo)
+        self.sucesso(r, "R60")
+        self.assertEqual(len(self.amb.chamadas()), 1, "R60: a verificação do fim do turno chamou o redator de novo")
+        self.assertEqual(self.rodadas_de(codex.conversa)[-1].get("resultado"), TEXTO["res_nada_novo"], "R60")
+        self.assertEqual({n: codex.d(n).read_bytes() for n in documentos}, documentos, "R60: documentos mudaram")
+
+    def test_R60_rodada_que_falha_diz_o_motivo_e_volta_no_fim_do_turno(self):
+        """T60: quando a rodada do comando falha, a linha traz o motivo e avisa que a documentação roda de novo no fim
+        da resposta. A verificação do fim do turno faz a rodada (R17)."""
+        c = self.amb.instala("s1")
+        self.sucesso(self.amb.verificar(c.entrada()), "R60")
+        falha = self.amb.resposta("falha")
+        r = self.amb.pedido_sincrono(c.codigo, respostas=[falha, falha])
+        self.sucesso(r, "R60")
+        falhas = [l for l in self.amb.rodadas() if l.get("conversa") == c.conversa
+                  and l.get("resultado") == TEXTO["res_falhou"]]
+        self.assertTrue(falhas, "R60: a falha não ficou no registro de rodadas")
+        self.assertEqual(r.stdout, TEXTO["pedido_falhou"].format(codigo=c.codigo, motivo=falhas[-1].get("motivo"))
+                         + "\n", "R60: linha do comando com falha")
+        r, _ = self.amb.pedido_de_outra_conversa(c.codigo)
+        self.sucesso(r, "R60")
+        escrita = self.rodadas_de(c.conversa)
+        self.assertEqual(escrita[-1].get("resultado"), TEXTO["res_concluida"], "R60: a rodada não voltou")
+        self.assertTrue(c.d(7).is_file(), "R60")
 
 
 if __name__ == "__main__":

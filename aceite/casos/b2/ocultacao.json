@@ -1,5 +1,5 @@
 {
- "origem": "Classe Masking de hopper-documentation-pt-br/tests/test_hopper_documentation.py, commit 8c2e438 do repositório jonathanpah/hopper-documentation, mais os 3 casos do Anexo B da spec (B2). O último caso vem da U9 (2026-12-10): o \"**\" de um título em negrito depois do nome do campo.",
+ "origem": "Classe Masking de hopper-documentation-pt-br/tests/test_hopper_documentation.py, commit 8c2e438 do repositório jonathanpah/hopper-documentation, mais os 3 casos do Anexo B da spec (B2). O caso 47 vem da U9 (2026-12-10): o \"**\" de um título em negrito depois do nome do campo. Os 6 últimos casos vêm da marca criterios-v3.0.0-8 (2026-12-11): token do GitLab, chaves restritas do Stripe, token de app do Slack, webhook do Slack, endereço com senha e sem usuário, e os textos parecidos que ficam.",
  "casos": [
   {
    "texto": "denied; API_TOKEN=SIMPLE_123",
@@ -443,6 +443,69 @@
    ],
    "mantidos": [
     "**2-Trocar a senha:** recomendo trocar hoje."
+   ]
+  },
+  {
+   "texto": "token do GitLab glpat-fictional_example_token_01 no CI",
+   "ocultos": [
+    "fictional_example_token_01"
+   ],
+   "mantidos": [
+    "token do GitLab",
+    "no CI"
+   ]
+  },
+  {
+   "texto": "Stripe rk_live_fictional0example0key e rk_test_fictional0example0key fim",
+   "ocultos": [
+    "fictional0example0key"
+   ],
+   "mantidos": [
+    "Stripe",
+    "fim"
+   ]
+  },
+  {
+   "texto": "Slack xapp-1-fictional-example-app-token fim",
+   "ocultos": [
+    "fictional-example-app-token"
+   ],
+   "mantidos": [
+    "Slack",
+    "fim"
+   ]
+  },
+  {
+   "texto": "webhook https://hooks.slack.com/services/TFICTION01/BFICTION02/fictional0webhook0value pronto",
+   "ocultos": [
+    "TFICTION01",
+    "BFICTION02",
+    "fictional0webhook0value"
+   ],
+   "mantidos": [
+    "https://hooks.slack.com/services/",
+    "pronto"
+   ]
+  },
+  {
+   "texto": "cache em redis://:R3d1sFict1c1a@cache.example.com:6379/0 pronto",
+   "ocultos": [
+    "R3d1sFict1c1a"
+   ],
+   "mantidos": [
+    "redis://:",
+    "@cache.example.com:6379/0",
+    "pronto"
+   ]
+  },
+  {
+   "texto": "xapp-config, rk_live sem valor, redis://cache.example.com:6379/0 e https://hooks.slack.com/ ficam",
+   "ocultos": [],
+   "mantidos": [
+    "xapp-config",
+    "rk_live sem valor",
+    "redis://cache.example.com:6379/0",
+    "https://hooks.slack.com/ ficam"
    ]
   }
  ],
