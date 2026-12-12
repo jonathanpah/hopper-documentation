@@ -1,5 +1,37 @@
 # Registro de mudanças / Changelog
 
+## 3.3.3
+
+### Português
+
+Corrige o que a revisão da 3.3.2, feita pelo GPT-6.3-Astra em 2026-12-12, apontou: 14 defeitos novos (D01 a D14) e as variantes dos itens abertos que acontecem no uso normal.
+
+- No comando do pedido, `&>` e `&>>` são redirecionamentos, a substituição de comando é parte da palavra em que aparece, as aspas `$'...'` têm os escapes do bash, e o shell com opções agrupadas, como `bash -eo pipefail -c`, volta a valer. O texto que cita o pedido depois de um redirecionamento não dispara mais a rodada. Os argumentos do pedido valem como o programa os lê.
+- No código do Codex, a aspa dentro de uma expressão regular não esconde mais o comando seguinte.
+- A resposta com 2 mudanças para o mesmo item aplica as 2, na ordem. Na recuperação, a mudança só vale para o item cujo bloco segue igual ao de antes.
+- O diário que a 3.3.0 deixou só é aplicado na conversa que tem o intervalo dele. A conclusão de outro projeto não dispensa mais a linha final da rodada.
+- No Codex lido pelo app-server, a cópia para no item que a própria rodada mediu e leva o registro de interrupção ou de falha do turno.
+- O identificador de chamada que tem a forma de uma impressão não apaga mais outro pedido. O pedido sem identificador que chega durante a rodada fica na fila, e o pedido de outra conversa que saiu da fila não é despachado.
+- No editor do Grok Build, o banco que fica travado e some depois de já ter contado não perde o que chegou no meio.
+- A ocultação cobre a crase que abre o valor depois de um rótulo já fechado, o nome do campo entre aspas dentro do negrito e o escape das aspas dentro de um valor na saída bruta. A barra literal antes de `/` na saída bruta fica como veio.
+- No aceite, o conferidor lê a decisão por frases e orações, o avaliador não conta a chamada dentro de um resultado e compara as pastas pela identidade, e o passo F-X ganhou um controle.
+- Os guias mandam esperar as rodadas e as verificações em andamento antes de atualizar. A spec registra as 2 premissas dos limites que ficam: o programa não se defende de quem já grava nas pastas dele, e não existem versões misturadas.
+
+### English
+
+Fixes what the 3.3.2 review, made by GPT-6.3-Astra on 2026-12-12, pointed out: 14 new defects (D01 to D14) and the variants of the open items that happen in normal use.
+
+- In the request command, `&>` and `&>>` are redirections, a command substitution is part of the word it appears in, `$'...'` quotes have the bash escapes, and a shell with grouped options, such as `bash -eo pipefail -c`, counts again. Text that quotes the request after a redirection no longer triggers a run. The request arguments count as the program reads them.
+- In Codex code, a quote inside a regular expression no longer hides the next command.
+- An answer with 2 changes for the same item applies both, in order. In recovery, a change only applies to an item whose block is still the same as before.
+- A journal left by 3.3.0 is only applied in the conversation that has its range. A conclusion from another project no longer suppresses the final line of the run.
+- In Codex read through the app-server, the copy stops at the item the run itself measured and takes the interruption or failure record of the turn.
+- A call identifier shaped like a fingerprint no longer erases another request. A request without an identifier that arrives during the run stays in the queue, and a request for another conversation that left the queue is not dispatched.
+- In the Grok Build editor, a database that gets locked and disappears after it had already counted no longer loses what arrived in between.
+- Redaction covers a backtick that opens the value after a label already closed, a field name in quotes inside bold, and the escaped quote inside a value in the raw output. A literal backslash before `/` in the raw output stays as it came.
+- In acceptance, the checker reads the decision by sentences and clauses, the evaluator does not count a call inside a result and compares folders by identity, and step F-X gained a control.
+- The guides say to wait for the runs and checks in progress before updating. The spec records the 2 premises of the remaining limits: the program does not defend against someone who can already write in its folders, and mixed versions do not exist.
+
 ## 3.3.2
 
 ### Português

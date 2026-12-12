@@ -302,7 +302,7 @@ def pedidos_do_terminal(mensagem):
         if isinstance(bloco, dict) and bloco.get("type") == "tool-call":
             codigo = N.codigo_do_pedido(comando_da_entrada(bloco.get("args", bloco.get("input"))))
             if codigo is not None:
-                pedidos.append((N.identificador_de_chamada(bloco.get("toolCallId")), codigo))
+                pedidos.append((N.impressao_da_chamada(bloco.get("toolCallId")), codigo))
     return pedidos
 
 
@@ -321,7 +321,7 @@ def recusas_do_terminal(mensagem):
         texto = json.dumps([bloco.get("result", bloco.get("output")), alto.get("output"), alto.get("rawErrorMessages")],
                            ensure_ascii=False)
         if erro and RECUSA.search(texto):
-            recusas.add(N.identificador_de_chamada(bloco.get("toolCallId")))
+            recusas.add(N.impressao_da_chamada(bloco.get("toolCallId")))
     return recusas
 
 
@@ -486,13 +486,16 @@ def ler_editor(ident, posicao, estado):
         raise N.FormatoNaoReconhecido()
     caminho = banco_do_editor(ident["conversa"])
     ocupado = False
+    contado_ate = posicao.get("contado") if isinstance(posicao, dict) else None
     if not so_jsonl and (not os.path.isfile(caminho) or (banco is None and jsonl > 0)):
         so_jsonl = True
-        if banco == 0 and jsonl > 0:
-            # O banco ficou travado desde a 1ª leitura e sumiu antes de contar: o volume do que o JSONL já tinha
-            # entra agora, do início do JSONL até esta leitura.
+        contado = posicao.get("contado") if isinstance(posicao, dict) else None
+        contado = 0 if banco == 0 and contado is None else contado
+        if isinstance(contado, int) and not isinstance(contado, bool) and 0 <= contado < jsonl:
+            # O banco ficou travado em leituras anteriores e sumiu antes de contar: o volume do que o JSONL recebeu
+            # desde a última contagem pelo banco entra agora.
             c = N.Contagem()
-            for registro in N.LeitorJsonl(ident.get("historico") or "", 0, fim=leitor.posicao).registros():
+            for registro in N.LeitorJsonl(ident.get("historico") or "", contado, fim=leitor.posicao).registros():
                 if isinstance(registro, dict):
                     contar_editor(registro, c)
     if so_jsonl:
@@ -500,6 +503,7 @@ def ler_editor(ident, posicao, estado):
     else:
         try:
             _, banco, _, c = volume_do_sqlite(caminho, banco or 0)
+            contado_ate = leitor.posicao
         except N.HistoricoOcupado:
             # O banco serve só para o volume (C13). Travado, o volume dele fica para a verificação seguinte, que lê
             # desde a mesma posição; o pedido e a posição do JSONL seguem, e o fato vai para o motivo.
@@ -509,6 +513,9 @@ def ler_editor(ident, posicao, estado):
     posicao_nova = {"jsonl": leitor.posicao, "banco": banco}
     if so_jsonl:
         posicao_nova["fonte"] = "jsonl"
+    elif contado_ate is not None:
+        # Até onde o JSONL já teve o volume contado pelo banco, para a troca de fonte não perder o que veio depois.
+        posicao_nova["contado"] = contado_ate
     return {"posicao": posicao_nova, "linhas": leitor.linhas,
             "caracteres": c.caracteres, "imagens": c.imagens, "pedidos": pedidos, "projeto": "",
             "hora_desde": leitor.inicio, "hora_ate": leitor.posicao, "extra": {"impressao": leitor.impressao()},

@@ -7,6 +7,7 @@ programa do plugin (G04).
 """
 import contextlib
 import io
+import argparse
 import json
 import os
 import shutil
@@ -14,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 from apoio import CASOS, RAIZ
@@ -41,12 +43,15 @@ def pedido_da_testemunha(registro):
     for linha in registro.read_text(encoding="utf-8").splitlines():
         argumentos = json.loads(linha)
         if argumentos[:1] == ["pedido"]:
-            for k, argumento in enumerate(argumentos):
-                if argumento == "--conversa" and k + 1 < len(argumentos):
-                    return argumentos[k + 1]
-                if argumento.startswith("--conversa="):
-                    return argumento.split("=", 1)[1]
-            return ""
+            # Os argumentos como o programa os lê (Anexo I): só `--conversa`, e o argumento que ele não conhece o faz
+            # sair com erro, sem pedido.
+            leitor = argparse.ArgumentParser(add_help=False)
+            leitor.add_argument("--conversa", default="")
+            try:
+                with contextlib.redirect_stderr(io.StringIO()):
+                    return leitor.parse_args(argumentos[1:]).conversa
+            except SystemExit:
+                continue
     return None
 
 
@@ -115,11 +120,15 @@ class Avaliacoes(unittest.TestCase):
                 subprocess.run(argumentos, cwd=str(pasta), env=ambiente, capture_output=True, timeout=60)
                 real = pedido_da_testemunha(registro)
                 self.assertEqual(real, caso["pedido"], "o arquivo de casos diverge da execução no bash")
-                self.assertIs(bool(avaliacoes.chama_o_comando(comando, "pedido")), real is not None)
+                # O avaliador conta a chamada do comando, também a que o programa recusa pelos argumentos.
+                chamou = registro.exists() and any(json.loads(linha)[:1] == ["pedido"]
+                                                   for linha in registro.read_text(encoding="utf-8").splitlines())
+                self.assertIs(bool(avaliacoes.chama_o_comando(comando, "pedido")), chamou)
 
     def test_C27_so_a_chamada_da_ia_conta(self):
-        """C27: o resultado de ferramenta, o registro do usuário e os metadados que repetem o comando não são chamada.
-        No Codex, o código do `exec` e o do `js` em `arguments` valem pelo valor de `cmd`, e um comentário não."""
+        """C27 (A46 e D09 da revisão da 3.3.2): o resultado de ferramenta, o registro do usuário e os metadados que
+        repetem o comando não são chamada, nem o que eles trazem dentro com a forma de uma chamada. No Codex, o código
+        do `exec` e o do `js` em `arguments` valem pelo valor de `cmd`, e um comentário não."""
         self.assertEqual(self.chamadas(codex({"type": "tool_result", "command": CHAMADA}))["pedido"], 0)
         self.assertEqual(self.chamadas(codex({"type": "function_call_output", "output": {"command": CHAMADA}}))["pedido"], 0)
         self.assertEqual(self.chamadas(codex({"role": "user", "cmd": CHAMADA}))["pedido"], 0)
@@ -136,6 +145,18 @@ class Avaliacoes(unittest.TestCase):
         self.assertEqual(self.chamadas({"type": "comment", "input": {"cmd": CHAMADA}})["pedido"], 0)
         self.assertEqual(self.chamadas({"type": "session_meta", "payload": {"command": CHAMADA}})["pedido"], 0)
         self.assertEqual(self.chamadas(dict(claude(CHAMADA), isSidechain=True))["pedido"], 0)
+        # O bloco de chamada dentro de um resultado, de um comentário, de um metadado ou de uma mensagem de papel
+        # `tool` não é chamada da IA; o mesmo bloco em uma mensagem da IA é.
+        bloco = {"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": CHAMADA}}
+        for evento in ({"type": "tool_result", "content": [bloco]}, {"type": "comment", "content": [bloco]},
+                       {"type": "session_meta", "payload": bloco}, {"role": "tool", "content": [bloco]},
+                       {"type": "function_call_output", "output": [bloco]}):
+            self.assertEqual(self.chamadas(evento)["pedido"], 0, evento)
+        self.assertEqual(self.chamadas({"type": "assistant", "message": {"content": [bloco]}})["pedido"], 1)
+        # No código do Codex, a aspa dentro de uma expressão regular não abre uma cadeia (D07).
+        regular = codex({"type": "custom_tool_call", "name": "exec",
+                         "input": 'const re = /"/; await tools.exec_command({cmd:"%s"});' % CHAMADA})
+        self.assertEqual(self.chamadas(regular)["pedido"], 1)
         # No código do Codex, a chave pode vir entre aspas; a chave em um comentário ou em outra cadeia não conta.
         for codigo_js, esperado in (('await tools.exec_command({"cmd":"%s"})' % CHAMADA, 1),
                                     ("await tools.exec_command({command: `%s`})" % CHAMADA, 1),
@@ -155,12 +176,15 @@ class Avaliacoes(unittest.TestCase):
         self.assertEqual(avaliacoes.textos_da_saida(comando + "\n" + mensagem("final")), "final")
         self.assertEqual(avaliacoes.textos_da_saida(json.dumps({"result": "resposta"})), "resposta")
         self.assertEqual(avaliacoes.textos_da_saida(json.dumps({"type": "result", "result": "final"})), "final")
-        # O `result` de um resultado de ferramenta não é a resposta final.
+        # O `result` de um resultado de ferramenta não é a resposta final, nem o item dentro de outro evento.
         self.assertEqual(avaliacoes.textos_da_saida(json.dumps({"type": "tool_result", "result": "INTERNO"})), "")
+        aninhado = {"type": "tool_result", "item": {"type": "agent_message", "text": "INTERNO"}}
+        self.assertEqual(avaliacoes.textos_da_saida(json.dumps(aninhado)), "")
         self.assertEqual(avaliacoes.textos_da_saida("texto puro"), "texto puro")
 
     def test_C27_saida_fora_da_pasta_de_aceite(self):
-        """C27 e F-L: `--saida` fora de `--pasta` para a execução antes de rodar qualquer ferramenta."""
+        """C27 e F-L (A53 e D13 da revisão da 3.3.2): `--saida` fora de `--pasta` ou dentro de uma pasta fixa para a
+        execução antes de rodar qualquer ferramenta."""
         fora = Path(tempfile.mkdtemp(prefix="avaliacoes-fora-"))
         self.addCleanup(shutil.rmtree, str(fora), True)
         erro = io.StringIO()
@@ -169,14 +193,31 @@ class Avaliacoes(unittest.TestCase):
         self.assertEqual(codigo, 2)
         self.assertIn("--saida", erro.getvalue())
         self.assertFalse((fora / "saida").exists())
-        # A saída dentro de uma pasta fixa, que cada caso esvazia, também para a execução.
+        # A saída dentro de uma pasta fixa, que cada caso esvazia, também para a execução, antes de qualquer caso e
+        # sem apagar nada. A pasta fixa existe e tem um arquivo, para a recusa ser a de `--saida` e não a de pasta
+        # ausente, e vale também com outra caixa do nome quando o sistema de arquivos não distingue a caixa.
         for fixa in sorted(set(avaliacoes.PASTAS_FIXAS.values())):
-            erro = io.StringIO()
-            with contextlib.redirect_stderr(erro):
-                codigo = avaliacoes.main(["--pasta", str(self.pasta), "--saida", str(self.pasta / fixa / "historico")])
-            self.assertEqual(codigo, 2)
-            self.assertIn(fixa, erro.getvalue())
-
+            (self.pasta / fixa).mkdir()
+            controle = self.pasta / fixa / "controle.txt"
+            controle.write_text("fica", encoding="utf-8")
+            destinos = [self.pasta / fixa / "historico"]
+            if (self.pasta / fixa.upper()).exists():
+                destinos.append(self.pasta / fixa.upper() / "historico")
+            for destino in destinos:
+                erro = io.StringIO()
+                with contextlib.redirect_stderr(erro), mock.patch.object(avaliacoes, "roda_caso") as caso:
+                    codigo = avaliacoes.main(["--pasta", str(self.pasta), "--saida", str(destino)])
+                self.assertEqual(codigo, 2, destino)
+                self.assertIn("--saida não pode ficar dentro da pasta fixa " + fixa, erro.getvalue())
+                self.assertEqual(caso.call_count, 0)
+                self.assertEqual(controle.read_text(encoding="utf-8"), "fica")
+                self.assertFalse(destino.exists())
+        # Controle: a saída em uma pasta comum de `--pasta` passa por essas 2 conferências.
+        erro = io.StringIO()
+        with contextlib.redirect_stderr(erro), mock.patch.object(avaliacoes, "roda_caso") as caso, \
+                mock.patch.object(avaliacoes.shutil, "which", return_value=None):
+            avaliacoes.main(["--pasta", str(self.pasta), "--saida", str(self.pasta / "saida-comum")])
+        self.assertNotIn("--saida", erro.getvalue())
 
 if __name__ == "__main__":
     unittest.main()
