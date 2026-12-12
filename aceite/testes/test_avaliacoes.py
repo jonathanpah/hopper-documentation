@@ -153,10 +153,11 @@ class Avaliacoes(unittest.TestCase):
                        {"type": "function_call_output", "output": [bloco]}):
             self.assertEqual(self.chamadas(evento)["pedido"], 0, evento)
         self.assertEqual(self.chamadas({"type": "assistant", "message": {"content": [bloco]}})["pedido"], 1)
-        # No código do Codex, a aspa dentro de uma expressão regular não abre uma cadeia (D07).
-        regular = codex({"type": "custom_tool_call", "name": "exec",
-                         "input": 'const re = /"/; await tools.exec_command({cmd:"%s"});' % CHAMADA})
-        self.assertEqual(self.chamadas(regular)["pedido"], 1)
+        # No código do Codex, a barra de uma divisão antes de um comentário não faz o exemplo do comentário contar
+        # (piora E01 da revisão da 3.3.3).
+        divisao = codex({"type": "custom_tool_call", "name": "exec",
+                         "input": 'const t={in:8}; const m=t.in / 2; // await tools.exec_command({cmd:"%s"});' % CHAMADA})
+        self.assertEqual(self.chamadas(divisao)["pedido"], 0)
         # No código do Codex, a chave pode vir entre aspas; a chave em um comentário ou em outra cadeia não conta.
         for codigo_js, esperado in (('await tools.exec_command({"cmd":"%s"})' % CHAMADA, 1),
                                     ("await tools.exec_command({command: `%s`})" % CHAMADA, 1),
@@ -167,7 +168,8 @@ class Avaliacoes(unittest.TestCase):
             self.assertEqual(self.chamadas(chamada)["pedido"], esperado, codigo_js)
 
     def test_C27_resposta_final_e_a_ultima(self):
-        """C27: das respostas da saída, vale a última; a saída dos comandos e uma saída que não é JSON seguem a regra."""
+        """C27 (A46 da revisão da 3.3.3): das respostas da saída, vale a última; a saída dos comandos e uma saída que
+        não é JSON seguem a regra, e o item dentro de um resultado ou de uma mensagem de papel `tool` não é resposta."""
         def mensagem(texto):
             return json.dumps({"type": "item.completed", "item": {"type": "agent_message", "text": texto}})
         self.assertEqual(avaliacoes.textos_da_saida(mensagem("intermediária") + "\n" + mensagem("final")), "final")
@@ -180,6 +182,8 @@ class Avaliacoes(unittest.TestCase):
         self.assertEqual(avaliacoes.textos_da_saida(json.dumps({"type": "tool_result", "result": "INTERNO"})), "")
         aninhado = {"type": "tool_result", "item": {"type": "agent_message", "text": "INTERNO"}}
         self.assertEqual(avaliacoes.textos_da_saida(json.dumps(aninhado)), "")
+        de_ferramenta = {"role": "tool", "item": {"type": "agent_message", "text": "INTERNO"}}
+        self.assertEqual(avaliacoes.textos_da_saida(json.dumps(de_ferramenta)), "")
         self.assertEqual(avaliacoes.textos_da_saida("texto puro"), "texto puro")
 
     def test_C27_saida_fora_da_pasta_de_aceite(self):

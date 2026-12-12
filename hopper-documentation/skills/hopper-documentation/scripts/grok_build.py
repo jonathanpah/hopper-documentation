@@ -487,10 +487,12 @@ def ler_editor(ident, posicao, estado):
     caminho = banco_do_editor(ident["conversa"])
     ocupado = False
     contado_ate = posicao.get("contado") if isinstance(posicao, dict) else None
+    if contado_ate is None and banco:
+        # A posição gravada até a 3.3.2 não tem `contado`: o banco já contou o que o JSONL tinha até ela.
+        contado_ate = jsonl
     if not so_jsonl and (not os.path.isfile(caminho) or (banco is None and jsonl > 0)):
         so_jsonl = True
-        contado = posicao.get("contado") if isinstance(posicao, dict) else None
-        contado = 0 if banco == 0 and contado is None else contado
+        contado = 0 if banco == 0 and contado_ate is None else contado_ate
         if isinstance(contado, int) and not isinstance(contado, bool) and 0 <= contado < jsonl:
             # O banco ficou travado em leituras anteriores e sumiu antes de contar: o volume do que o JSONL recebeu
             # desde a última contagem pelo banco entra agora.
