@@ -254,6 +254,31 @@ CHAVE_DE_COMANDO = re.compile(r"(?<![\w$.])(?:cmd|command)\s*:\s*")
 DOIS_PONTOS = re.compile(r"\s*:\s*")
 
 
+# Depois de um destes, a barra abre uma expressão regular do JavaScript; depois de um valor, é uma divisão.
+ANTES_DA_EXPRESSAO_REGULAR = re.compile(r"(?:[(,=:\[!&|?{};+\-*%<>~^]|\b(?:return|typeof|case|in|of|do|else|void|delete|throw|new|yield|await))$")
+
+
+def fim_da_expressao_regular(codigo, i):
+    """A posição depois da expressão regular que a barra de `i` abre, ou None quando a barra é uma divisão. Uma aspa
+    dentro da expressão regular não abre uma cadeia."""
+    antes = codigo[max(0, i - 40):i].rstrip()
+    if antes and not ANTES_DA_EXPRESSAO_REGULAR.search(antes):
+        return None
+    j, classe = i + 1, False
+    while j < len(codigo) and codigo[j] != "\n":
+        if codigo[j] == "\\":
+            j += 2
+            continue
+        if codigo[j] == "[":
+            classe = True
+        elif codigo[j] == "]":
+            classe = False
+        elif codigo[j] == "/" and not classe:
+            return j + 1
+        j += 1
+    return None
+
+
 def texto_do_codigo(codigo):
     """Os comandos do código JavaScript do `exec`: o valor de cada chave `cmd` ou `command`, com ou sem aspas na chave,
     sem os escapes do JavaScript, 1 por linha (C09). O código é lido com as cadeias e os comentários dele: a chave
@@ -269,6 +294,8 @@ def texto_do_codigo(codigo):
         elif codigo.startswith("/*", i):
             fim = codigo.find("*/", i + 2)
             i = n if fim < 0 else fim + 2
+        elif c == "/" and fim_da_expressao_regular(codigo, i):
+            i = fim_da_expressao_regular(codigo, i)
         elif c in "'\"`":
             fim = i + 1
             while fim < n and codigo[fim] != c:
@@ -332,7 +359,7 @@ def pedidos_do_item(p, pedidos, recusados):
     if tipo in ("function_call_output", "custom_tool_call_output"):
         saida = texto_da_saida(p.get("output")).lower()
         if any(recusa in saida for recusa in RECUSAS):
-            recusados.add(N.identificador_de_chamada(p.get("call_id")))
+            recusados.add(N.impressao_da_chamada(p.get("call_id")))
         return
     if tipo == "function_call":
         comando = comando_dos_argumentos(p.get("name"), p.get("arguments"))
@@ -345,7 +372,7 @@ def pedidos_do_item(p, pedidos, recusados):
         return
     codigo = N.codigo_do_pedido(comando)
     if codigo is not None:
-        pedidos.append((N.identificador_de_chamada(p.get("call_id")), codigo))
+        pedidos.append((N.impressao_da_chamada(p.get("call_id")), codigo))
 
 
 def jsonl_simples(inicio):
@@ -433,7 +460,7 @@ def ler_pelo_app_server(ident, posicao, estado):
     for item in itens[inicio:]:
         contar_item(item, c)
         if item.get("type") == "commandExecution":
-            chamada = N.identificador_de_chamada(item.get("id"))
+            chamada = N.impressao_da_chamada(item.get("id"))
             if item.get("status") == "declined":
                 recusados.append(chamada)
                 continue
@@ -479,16 +506,22 @@ def registros_da_copia(ctx):
 
 
 def ate_o_item_medido(ctx, registros):
-    """A cópia de uma rodada para no último item que a leitura da rodada mediu, quando a verificação também lê pelo
-    app-server e por isso mede na mesma escala (C06). Com a verificação pelo JSONL, as 2 fontes não têm um ponto comum,
-    e a cópia leva tudo."""
-    if N.limite_da_copia(ctx) is None:
+    """A cópia de uma rodada para no último item que a leitura da própria rodada mediu, quando ela leu pelo app-server
+    e por isso mede na mesma escala (C06). O registro do fim do turno desse item, de interrupção ou de falha, vem
+    junto (R24). Se a leitura não mediu nenhum item, a cópia não leva nada. Com a leitura pelo JSONL, as 2 fontes não
+    têm um ponto comum, e a cópia leva tudo."""
+    extra = getattr(ctx, "extra_da_leitura", None) or {}
+    if N.limite_da_copia(ctx) is None or extra.get("leitura_codex") != "app-server":
         return registros
-    estado = N.ler_estado(ctx.conversa, ctx.superficie)
-    ultimo = estado.get("ultimo_item") if estado.get("leitura_codex") == "app-server" else None
+    ultimo = extra.get("ultimo_item")
+    if not ultimo:
+        return []
     for i, registro in enumerate(registros):
-        if ultimo and registro["_id"] == ultimo:
-            return registros[:i + 1]
+        if registro["_id"] == ultimo:
+            fim = i + 1
+            if fim < len(registros) and registros[fim]["_id"] == registro["_turno"] + "/status":
+                fim += 1
+            return registros[:fim]
     return registros
 
 

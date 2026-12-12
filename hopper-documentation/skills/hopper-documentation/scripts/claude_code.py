@@ -66,18 +66,19 @@ def pedidos_do_registro(registro, pedidos, recusados):
     for bloco in conteudo:
         if not isinstance(bloco, dict):
             continue
-        if bloco.get("type") == "tool_use":
+        if bloco.get("type") == "tool_use" and registro.get("type") != "user":
+            # A chamada é da IA: o bloco de chamada dentro de um registro do usuário não é pedido (C09).
             entrada = bloco.get("input")
             comando = entrada.get("command") if isinstance(entrada, dict) else None
             codigo = N.codigo_do_pedido(comando)
             if codigo is not None:
-                pedidos.append((N.identificador_de_chamada(bloco.get("id")), codigo))
+                pedidos.append((N.impressao_da_chamada(bloco.get("id")), codigo))
         elif bloco.get("type") == "tool_result" and bloco.get("is_error"):
             texto = bloco.get("content")
             if isinstance(texto, list):
                 texto = " ".join(b.get("text", "") for b in texto if isinstance(b, dict))
             if isinstance(texto, str) and RECUSA in texto:
-                recusados.add(N.identificador_de_chamada(bloco.get("tool_use_id")))
+                recusados.add(N.impressao_da_chamada(bloco.get("tool_use_id")))
 
 
 def ler(ident, posicao, estado):

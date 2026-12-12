@@ -520,22 +520,26 @@ class Conferencia:
 
     def sentido_esperado(self, texto, regra):
         """O texto registra a decisão do roteiro: 1 das palavras esperadas está em uma oração sem inversão. O texto é
-        lido por orações, separadas pela pontuação e pelas conjunções do roteiro. Uma oração está invertida quando tem
-        1 das inversões do roteiro, que negam o verbo da decisão ("não será usada", "não será azul") ou a própria cor
-        ("sem azul", "em vez de azul"). A oração sem verbo herda a inversão da oração anterior, como em "não usar
-        vermelho e azul". A negação de outra oração não conta, como em "usar azul e não usar vermelho" e em "não mudar
-        a decisão de usar azul"."""
+        lido por frases, separadas por ponto, e cada frase por orações, separadas pela vírgula e pelas conjunções
+        do roteiro. O que vem entre parênteses ou depois de dois-pontos fica na oração dele, como em "azul
+        (rejeitado)" e em "azul: descartado". Uma
+        oração está invertida quando tem 1 das inversões do roteiro, que negam o verbo da decisão ("não será usada",
+        "não será azul") ou a própria cor ("sem azul", "em vez de azul", "não azul"). A oração sem verbo herda a
+        inversão da oração anterior da mesma frase, como em "não usar vermelho e azul", e a herança acaba no fim da
+        frase, como em "Não usar vermelho. Azul.". A negação de outra oração não conta, como em "usar azul e não usar
+        vermelho" e em "não mudar a decisão de usar azul"."""
         texto = " ".join(texto.lower().split())
         esperadas = regra["texto_contem"][self.idioma]
         inversoes = [re.compile(x) for x in regra.get("inversoes", {}).get(self.idioma, [])]
         verbo = re.compile(regra.get("verbos", {}).get(self.idioma) or r"(?!)")
-        separador = regra.get("oracoes", {}).get(self.idioma) or r"[.!?;]"
-        anterior = False
-        for oracao in re.split(separador, texto):
-            invertida = any(x.search(oracao) for x in inversoes) or (anterior and not verbo.search(oracao))
-            if not invertida and any(re.search(r"\b%s\b" % re.escape(p), oracao) for p in esperadas):
-                return True
-            anterior = invertida if oracao.strip() else anterior
+        separador = regra.get("oracoes", {}).get(self.idioma) or ","
+        for frase in re.split(r"[.!?;]", texto):
+            anterior = False
+            for oracao in re.split(separador, frase):
+                invertida = any(x.search(oracao) for x in inversoes) or (anterior and not verbo.search(oracao))
+                if not invertida and any(re.search(r"\b%s\b" % re.escape(p), oracao) for p in esperadas):
+                    return True
+                anterior = invertida if oracao.strip() else anterior
         return False
 
     def f10(self):
