@@ -486,8 +486,15 @@ def ler_editor(ident, posicao, estado):
         raise N.FormatoNaoReconhecido()
     caminho = banco_do_editor(ident["conversa"])
     ocupado = False
-    if not os.path.isfile(caminho) or (banco is None and jsonl > 0):
+    if not so_jsonl and (not os.path.isfile(caminho) or (banco is None and jsonl > 0)):
         so_jsonl = True
+        if banco == 0 and jsonl > 0:
+            # O banco ficou travado desde a 1ª leitura e sumiu antes de contar: o volume do que o JSONL já tinha
+            # entra agora, do início do JSONL até esta leitura.
+            c = N.Contagem()
+            for registro in N.LeitorJsonl(ident.get("historico") or "", 0, fim=leitor.posicao).registros():
+                if isinstance(registro, dict):
+                    contar_editor(registro, c)
     if so_jsonl:
         banco = None
     else:

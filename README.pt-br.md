@@ -40,7 +40,7 @@ Para usar outro modelo ou outro esforço, use o campo `redatores` de `config.jso
 ## Como roda
 
 - **No fim de cada turno.** O gatilho de fim de turno da ferramenta inicia uma verificação em processo separado e sai em seguida, sem atrasar a ferramenta. A verificação lê só a parte nova do histórico e soma o volume estimado em tokens. Quando o volume pendente passa do limite, 150 mil tokens por padrão, ela faz a rodada. A rodada copia as mensagens novas para o documento 2 e chama o modelo para os documentos 3 a 7. No 1º turno de uma conversa, a verificação já a copia para o documento 2 e a põe no documento 1, sem o modelo.
-- **Quando a conversa para.** Quando uma conversa fica 30 minutos sem linha nova e tem volume pendente, a verificação de outra conversa da mesma conta, em qualquer pasta, faz 1 rodada dela. Com 5 mil tokens estimados ou mais, a rodada chama o modelo. Abaixo disso, ela só completa os documentos 2 e 1. Fechar a ferramenta não dispara nada, então a rodada vem com o próximo turno de qualquer conversa.
+- **Quando a conversa para.** Quando uma conversa fica 30 minutos sem linha nova e tem volume pendente, a verificação de outra conversa da mesma conta, em qualquer pasta, faz 1 rodada dela. Com 5 mil tokens estimados ou mais, a rodada chama o modelo. Abaixo disso, ela só completa os documentos 2 e 1. Fechar a ferramenta não dispara nada, então a rodada vem com o próximo turno de outra conversa.
 - **A pedido.** Quando você pede para documentar ou registrar a conversa, salvar o progresso ou fazer um handoff, a skill roda o comando `pedido`. Ele responde com 1 linha e não espera. A rodada roda no fim da resposta, sem esperar o limite.
 - **Outra conversa, a pedido.** Pelo código da conversa que aparece no índice, como em "documente a conversa b2b21be3". O código tem 8 caracteres, 12 quando o código de 8 se repete na pasta, ou é o identificador inteiro, sem separadores, quando o de 12 também se repete. Copie o código inteiro, como o índice o mostra. A conversa precisa ter rodado na mesma máquina e na mesma conta. O comando `pedido` documenta essa conversa antes de responder, e a IA lê o handoff atualizado. Em uma ferramenta isolada, como o Codex, o comando precisa de permissão para gravar fora do projeto e usar a rede. Sem ela, a rodada roda no fim da resposta.
 - **Retomada de trabalho anterior.** Quando você pede para continuar ou retomar o trabalho de outra conversa ou sessão, como em "vamos continuar" ou "onde paramos?", a skill roda o comando `retomar`. Ele mostra a conversa da pasta com a última mensagem mais nova, ou a que você indicar pelo código, com o assunto, o estado atual, o próximo passo e o caminho do handoff, e lista as outras conversas. Ele não grava nada e não chama modelo. Quando o handoff ainda não cobre as últimas mensagens, o comando avisa, e a skill roda o `pedido` com o código da conversa antes de seguir.
@@ -57,13 +57,13 @@ Uma rodada que falha fica registrada no documento 1 e na pasta de dados. A falha
 
 ## Instalação
 
-Clone a versão desejada em uma pasta fixa. O exemplo usa a marca `v3.3.1`.
+Clone a versão desejada em uma pasta fixa. O exemplo usa a marca `v3.3.2`.
 
 ```sh
 BASE="$HOME/.local/share/hopper-documentation"
-DEST="$BASE/v3.3.1"
+DEST="$BASE/v3.3.2"
 git init -q "$DEST"
-git -C "$DEST" fetch -q --depth 1 https://github.com/jonathanpah/hopper-documentation.git v3.3.1
+git -C "$DEST" fetch -q --depth 1 https://github.com/jonathanpah/hopper-documentation.git v3.3.2
 git -C "$DEST" checkout -q FETCH_HEAD
 ln -sfn "$DEST" "$BASE/atual"
 PACOTE="$BASE/atual/hopper-documentation"
@@ -84,7 +84,7 @@ Se uma sessão da ferramenta já estava aberta, abra uma sessão nova. Depois, r
 python3 "$PACOTE/skills/hopper-documentation/scripts/hopper_documentation.py" config
 ```
 
-**Atualizar.** Clone a versão nova como acima, troque o link `atual` e atualize em cada ferramenta. No Claude Code e no Grok Build, `claude plugin marketplace update hopper-documentation` e `claude plugin update hopper-documentation@hopper-documentation`. Se o `update` responder que a versão já é a mais nova, desinstale com `claude plugin uninstall hopper-documentation@hopper-documentation` e instale de novo com o `install` da tabela. No Codex, remova o plugin e o catálogo com `codex plugin remove hopper-documentation@hopper-documentation` e `codex plugin marketplace remove hopper-documentation` e instale de novo com os 2 comandos da tabela. Depois, abra `/hooks` e aprove o gatilho de novo se ele aparecer sem aprovação. No Antigravity, rode de novo os 2 comandos da tabela. O `install` troca a instalação anterior.
+**Atualizar.** Espere terminar a rodada que estiver em andamento, clone a versão nova como acima, troque o link `atual` e atualize em cada ferramenta. No Claude Code e no Grok Build, `claude plugin marketplace update hopper-documentation` e `claude plugin update hopper-documentation@hopper-documentation`. Se o `update` responder que a versão já é a mais nova, desinstale com `claude plugin uninstall hopper-documentation@hopper-documentation` e instale de novo com o `install` da tabela. No Codex, remova o plugin e o catálogo com `codex plugin remove hopper-documentation@hopper-documentation` e `codex plugin marketplace remove hopper-documentation` e instale de novo com os 2 comandos da tabela. Depois, abra `/hooks` e aprove o gatilho de novo se ele aparecer sem aprovação. No Antigravity, rode de novo os 2 comandos da tabela. O `install` troca a instalação anterior.
 
 **Remover.** No Claude Code e no Grok Build, `claude plugin uninstall hopper-documentation@hopper-documentation`. No Codex, `codex plugin remove hopper-documentation@hopper-documentation`. No Antigravity, `agy plugin uninstall` com o nome que `agy plugin list` mostra. Os documentos gravados nos projetos e a pasta de dados ficam.
 
@@ -112,7 +112,7 @@ A pasta de dados fica em `~/.local/state/hopper-documentation/`, ou em `$XDG_STA
 
 Um valor novo vale a partir da verificação seguinte. Um campo inválido volta ao valor padrão, e o motivo fica no registro de verificações.
 
-A pasta de dados guarda também os registros `verificacoes.jsonl` (1 linha por verificação, com o volume e o resultado) e `rodadas.jsonl` (1 linha por etapa de cada rodada, com resultado e motivo). As subpastas guardam as entradas dos gatilhos (`entradas`), o estado de cada conversa (`conversas`), a saída bruta das 200 rodadas mais recentes, já com a ocultação (`saidas`), a data do último gatilho de cada ferramenta (`gatilhos`), arquivos temporários (`temporarios`), as travas (`travas`) e a resposta validada de cada rodada, que conclui uma gravação interrompida (`diarios`).
+A pasta de dados guarda também os registros `verificacoes.jsonl` (1 linha por verificação, com o volume e o resultado) e `rodadas.jsonl` (1 linha por etapa de cada rodada, com resultado e motivo). As subpastas guardam as entradas dos gatilhos (`entradas`), o estado de cada conversa (`conversas`), a saída bruta das 200 rodadas mais recentes, mais as gravadas nas últimas 2 horas, já com a ocultação (`saidas`), a data do último gatilho de cada ferramenta (`gatilhos`), arquivos temporários (`temporarios`), as travas (`travas`) e a resposta validada de cada rodada, que conclui uma gravação interrompida (`diarios`).
 
 ## Privacidade
 

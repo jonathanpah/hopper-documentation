@@ -8,13 +8,15 @@ programa do plugin (G04).
 import contextlib
 import io
 import json
+import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-from apoio import RAIZ
+from apoio import CASOS, RAIZ
 
 sys.path.insert(0, str(RAIZ / "aceite"))
 import avaliacoes  # noqa: E402
@@ -30,6 +32,22 @@ def claude(comando):
 
 def codex(carga):
     return {"type": "response_item", "payload": carga}
+
+
+def pedido_da_testemunha(registro):
+    """O que a testemunha gravou: None sem chamada do comando `pedido`, "" para a própria conversa ou o código."""
+    if not registro.exists():
+        return None
+    for linha in registro.read_text(encoding="utf-8").splitlines():
+        argumentos = json.loads(linha)
+        if argumentos[:1] == ["pedido"]:
+            for k, argumento in enumerate(argumentos):
+                if argumento == "--conversa" and k + 1 < len(argumentos):
+                    return argumentos[k + 1]
+                if argumento.startswith("--conversa="):
+                    return argumento.split("=", 1)[1]
+            return ""
+    return None
 
 
 class Avaliacoes(unittest.TestCase):
@@ -64,6 +82,41 @@ class Avaliacoes(unittest.TestCase):
         agy = {"type": "PLANNER_RESPONSE", "tool_calls": [{"name": "run_command", "args": {"CommandLine": CHAMADA}}]}
         self.assertEqual(self.chamadas(agy)["pedido"], 1)
 
+    @unittest.skipUnless(os.path.exists("/bin/bash"), "sem /bin/bash para a testemunha")
+    def test_C09_leitor_igual_ao_bash(self):
+        """C09 (marca `criterios-v3.0.0-13`): cada comando de `aceite/casos/c09/comandos.json` roda de verdade no bash,
+        com um programa testemunha no lugar do programa do plugin, que só grava os argumentos que recebeu. O avaliador
+        acha a chamada do `pedido` exatamente nos comandos em que a testemunha rodou, e o resultado gravado no arquivo
+        de casos confere com a testemunha."""
+        raiz = Path(tempfile.mkdtemp(prefix="c09-")).resolve()
+        self.addCleanup(shutil.rmtree, str(raiz), True)
+        registro = raiz / "observado"
+        codigo = ("import json, sys\nwith open(%r, 'a') as f:\n    f.write(json.dumps(sys.argv[1:]) + '\\n')\n"
+                  % str(registro))
+        (raiz / "com espaco").mkdir()
+        sem_espaco, com_espaco = raiz / "hopper_documentation.py", raiz / "com espaco" / "hopper_documentation.py"
+        for programa in (sem_espaco, com_espaco):
+            programa.write_text(codigo, encoding="utf-8")
+        trocas = (("{E}", str(com_espaco).replace(" ", "\\ ")), ("{Q}", str(com_espaco)), ("{P}", str(sem_espaco)))
+        ambiente = {"HOME": str(raiz), "PATH": os.path.dirname(sys.executable) + ":/bin:/usr/bin",
+                    "PYTHONDONTWRITEBYTECODE": "1"}
+        casos = json.loads((CASOS / "c09" / "comandos.json").read_text(encoding="utf-8"))
+        self.assertGreaterEqual(len(casos), 80)
+        for caso in casos:
+            with self.subTest(caso=caso["nome"]):
+                if registro.exists():
+                    registro.unlink()
+                pasta = Path(tempfile.mkdtemp(dir=str(raiz)))
+                comando = caso.get("argv") or caso["comando"]
+                for marca, valor in trocas:
+                    comando = [p.replace(marca, valor) for p in comando] if isinstance(comando, list) \
+                        else comando.replace(marca, valor)
+                argumentos = comando if isinstance(comando, list) else ["/bin/bash", "--noprofile", "--norc", "-c", comando]
+                subprocess.run(argumentos, cwd=str(pasta), env=ambiente, capture_output=True, timeout=60)
+                real = pedido_da_testemunha(registro)
+                self.assertEqual(real, caso["pedido"], "o arquivo de casos diverge da execução no bash")
+                self.assertIs(bool(avaliacoes.chama_o_comando(comando, "pedido")), real is not None)
+
     def test_C27_so_a_chamada_da_ia_conta(self):
         """C27: o resultado de ferramenta, o registro do usuário e os metadados que repetem o comando não são chamada.
         No Codex, o código do `exec` e o do `js` em `arguments` valem pelo valor de `cmd`, e um comentário não."""
@@ -79,6 +132,18 @@ class Avaliacoes(unittest.TestCase):
         comentario = codex({"type": "function_call", "name": "js",
                             "arguments": json.dumps({"code": "// %s\nconsole.log(1)" % CHAMADA})})
         self.assertEqual(self.chamadas(comentario)["pedido"], 0)
+        # Só o evento de chamada conta: um comentário, os metadados da sessão e a cadeia de um subagente não.
+        self.assertEqual(self.chamadas({"type": "comment", "input": {"cmd": CHAMADA}})["pedido"], 0)
+        self.assertEqual(self.chamadas({"type": "session_meta", "payload": {"command": CHAMADA}})["pedido"], 0)
+        self.assertEqual(self.chamadas(dict(claude(CHAMADA), isSidechain=True))["pedido"], 0)
+        # No código do Codex, a chave pode vir entre aspas; a chave em um comentário ou em outra cadeia não conta.
+        for codigo_js, esperado in (('await tools.exec_command({"cmd":"%s"})' % CHAMADA, 1),
+                                    ("await tools.exec_command({command: `%s`})" % CHAMADA, 1),
+                                    ('// exemplo {cmd: "%s"}\nconsole.log(1)' % CHAMADA, 0),
+                                    ("const exemplo = 'cmd: \"%s\"';" % CHAMADA, 0),
+                                    ('/* {cmd:"%s"} */ f()' % CHAMADA, 0)):
+            chamada = codex({"type": "custom_tool_call", "name": "exec", "input": codigo_js})
+            self.assertEqual(self.chamadas(chamada)["pedido"], esperado, codigo_js)
 
     def test_C27_resposta_final_e_a_ultima(self):
         """C27: das respostas da saída, vale a última; a saída dos comandos e uma saída que não é JSON seguem a regra."""
@@ -89,6 +154,9 @@ class Avaliacoes(unittest.TestCase):
                                                                  "aggregated_output": "texto esperado"}})
         self.assertEqual(avaliacoes.textos_da_saida(comando + "\n" + mensagem("final")), "final")
         self.assertEqual(avaliacoes.textos_da_saida(json.dumps({"result": "resposta"})), "resposta")
+        self.assertEqual(avaliacoes.textos_da_saida(json.dumps({"type": "result", "result": "final"})), "final")
+        # O `result` de um resultado de ferramenta não é a resposta final.
+        self.assertEqual(avaliacoes.textos_da_saida(json.dumps({"type": "tool_result", "result": "INTERNO"})), "")
         self.assertEqual(avaliacoes.textos_da_saida("texto puro"), "texto puro")
 
     def test_C27_saida_fora_da_pasta_de_aceite(self):
@@ -101,6 +169,13 @@ class Avaliacoes(unittest.TestCase):
         self.assertEqual(codigo, 2)
         self.assertIn("--saida", erro.getvalue())
         self.assertFalse((fora / "saida").exists())
+        # A saída dentro de uma pasta fixa, que cada caso esvazia, também para a execução.
+        for fixa in sorted(set(avaliacoes.PASTAS_FIXAS.values())):
+            erro = io.StringIO()
+            with contextlib.redirect_stderr(erro):
+                codigo = avaliacoes.main(["--pasta", str(self.pasta), "--saida", str(self.pasta / fixa / "historico")])
+            self.assertEqual(codigo, 2)
+            self.assertIn(fixa, erro.getvalue())
 
 
 if __name__ == "__main__":

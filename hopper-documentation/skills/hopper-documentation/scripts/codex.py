@@ -249,26 +249,55 @@ def comando_para_o_pedido(valor):
     return valor if isinstance(valor, list) else texto_do_comando(valor)
 
 
-# Valor de `cmd` ou `command` no código JavaScript do `exec`: template literal, aspas duplas ou aspas simples.
-LITERAL_DO_COMANDO = re.compile(r"""\b(?:cmd|command)\s*:\s*(`(?:\\.|[^`\\])*`|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')""", re.S)
+# No código JavaScript do `exec`: a chave `cmd` ou `command` de um objeto, sem aspas, e os dois-pontos depois de uma chave.
+CHAVE_DE_COMANDO = re.compile(r"(?<![\w$.])(?:cmd|command)\s*:\s*")
+DOIS_PONTOS = re.compile(r"\s*:\s*")
 
 
 def texto_do_codigo(codigo):
-    """Os comandos do código JavaScript do `exec`: o valor de cada `cmd` ou `command`, sem os escapes do JavaScript,
-    1 por linha (C09). Outro texto do código, como um comentário ou uma cadeia que cita o comando, não conta."""
+    """Os comandos do código JavaScript do `exec`: o valor de cada chave `cmd` ou `command`, com ou sem aspas na chave,
+    sem os escapes do JavaScript, 1 por linha (C09). O código é lido com as cadeias e os comentários dele: a chave
+    dentro de um comentário ou de outra cadeia que cita o comando não conta."""
     if not isinstance(codigo, str):
         return ""
-    comandos = []
-    for m in LITERAL_DO_COMANDO.finditer(codigo):
-        literal = m.group(1)
-        if literal[0] == '"':
-            try:
-                comandos.append(json.loads(literal))
-                continue
-            except ValueError:
-                pass
-        comandos.append(ESCAPE.sub(r"\1", literal[1:-1]))
+    comandos, i, n, espera_valor = [], 0, len(codigo), False
+    while i < n:
+        c = codigo[i]
+        if codigo.startswith("//", i):
+            fim = codigo.find("\n", i)
+            i = n if fim < 0 else fim
+        elif codigo.startswith("/*", i):
+            fim = codigo.find("*/", i + 2)
+            i = n if fim < 0 else fim + 2
+        elif c in "'\"`":
+            fim = i + 1
+            while fim < n and codigo[fim] != c:
+                fim += 2 if codigo[fim] == "\\" else 1
+            literal, i = codigo[i:fim + 1], fim + 1
+            depois = DOIS_PONTOS.match(codigo, i)
+            if espera_valor:
+                espera_valor = False
+                comandos.append(valor_do_literal(literal))
+            elif depois and literal[1:-1] in ("cmd", "command"):
+                espera_valor, i = True, depois.end()
+        else:
+            chave = CHAVE_DE_COMANDO.match(codigo, i)
+            if chave:
+                espera_valor, i = True, chave.end()
+            else:
+                espera_valor = espera_valor and c.isspace()
+                i += 1
     return "\n".join(comandos)
+
+
+def valor_do_literal(literal):
+    """O texto de uma cadeia do JavaScript, sem as aspas e sem os escapes."""
+    if literal[:1] == '"':
+        try:
+            return json.loads(literal)
+        except ValueError:
+            pass
+    return ESCAPE.sub(r"\1", literal[1:-1])
 
 
 def comando_dos_argumentos(nome, argumentos):
@@ -396,6 +425,7 @@ def ler_pelo_app_server(ident, posicao, estado):
     except ErroRpc:
         raise N.FormatoNaoReconhecido()
     itens = [item for turno in turnos for item in turno["items"]]
+    ultimo = next((f"{turno['id']}/{turno['items'][-1]['id']}" for turno in reversed(turnos) if turno["items"]), "")
     inicio = posicao if (estado.get("leitura_codex") == "app-server" and isinstance(posicao, int)
                          and 0 <= posicao <= len(itens)) else 0
     c = N.Contagem()
@@ -413,7 +443,7 @@ def ler_pelo_app_server(ident, posicao, estado):
     projeto = thread.get("cwd") if isinstance(thread.get("cwd"), str) else ""
     return {"posicao": len(itens), "linhas": len(itens) - inicio, "caracteres": c.caracteres, "imagens": c.imagens,
             "pedidos": [codigo for _, codigo in pedidos], "chamadas": pedidos, "recusados": [r for r in recusados if r],
-            "projeto": projeto, "extra": {"leitura_codex": "app-server"}}
+            "projeto": projeto, "extra": {"leitura_codex": "app-server", "ultimo_item": ultimo}}
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -445,6 +475,20 @@ def registros_da_copia(ctx):
         if situacao in ("interrupted", "failed") and terminado:
             registros.append({"_id": f"{turno['id']}/status", "_hora": hora, "_turno": turno["id"],
                               "situacao": situacao, "erro": str(erro.get("message") or "")})
+    return ate_o_item_medido(ctx, registros)
+
+
+def ate_o_item_medido(ctx, registros):
+    """A cópia de uma rodada para no último item que a leitura da rodada mediu, quando a verificação também lê pelo
+    app-server e por isso mede na mesma escala (C06). Com a verificação pelo JSONL, as 2 fontes não têm um ponto comum,
+    e a cópia leva tudo."""
+    if N.limite_da_copia(ctx) is None:
+        return registros
+    estado = N.ler_estado(ctx.conversa, ctx.superficie)
+    ultimo = estado.get("ultimo_item") if estado.get("leitura_codex") == "app-server" else None
+    for i, registro in enumerate(registros):
+        if ultimo and registro["_id"] == ultimo:
+            return registros[:i + 1]
     return registros
 
 
@@ -695,7 +739,7 @@ def modelos_dos_eventos(eventos, modelo):
         return {modelo: N.T["nao_informado"]}
     # Os tokens de cada turno vão para o modelo informado antes do fim desse turno; o turno sem modelo informado fica
     # com o modelo pedido, não informado.
-    modelos, atual = {}, ""
+    modelos, atual, ultimo = {}, "", ""
     for evento in eventos:
         if isinstance(evento.get("model"), str) and evento["model"]:
             atual = evento["model"]
@@ -708,7 +752,9 @@ def modelos_dos_eventos(eventos, modelo):
             N.somar_modelos(modelos, {atual: tokens})
         else:
             N.somar_modelos(modelos, {modelo: N.T["nao_informado"]})
-    return modelos or {atual: None}
+        # O modelo vale para o turno em que foi informado: o turno seguinte sem modelo fica não informado.
+        ultimo, atual = atual, ""
+    return modelos or {atual or ultimo: None}
 
 
 def interpretar_saida(codigo, saida, erro, arquivos, modelo):

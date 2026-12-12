@@ -37,7 +37,6 @@ Uso: python3 aceite/avaliacoes.py --pasta <pasta de aceite> --saida <pasta> [--f
 [--idioma pt-br|en] [--caso <nome>]... [--sem-2x]
 """
 import argparse
-import shlex
 import datetime
 import glob
 import json
@@ -54,24 +53,25 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parents[1]
 CASOS = RAIZ / "aceite" / "avaliacoes"
 AMBIENTE_U1 = RAIZ / "aceite" / "ambiente-u1.json"
-# C09 e C34: um comando simples do texto de shell, depois de resolvidas as aspas e os escapes, roda o programa quando
-# começa pelo caminho dele, com variáveis de ambiente, `env` e o Python com opções antes ou sem eles, seguido do nome do
-# comando. Os comandos se separam por `;`, `&`, `|`, quebra de linha, parêntese e crase, e o texto de `-c` e `-lc` de um
-# shell é outro texto de shell. A barra no fim da linha continua o comando, e o corpo de um heredoc não é comando. No
-# código do Codex, valem os valores de `cmd` e `command`.
+# C09 e C34: o texto do comando é lido como o shell lê (`comandos_do_shell`). Um comando simples roda o programa quando,
+# depois das variáveis de ambiente, de `env` e do Python com as opções dele, a 1ª palavra é o caminho do programa e a 2ª
+# é o nome do comando. No código do Codex, valem os valores de `cmd` e `command`.
 PROGRAMA = "hopper_documentation.py"
 COMANDOS_DA_SKILL = ("pedido", "retomar")
 SHELLS = {"sh", "bash", "zsh", "dash", "ksh"}
-SEPARADORES_DE_SHELL = ";&|()`\n"
+ANTES_DO_COMANDO = {"{", "}", "!", "if", "then", "else", "elif", "do", "while", "until", "time", "exec", "command", "nohup"}
 VARIAVEL_DE_AMBIENTE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
 PYTHON = re.compile(r"python(?:3(?:\.\d+)?)?")
-HEREDOC = re.compile(r"(?<!<)<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")
-LITERAL_DE_COMANDO = re.compile(r"""\b(?:cmd|command)\s*:\s*(`(?:\\.|[^`\\])*`|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')""",
-                                re.S)
+# No código JavaScript do Codex: a chave `cmd` ou `command` de um objeto, sem aspas, e os dois-pontos depois de uma chave.
+CHAVE_DE_COMANDO = re.compile(r"(?<![\w$.])(?:cmd|command)\s*:\s*")
+CHAVE_DE_OBJETO = re.compile(r"\s*:\s*")
+# Eventos de chamada de ferramenta da IA nos históricos das 4 ferramentas, e as chaves que guardam a entrada da chamada.
+TIPOS_DE_CHAMADA = {"tool_use", "tool-call", "function_call", "custom_tool_call", "local_shell_call", "commandexecution",
+                    "command_execution"}
+CHAVES_DA_ENTRADA = ("input", "args", "arguments", "action")
 CHAVES_DE_COMANDO = {"command", "cmd", "commandline", "command_line"}
 # Resultados das ferramentas, que repetem o comando sem ser chamada da IA.
 CHAVES_DE_RESULTADO = {"tooluseresult", "output", "result", "aggregated_output", "aggregatedoutput", "stdout", "stderr"}
-CHAVES_COM_ARGUMENTOS = {"arguments", "input", "args", "parameters"}
 # Saída de comando nos eventos JSON (no Codex, `aggregated_output`), que não conta como resposta da IA.
 CHAVES_DE_SAIDA_DE_COMANDO = {"aggregated_output", "aggregatedoutput", "stdout", "stderr"}
 # Registros do usuário e metadados, que não são chamadas da IA.
@@ -186,12 +186,6 @@ def do_usuario(valor):
     return any(isinstance(valor.get(c), str) and valor[c].lower() in TIPOS_DO_USUARIO for c in ("role", "type"))
 
 
-def resultado_de_ferramenta(valor):
-    """Evento de resultado de ferramenta, como `tool_result`, `tool-result` e `function_call_output`."""
-    tipo = str(valor.get("type") or "").lower()
-    return "result" in tipo or tipo.endswith("output")
-
-
 def codigos_da_chamada(valor):
     """O código JavaScript de uma chamada `exec` ou `js` do Codex: `input`, `code` ou `code` dentro de `arguments`."""
     for campo in ("input", "code"):
@@ -208,113 +202,318 @@ def codigos_da_chamada(valor):
 
 
 def comandos_do_codigo(codigo):
-    """Os valores de `cmd` e `command` do código, sem os escapes do JavaScript. Outro texto do código não conta."""
-    for m in LITERAL_DE_COMANDO.finditer(codigo):
-        literal = m.group(1)
-        if literal[0] == '"':
-            try:
-                yield json.loads(literal)
-                continue
-            except ValueError:
-                pass
-        yield re.sub(r"\\(.)", r"\1", literal[1:-1])
+    """Os valores de `cmd` e `command` do código JavaScript, sem os escapes. O código é lido com as cadeias e os
+    comentários dele: a chave dentro de um comentário ou de outra cadeia não conta."""
+    i, n, espera_valor = 0, len(codigo), False
+    while i < n:
+        c = codigo[i]
+        if codigo.startswith("//", i):
+            fim = codigo.find("\n", i)
+            i = n if fim < 0 else fim
+        elif codigo.startswith("/*", i):
+            fim = codigo.find("*/", i + 2)
+            i = n if fim < 0 else fim + 2
+        elif c in "'\"`":
+            fim = i + 1
+            while fim < n and codigo[fim] != c:
+                fim += 2 if codigo[fim] == "\\" else 1
+            literal, i = codigo[i:fim + 1], fim + 1
+            depois = CHAVE_DE_OBJETO.match(codigo, i)
+            if espera_valor:
+                espera_valor = False
+                if literal[:1] == '"':
+                    try:
+                        yield json.loads(literal)
+                        continue
+                    except ValueError:
+                        pass
+                yield re.sub(r"\\(.)", r"\1", literal[1:-1])
+            elif depois and literal[1:-1] in ("cmd", "command"):
+                espera_valor, i = True, depois.end()
+        else:
+            chave = CHAVE_DE_COMANDO.match(codigo, i)
+            if chave:
+                espera_valor, i = True, chave.end()
+            else:
+                espera_valor = espera_valor and c.isspace()
+                i += 1
 
 
-def comandos_em(valor, chave=None):
-    """Comandos das chamadas de ferramenta da IA, em texto de shell ou em lista de argumentos: valores das chaves de
-    `CHAVES_DE_COMANDO`, inclusive dentro de argumentos gravados como texto JSON, e os comandos do código das
-    ferramentas `exec` e `js` do Codex. Os registros do usuário, os resultados das ferramentas e os metadados ficam de
-    fora."""
-    if isinstance(valor, dict):
-        if do_usuario(valor) or resultado_de_ferramenta(valor):
-            return
-        if str(valor.get("name") or "").lower() in FERRAMENTAS_DE_CODIGO:
-            for codigo in codigos_da_chamada(valor):
-                yield from comandos_do_codigo(codigo)
-        for k, v in valor.items():
-            if k.lower() not in CHAVES_DE_METADADOS and k.lower() not in CHAVES_DE_RESULTADO:
-                yield from comandos_em(v, k)
-        return
-    nome = (chave or "").lower()
-    if isinstance(valor, list):
-        if nome in CHAVES_DE_COMANDO and valor and all(isinstance(v, str) for v in valor):
-            yield valor
-            return
-        for v in valor:
-            yield from comandos_em(v, chave)
-        return
-    if not isinstance(valor, str):
-        return
-    if nome in CHAVES_DE_COMANDO:
-        yield valor
-    if nome in CHAVES_COM_ARGUMENTOS or nome in CHAVES_DE_COMANDO:
+def comandos_da_entrada(valor):
+    """Os comandos da entrada de 1 chamada de ferramenta, em texto de shell ou em lista de argumentos: os valores das
+    chaves de `CHAVES_DE_COMANDO`, também dentro de uma entrada gravada como texto JSON."""
+    if isinstance(valor, str):
         try:
-            interno = json.loads(valor)
+            valor = json.loads(valor)
         except ValueError:
             return
-        if isinstance(interno, (dict, list)):
-            yield from comandos_em(interno, chave if isinstance(interno, list) else None)
+    if isinstance(valor, list):
+        for item in valor:
+            yield from comandos_da_entrada(item)
+    elif isinstance(valor, dict):
+        for chave, item in valor.items():
+            if chave.lower() in CHAVES_DE_COMANDO and isinstance(item, str):
+                yield item
+            elif chave.lower() in CHAVES_DE_COMANDO and isinstance(item, list) and item \
+                    and all(isinstance(v, str) for v in item):
+                yield item
+            elif isinstance(item, (dict, list)):
+                yield from comandos_da_entrada(item)
 
 
-def sem_corpo_de_heredoc(texto):
-    """O texto de shell com a linha continuada por barra em 1 linha só e sem o corpo dos heredocs, que é dado de um
-    comando, e não comando."""
-    linhas, fim = [], None
-    for linha in texto.replace("\\\n", " ").split("\n"):
-        if fim is not None:
-            fim = None if linha.strip() == fim else fim
-            continue
-        linhas.append(linha)
-        inicio = HEREDOC.search(linha)
-        if inicio:
-            fim = inicio.group(2)
-    return "\n".join(linhas)
+def comandos_da_chamada(chamada):
+    """Os comandos de 1 evento de chamada de ferramenta da IA. No `exec` e no `js` do Codex, valem os valores de `cmd` e
+    `command` do código; nas outras chamadas, a entrada (`input`, `args`, `arguments`, `action` ou o próprio evento)."""
+    if str(chamada.get("name") or "").lower() in FERRAMENTAS_DE_CODIGO:
+        for codigo in codigos_da_chamada(chamada):
+            yield from comandos_do_codigo(codigo)
+        return
+    entradas = [chamada[c] for c in CHAVES_DA_ENTRADA if c in chamada]
+    for entrada in entradas or [{c: v for c, v in chamada.items() if c.lower() in CHAVES_DE_COMANDO}]:
+        yield from comandos_da_entrada(entrada)
 
 
-def comandos_do_shell(texto, nivel=0):
-    """As palavras de cada comando simples de um texto de shell, com aspas e escapes resolvidos. Um texto com aspas
-    que não fecham não tem comando."""
-    try:
-        leitor = shlex.shlex(sem_corpo_de_heredoc(texto), posix=True, punctuation_chars=SEPARADORES_DE_SHELL)
-        leitor.whitespace = " \t\r"
-        leitor.whitespace_split = True
-        palavras = list(leitor)
-    except ValueError:
-        return []
-    comandos, atual = [], []
-    for palavra in palavras:
-        if palavra and set(palavra) <= set(SEPARADORES_DE_SHELL):
-            comandos.append(atual)
-            atual = []
+def comandos_em(valor):
+    """Comandos das chamadas de ferramenta da IA de 1 documento do histórico. Só conta o evento de chamada: o bloco
+    `tool_use` ou `tool-call`, os itens `function_call`, `custom_tool_call`, `local_shell_call` e `commandExecution` e
+    cada item de `tool_calls`. Ficam de fora os registros do usuário, as cadeias de subagentes (`isSidechain`), os
+    resultados das ferramentas e os metadados, que podem repetir o texto do comando."""
+    if isinstance(valor, list):
+        for item in valor:
+            yield from comandos_em(item)
+        return
+    if not isinstance(valor, dict) or do_usuario(valor) or valor.get("isSidechain") is True:
+        return
+    if str(valor.get("type") or "").lower() in TIPOS_DE_CHAMADA:
+        yield from comandos_da_chamada(valor)
+        return
+    for chave, item in valor.items():
+        if chave == "tool_calls" and isinstance(item, list):
+            for chamada in item:
+                if isinstance(chamada, dict):
+                    yield from comandos_da_chamada(chamada)
+        elif chave.lower() not in CHAVES_DE_METADADOS and chave.lower() not in CHAVES_DE_RESULTADO:
+            yield from comandos_em(item)
+
+
+def comandos_do_shell(texto):
+    """As palavras de cada comando simples de um texto de shell, como o shell as lê (C09). As aspas e a barra tiram o
+    sentido especial do caractere. Fora das aspas, `;`, `&`, `|`, parênteses, crase e quebra de linha separam os
+    comandos, `#` no começo de uma palavra abre um comentário até o fim da linha, e a barra no fim da linha junta as 2
+    linhas. O alvo de um redirecionamento e o corpo de um heredoc não são palavras do comando, a substituição de
+    comando dentro de aspas duplas é lida como outro texto de shell, e a conta aritmética não é comando. Com aspas que
+    não fecham ou redirecionamento sem alvo, valem só os comandos das linhas anteriores, que são os que o shell roda
+    antes do erro de sintaxe. O leitor decide pela sintaxe e supõe um comando válido: não avalia condições nem expande
+    variáveis (C09)."""
+    comandos, palavras, heredocs = [], [], []
+    palavra, crua, espera, invalido, linha = None, True, None, False, 0
+    i, n, cifrao = 0, len(texto), -2
+
+    def fecha_palavra():
+        nonlocal palavra, crua, espera
+        if palavra is not None:
+            if espera is None:
+                palavras.append(palavra)
+            elif espera != "alvo":
+                heredocs.append((palavra, espera == "heredoc-"))
+            espera = None
+        palavra, crua = None, True
+
+    def fecha_comando():
+        nonlocal espera, invalido
+        fecha_palavra()
+        # O redirecionamento sem alvo é erro de sintaxe: o shell não roda nada dessa linha.
+        invalido, espera = invalido or espera is not None, None
+        if palavras:
+            comandos.append(list(palavras))
+            del palavras[:]
+
+    while i < n:
+        c = texto[i]
+        if c == "\\":
+            if texto[i + 1:i + 2] == "\n":
+                i += 2
+                continue
+            palavra, crua = (palavra or "") + (texto[i + 1:i + 2] or "\\"), False
+            i += 2
+        elif c == "'" and cifrao == i - 1:
+            # Aspas `$'...'`: a barra escapa o caractere seguinte, e o cifrão não entra na palavra.
+            partes, j = [], i + 1
+            while j < n and texto[j] != "'":
+                if texto[j] == "\\" and j + 1 < n:
+                    partes.append({"n": "\n", "t": "\t", "r": "\r"}.get(texto[j + 1], texto[j + 1]))
+                    j += 2
+                else:
+                    partes.append(texto[j])
+                    j += 1
+            if j >= n:
+                return comandos[:linha]
+            palavra, crua = palavra[:-1] + "".join(partes), False
+            i = j + 1
+        elif c == "'":
+            fim = texto.find("'", i + 1)
+            if fim < 0:
+                return comandos[:linha]
+            palavra, crua = (palavra or "") + texto[i + 1:fim], False
+            i = fim + 1
+        elif c == '"':
+            if cifrao == i - 1:
+                palavra = palavra[:-1]  # Aspas `$"..."`: o cifrão não entra na palavra.
+            partes, j = [], i + 1
+            while j < n and texto[j] != '"':
+                if texto[j] == "\\" and texto[j + 1:j + 2] in ('"', "\\", "$", "`", "\n"):
+                    partes.append("" if texto[j + 1] == "\n" else texto[j + 1])
+                    j += 2
+                elif texto.startswith("$((", j) and fim_da_aritmetica(texto, j + 1):
+                    fim = fim_da_aritmetica(texto, j + 1)
+                    comandos.extend(comandos_do_shell('"' + texto[j + 3:fim - 2].replace('"', "") + '"')[:-1])
+                    j = fim
+                elif texto.startswith("$(", j) or texto[j] == "`":
+                    fim = fim_da_substituicao(texto, j)
+                    if fim is None:
+                        return comandos[:linha]
+                    comandos.extend(comandos_do_shell(texto[j + (2 if texto[j] == "$" else 1):fim]))
+                    j = fim + 1
+                else:
+                    partes.append(texto[j])
+                    j += 1
+            if j >= n:
+                return comandos[:linha]
+            palavra, crua = (palavra or "") + "".join(partes), False
+            i = j + 1
+        elif c in " \t\r":
+            fecha_palavra()
+            i += 1
+        elif c == "\n":
+            fecha_comando()
+            if invalido:
+                return comandos[:linha]
+            linha = len(comandos)
+            i += 1
+            for delimitador, sem_tabs in heredocs:
+                while i < n:
+                    fim = texto.find("\n", i)
+                    fim = n if fim < 0 else fim
+                    corpo = texto[i:fim]
+                    i = min(n, fim + 1)
+                    if (corpo.lstrip("\t") if sem_tabs else corpo) == delimitador:
+                        break
+            heredocs = []
+        elif c == "#" and palavra is None:
+            fim = texto.find("\n", i)
+            i = n if fim < 0 else fim
+        elif c in "<>":
+            if palavra is not None and crua and palavra.isdigit():
+                palavra = None
+            fecha_palavra()
+            if texto.startswith("<<<", i):
+                espera, i = "alvo", i + 3
+            elif texto.startswith("<<-", i):
+                espera, i = "heredoc-", i + 3
+            elif texto.startswith("<<", i):
+                espera, i = "heredoc", i + 2
+            else:
+                espera, i = "alvo", i + 1
+                while i < n and texto[i] in "<>&|":
+                    i += 1
+                if texto[i:i + 1] == "(":
+                    espera = None  # Substituição de processo, como em `<(comando)`.
+        elif texto.startswith("((", i) and fim_da_aritmetica(texto, i):
+            # Conta aritmética, como em `$((1 + 2))` e em `((i++))`: o texto dela não é comando, mas a substituição de
+            # comando dentro dela roda, como dentro de aspas duplas.
+            fim = fim_da_aritmetica(texto, i)
+            comandos.extend(comandos_do_shell('"' + texto[i + 2:fim - 2].replace('"', "") + '"')[:-1])
+            i = fim
+        elif c in ";&|()`":
+            fecha_comando()
+            i += 1
         else:
-            atual.append(palavra)
-    comandos.append(atual)
-    saida = []
-    for palavras in (c for c in comandos if c):
-        saida.append(palavras)
-        saida += comandos_de_shell_interno(palavras, nivel)
-    return saida
+            if c == "$":
+                cifrao = i
+            palavra = (palavra or "") + c
+            i += 1
+    fecha_comando()
+    return comandos[:linha] if invalido else comandos
 
 
-def comandos_de_shell_interno(palavras, nivel):
-    """O texto de `sh -c` e de `bash -lc`, que é outro texto de shell."""
-    if nivel >= 3 or not palavras or os.path.basename(palavras[0]) not in SHELLS:
-        return []
-    for i in range(1, len(palavras) - 1):
-        if re.fullmatch(r"-[a-z]*c[a-z]*", palavras[i]):
-            return comandos_do_shell(palavras[i + 1], nivel + 1)
-    return []
+def fim_da_aritmetica(texto, inicio):
+    """A posição depois do `))` que fecha a conta aritmética aberta pelo `((` de `inicio`, ou None quando o texto não é
+    uma conta. Como no bash, é conta quando o `)` que fecha o 2º parêntese vem seguido de outro `)`; senão, são 2
+    subshells, como em `((a); (b))`."""
+    fim = fim_da_substituicao(texto, inicio)
+    return fim + 2 if fim is not None and texto[fim + 1:fim + 2] == ")" else None
 
 
-def roda_o_programa(palavras, nome):
-    """O comando simples roda `hopper_documentation.py <nome>`, com variáveis, `env` e o Python antes ou sem eles."""
+def fim_da_substituicao(texto, inicio):
+    """A posição do `)` que fecha o `$(` aberto em `inicio`, ou da crase que fecha a crase, ou None."""
+    if texto[inicio] == "`":
+        i = inicio + 1
+        while i < len(texto) and texto[i] != "`":
+            i += 2 if texto[i] == "\\" else 1
+        return i if i < len(texto) else None
+    aberto, i = 0, inicio + 1
+    while i < len(texto):
+        c = texto[i]
+        if c == "\\":
+            i += 1
+        elif c == '"' or (c == "'" and texto[i - 1] == "$"):
+            # Aspas duplas e aspas `$'...'`: a barra escapa o caractere seguinte, e a substituição de comando dentro
+            # das aspas duplas tem as aspas e os parênteses dela.
+            i += 1
+            while i < len(texto) and texto[i] != c:
+                if texto[i] == "\\":
+                    i += 2
+                elif c == '"' and (texto.startswith("$(", i) or texto[i] == "`"):
+                    i = fim_da_substituicao(texto, i)
+                    if i is None:
+                        return None
+                    i += 1
+                else:
+                    i += 1
+            if i >= len(texto):
+                return None
+        elif c == "'":
+            i = texto.find("'", i + 1)
+            if i < 0:
+                return None
+        elif c == "(":
+            aberto += 1
+        elif c == ")":
+            aberto -= 1
+            if aberto == 0:
+                return i
+        i += 1
+    return None
+
+
+def roda_o_programa(palavras, nome, nivel=0):
+    """O comando roda `hopper_documentation.py <nome>`. Antes do programa podem vir variáveis de ambiente, palavras
+    como `then` e `exec`, `env`, `timeout` e o Python com as opções dele; o texto de `-c` de um shell e os argumentos de
+    `eval` são outro texto de shell."""
     i = 0
-    while i < len(palavras) and VARIAVEL_DE_AMBIENTE.match(palavras[i]):
+    while i < len(palavras) and (VARIAVEL_DE_AMBIENTE.match(palavras[i]) or palavras[i] in ANTES_DO_COMANDO):
         i += 1
     if i < len(palavras) and os.path.basename(palavras[i]) == "env":
         i += 1
         while i < len(palavras) and (VARIAVEL_DE_AMBIENTE.match(palavras[i]) or palavras[i].startswith("-")):
-            i += 1
+            i += 2 if palavras[i] in ("-u", "--unset", "-C", "--chdir") else 1
+    if i < len(palavras) and palavras[i] == "timeout":
+        i += 1
+        while i < len(palavras) and palavras[i].startswith("-"):
+            i += 2 if palavras[i] in ("-s", "-k") else 1
+        i += 1
+    if i < len(palavras) and os.path.basename(palavras[i]) in SHELLS:
+        tem_c, j, argumentos = False, 0, palavras[i + 1:]
+        while j < len(argumentos) and len(argumentos[j]) > 1 and argumentos[j][0] in "-+":
+            opcao = argumentos[j]
+            if opcao == "--":
+                j += 1
+                break
+            tem_c = tem_c or (opcao[0] == "-" and not opcao.startswith("--") and "c" in opcao)
+            j += 2 if opcao in ("-o", "+o", "-O", "+O", "--rcfile", "--init-file") else 1
+        return tem_c and j < len(argumentos) and nivel < 3 and texto_roda_o_programa(argumentos[j], nome, nivel + 1)
+    if i < len(palavras) and palavras[i] == "eval":
+        return nivel < 3 and texto_roda_o_programa(" ".join(palavras[i + 1:]), nome, nivel + 1)
     if i < len(palavras) and PYTHON.fullmatch(os.path.basename(palavras[i])):
         i += 1
         while i < len(palavras) and palavras[i].startswith("-") and palavras[i] not in ("-c", "-m"):
@@ -322,15 +521,15 @@ def roda_o_programa(palavras, nome):
     return i + 1 < len(palavras) and os.path.basename(palavras[i]) == PROGRAMA and palavras[i + 1] == nome
 
 
+def texto_roda_o_programa(texto, nome, nivel=0):
+    return any(roda_o_programa(palavras, nome, nivel) for palavras in comandos_do_shell(texto))
+
+
 def chama_o_comando(comando, nome):
     """O comando, em texto de shell ou em lista de argumentos, roda o comando `nome` da skill (C09 e C34)."""
     if isinstance(comando, list):
-        listas = [comando] + comandos_de_shell_interno(comando, 0)
-    elif PROGRAMA in comando:
-        listas = comandos_do_shell(comando)
-    else:
-        return False
-    return any(roda_o_programa(palavras, nome) for palavras in listas)
+        return roda_o_programa(comando, nome)
+    return PROGRAMA in comando.replace("\\\n", "") and texto_roda_o_programa(comando, nome)
 
 
 def documentos_do_historico(caminho):
@@ -375,11 +574,14 @@ def sem_saida_de_comando(valor):
 
 
 def resposta_final(documento):
-    """O texto da resposta final de 1 documento JSON da saída: `result` (Claude Code e Grok Build), `response` (agy) ou
-    o texto do item `agent_message` (Codex)."""
+    """O texto da resposta final de 1 documento JSON da saída: `result` do evento final (Claude Code e Grok Build),
+    `response` (agy) ou o texto do item `agent_message` (Codex). O `result` de um evento de outro tipo, como o
+    resultado de uma ferramenta, não é resposta."""
     if not isinstance(documento, dict):
         return []
-    textos = [documento[c] for c in ("result", "response") if isinstance(documento.get(c), str)]
+    tipo = documento.get("type")
+    textos = [documento[c] for c in ("result", "response")
+              if isinstance(documento.get(c), str) and tipo in (None, "result")]
     item = documento.get("item") if isinstance(documento.get("item"), dict) else {}
     if item.get("type") in ("agent_message", "agentMessage") and isinstance(item.get("text"), str):
         textos.append(item["text"])
@@ -540,6 +742,10 @@ def main(argv=None):
             raise ValueError("--saida precisa ficar dentro de --pasta, para sair na limpeza de F-L")
         ferramentas = args.ferramenta or sorted(COMANDOS)
         valores = {f: valores_de_u1(f, args.sem_2x) for f in ferramentas}
+        for fixa in sorted(set(PASTAS_FIXAS.values()) | {v.get("pasta_fixa") for v in valores.values()} - {None}):
+            # A pasta fixa é esvaziada antes de cada caso: a saída dentro dela seria apagada pelo caso seguinte.
+            if pasta / fixa == args.saida.resolve() or pasta / fixa in args.saida.resolve().parents:
+                raise ValueError("--saida não pode ficar dentro da pasta fixa %s, que cada caso esvazia" % fixa)
         for f in ferramentas:
             fixa = valores[f].get("pasta_fixa")
             if fixa and not (args.pasta.resolve() / fixa).is_dir():

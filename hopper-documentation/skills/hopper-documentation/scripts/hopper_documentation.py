@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""hopper-documentation 3.3.1.
+"""hopper-documentation 3.3.2.
 
 Documenta conversas do Claude Code, do Codex, do Grok Build (terminal e editor) e do Antigravity em 7 documentos
 Markdown na pasta docs-by-hopper-documentation do projeto: índice, conversa integral, conversa simplificada,
@@ -27,10 +27,12 @@ import datetime as dt  # noqa: E402
 import errno  # noqa: E402
 import fcntl  # noqa: E402
 import hashlib  # noqa: E402
+import itertools  # noqa: E402
 import json  # noqa: E402
 import math  # noqa: E402
 import os  # noqa: E402
 import re  # noqa: E402
+import stat  # noqa: E402
 import types  # noqa: E402
 from pathlib import Path  # noqa: E402
 
@@ -38,7 +40,7 @@ from pathlib import Path  # noqa: E402
 # Os adaptadores importam o núcleo por este nome. Rodando como programa, o módulo se chama __main__.
 sys.modules.setdefault("hopper_documentation", sys.modules[__name__])
 
-VERSAO = "3.3.1"
+VERSAO = "3.3.2"
 PASTA_DOC = "docs-by-hopper-documentation"
 LIMITE_PADRAO = 150000
 TOKENS_POR_IMAGEM = 5000
@@ -98,16 +100,15 @@ SUPERFICIES = {
 ORDEM_DAS_SUPERFICIES = ["claude-code", "codex", "grok-build-terminal", "grok-build-editor", "antigravity"]
 EXECUTAVEIS = ["claude", "codex", "grok", "agy"]
 CODEX_DO_APP = "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"
-# C09: o pedido é a chamada que roda o programa. O texto do comando é lido como o shell lê: separado em comandos simples
-# por `;`, `&`, `|`, parênteses, crase e quebra de linha fora das aspas. Um comando simples é pedido quando, depois das
-# variáveis de ambiente, de `env` e do Python com as opções dele, a 1ª palavra é o caminho do programa e a 2ª é
-# `pedido`. O texto de `-c` ou `-lc` de um shell é lido de novo como comando. Um texto que só cita o comando, como
-# `echo "...; python3 hopper_documentation.py pedido"`, não é pedido. O código do Codex é tratado no adaptador.
+# C09: o pedido é a chamada que roda o programa. O texto do comando é lido como o shell lê (`comandos_simples`). Um
+# comando simples é pedido quando, depois das variáveis de ambiente, de `env` e do Python com as opções dele, a 1ª
+# palavra é o caminho do programa e a 2ª é `pedido`. O texto de `-c` de um shell é lido de novo como comando. Um texto
+# que só cita o comando, como `echo "...; python3 hopper_documentation.py pedido"`, não é pedido. O código do Codex é
+# tratado no adaptador.
 PROGRAMA = "hopper_documentation.py"
 RE_VARIAVEL = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
 RE_PYTHON = re.compile(r"python(?:3(?:\.\d+)?)?")
 SHELLS = {"sh", "bash", "zsh", "dash", "ksh"}
-SEPARADORES = set(";&|()`\n")
 RE_UUID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
 RE_UUID_NO_FIM = re.compile(r"([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\.jsonl(?:\.zst)?$")
 RE_CONVERSA = re.compile(r"[A-Za-z0-9._:-]{1,200}")
@@ -205,6 +206,7 @@ TEXTOS = {
         "motivo_assunto": "linha de assunto ausente em conversa_simplificada",
         "motivo_sem_paragrafo": "conversa_simplificada sem parágrafo depois da linha de assunto",
         "motivo_assunto_repetido": "conversa_simplificada com mais de 1 linha de assunto",
+        "motivo_assunto_reservado": "o assunto \"sem conteúdo novo relevante\" só vale com nada_relevante verdadeiro",
         "motivo_paragrafo_origem": ("parágrafo de conversa_simplificada sem só mensagens de origem entre parênteses no "
                                     "fim: {inicio}"),
         "regra_origem": "a origem de um item novo ou de uma mudança é uma mensagem de {inicio} a {fim} ou um item existente",
@@ -322,6 +324,7 @@ TEXTOS = {
         "motivo_assunto": "subject line missing in conversa_simplificada",
         "motivo_sem_paragrafo": "conversa_simplificada without a paragraph after the subject line",
         "motivo_assunto_repetido": "conversa_simplificada with more than 1 subject line",
+        "motivo_assunto_reservado": "the subject \"no relevant new content\" is only valid with nada_relevante true",
         "motivo_paragrafo_origem": ("paragraph of conversa_simplificada without only source messages in parentheses at "
                                     "the end: {inicio}"),
         "regra_origem": "the source of a new item or a change is a message between {inicio} and {fim}, a range written as \"{inicio} a {fim}\", or an existing item",
@@ -625,23 +628,44 @@ def linhas_do_registro(*nomes):
 class Trava:
     """Trava `flock` na pasta de dados (C07, C14), com espera máxima em segundos."""
 
-    def __init__(self, nome, espera_maxima=0.0):
+    def __init__(self, nome, espera_maxima=0.0, antiga=None):
         self.caminho = subpasta("travas") / (nome + ".lock")
+        # O nome que a mesma trava tinha até a 3.3.0. As 2 valem juntas, para um processo da versão anterior que ainda
+        # esteja rodando durante a atualização não entrar na mesma região (C14). A trava antiga é presa em modo
+        # compartilhado: ela exclui a versão anterior, que a prende em modo exclusivo, e não exclui outra trava nova
+        # com o mesmo nome antigo, como a da mesma conversa em outra ferramenta.
+        self.antiga = subpasta("travas") / (antiga + ".lock") if antiga and antiga != nome else None
         self.espera_maxima = espera_maxima
         self.arquivo = None
+        self.arquivo_antigo = None
 
     def tentar(self):
         """True com a trava; False quando outro processo a tem. Outro erro, como a falta do serviço de travas, sobe,
         para não virar espera sem fim."""
-        self.arquivo = self.caminho.open("a+")
-        try:
-            fcntl.flock(self.arquivo.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-            return True
-        except OSError as erro:
-            self.arquivo.close()
-            self.arquivo = None
-            if erro.errno in (errno.EAGAIN, errno.EWOULDBLOCK, errno.EACCES, errno.EINTR):
+        self.arquivo = self.prender(self.caminho)
+        if self.arquivo is None:
+            return False
+        if self.antiga is not None:
+            try:
+                self.arquivo_antigo = self.prender(self.antiga, fcntl.LOCK_SH)
+            except OSError:
+                self.soltar()
+                raise
+            if self.arquivo_antigo is None:
+                self.soltar()
                 return False
+        return True
+
+    @staticmethod
+    def prender(caminho, modo=fcntl.LOCK_EX):
+        arquivo = caminho.open("a+")
+        try:
+            fcntl.flock(arquivo.fileno(), modo | fcntl.LOCK_NB)
+            return arquivo
+        except OSError as erro:
+            arquivo.close()
+            if erro.errno in (errno.EAGAIN, errno.EWOULDBLOCK, errno.EACCES, errno.EINTR):
+                return None
             raise
 
     def __enter__(self):
@@ -654,12 +678,16 @@ class Trava:
             time.sleep(PAUSA_DA_TRAVA)
 
     def soltar(self):
-        if self.arquivo:
-            try:
-                fcntl.flock(self.arquivo.fileno(), fcntl.LOCK_UN)
-            finally:
-                self.arquivo.close()
-                self.arquivo = None
+        for nome in ("arquivo_antigo", "arquivo"):
+            arquivo = getattr(self, nome)
+            if arquivo:
+                setattr(self, nome, None)
+                try:
+                    fcntl.flock(arquivo.fileno(), fcntl.LOCK_UN)
+                except OSError:
+                    pass  # Fechar o arquivo também solta a trava.
+                finally:
+                    arquivo.close()
 
     def __exit__(self, *_):
         self.soltar()
@@ -692,7 +720,16 @@ def trava_da_pasta(pasta_doc):
     sem_link(pasta_doc)
     sem_link(Path(pasta_doc) / T["conversas"])
     nome = "pasta-" + hashlib.sha256(identidade_da_pasta(pasta_doc).encode("utf-8")).hexdigest()
-    return Trava(nome, ESPERA_DA_TRAVA)
+    antiga = "pasta-" + hashlib.sha256(os.path.realpath(str(pasta_doc)).encode("utf-8")).hexdigest()
+    return Trava(nome, ESPERA_DA_TRAVA, antiga)
+
+
+def mesma_pasta(a, b):
+    """Os 2 caminhos levam à mesma pasta, também com outra caixa ou outra forma Unicode do nome."""
+    try:
+        return os.path.samefile(str(a), str(b))
+    except OSError:
+        return os.path.realpath(str(a)) == os.path.realpath(str(b))
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -1031,66 +1068,226 @@ def alvo_da_ferramenta(entrada):
     return ""
 
 
-RE_HEREDOC = re.compile(r"(?<!<)<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")
+ESPACOS_DO_SHELL = " \t\r"
+FIM_DE_COMANDO = ";&|()`"
+# Palavras que vêm antes de um comando sem mudar o que ele roda.
+ANTES_DO_COMANDO = {"{", "}", "!", "if", "then", "else", "elif", "do", "while", "until", "time", "exec", "command", "nohup"}
+OPCOES_COM_VALOR = {"-o", "+o", "-O", "+O", "--rcfile", "--init-file"}
+OPCOES_DO_ENV_COM_VALOR = {"-u", "--unset", "-C", "--chdir"}
 
 
-def sem_heredocs(texto):
-    """O texto de shell sem a barra que continua a linha e sem o corpo dos heredocs, que é dado de um comando, e não
-    comando: o arquivo escrito com `cat <<'EOF'` que cita o pedido não é pedido (C09)."""
-    saida, fim = [], None
-    for linha in texto.replace("\\\n", " ").split("\n"):
-        if fim is not None:
-            if linha.strip() == fim:
-                fim = None
-            continue
-        saida.append(linha)
-        m = RE_HEREDOC.search(linha)
-        if m:
-            fim = m.group(2)
-    return "\n".join(saida)
+def comandos_simples(texto):
+    """As palavras de cada comando simples de um texto de shell, como o shell as lê (C09). As aspas e a barra tiram o
+    sentido especial do caractere. Fora das aspas, `;`, `&`, `|`, parênteses, crase e quebra de linha separam os
+    comandos, `#` no começo de uma palavra abre um comentário até o fim da linha, e a barra no fim da linha junta as 2
+    linhas. O alvo de um redirecionamento e o corpo de um heredoc não são palavras do comando, a substituição de
+    comando dentro de aspas duplas é lida como outro texto de shell, e a conta aritmética não é comando. Com aspas que
+    não fecham ou redirecionamento sem alvo, valem só os comandos das linhas anteriores, que são os que o shell roda
+    antes do erro de sintaxe. O leitor decide pela sintaxe e supõe um comando válido: não avalia condições nem expande
+    variáveis (C09)."""
+    comandos, palavras, heredocs = [], [], []
+    palavra, crua, espera, invalido, linha = None, True, None, False, 0
+    i, n, cifrao = 0, len(texto), -2
 
+    def fecha_palavra():
+        nonlocal palavra, crua, espera
+        if palavra is not None:
+            if espera is None:
+                palavras.append(palavra)
+            elif espera != "alvo":
+                heredocs.append((palavra, espera == "heredoc-"))
+            espera = None
+        palavra, crua = None, True
 
-def comandos_simples(texto, profundidade=0):
-    """As palavras de cada comando simples de um texto de shell (C09), ou None quando as aspas não fecham."""
-    import shlex
-    try:
-        leitor = shlex.shlex(sem_heredocs(texto), posix=True, punctuation_chars=";&|()`\n")
-        leitor.whitespace = " \t\r"
-        leitor.whitespace_split = True
-        palavras = list(leitor)
-    except ValueError:
-        return None
-    comandos, atual = [], []
-    for palavra in palavras:
-        if palavra and set(palavra) <= SEPARADORES:
-            if atual:
-                comandos.append(atual)
-            atual = []
+    def fecha_comando():
+        nonlocal espera, invalido
+        fecha_palavra()
+        # O redirecionamento sem alvo é erro de sintaxe: o shell não roda nada dessa linha.
+        invalido, espera = invalido or espera is not None, None
+        if palavras:
+            comandos.append(list(palavras))
+            del palavras[:]
+
+    while i < n:
+        c = texto[i]
+        if c == "\\":
+            if texto[i + 1:i + 2] == "\n":
+                i += 2
+                continue
+            palavra, crua = (palavra or "") + (texto[i + 1:i + 2] or "\\"), False
+            i += 2
+        elif c == "'" and cifrao == i - 1:
+            # Aspas `$'...'`: a barra escapa o caractere seguinte, e o cifrão não entra na palavra.
+            partes, j = [], i + 1
+            while j < n and texto[j] != "'":
+                if texto[j] == "\\" and j + 1 < n:
+                    partes.append({"n": "\n", "t": "\t", "r": "\r"}.get(texto[j + 1], texto[j + 1]))
+                    j += 2
+                else:
+                    partes.append(texto[j])
+                    j += 1
+            if j >= n:
+                return comandos[:linha]
+            palavra, crua = palavra[:-1] + "".join(partes), False
+            i = j + 1
+        elif c == "'":
+            fim = texto.find("'", i + 1)
+            if fim < 0:
+                return comandos[:linha]
+            palavra, crua = (palavra or "") + texto[i + 1:fim], False
+            i = fim + 1
+        elif c == '"':
+            if cifrao == i - 1:
+                palavra = palavra[:-1]  # Aspas `$"..."`: o cifrão não entra na palavra.
+            partes, j = [], i + 1
+            while j < n and texto[j] != '"':
+                if texto[j] == "\\" and texto[j + 1:j + 2] in ('"', "\\", "$", "`", "\n"):
+                    partes.append("" if texto[j + 1] == "\n" else texto[j + 1])
+                    j += 2
+                elif texto.startswith("$((", j) and fim_da_aritmetica(texto, j + 1):
+                    fim = fim_da_aritmetica(texto, j + 1)
+                    comandos.extend(comandos_simples('"' + texto[j + 3:fim - 2].replace('"', "") + '"')[:-1])
+                    j = fim
+                elif texto.startswith("$(", j) or texto[j] == "`":
+                    # A substituição de comando roda também dentro das aspas duplas.
+                    fim = fim_da_substituicao(texto, j)
+                    if fim is None:
+                        return comandos[:linha]
+                    comandos.extend(comandos_simples(texto[j + (2 if texto[j] == "$" else 1):fim]))
+                    j = fim + 1
+                else:
+                    partes.append(texto[j])
+                    j += 1
+            if j >= n:
+                return comandos[:linha]
+            palavra, crua = (palavra or "") + "".join(partes), False
+            i = j + 1
+        elif c in ESPACOS_DO_SHELL:
+            fecha_palavra()
+            i += 1
+        elif c == "\n":
+            fecha_comando()
+            if invalido:
+                return comandos[:linha]
+            linha = len(comandos)
+            i += 1
+            for delimitador, sem_tabs in heredocs:
+                while i < n:
+                    fim = texto.find("\n", i)
+                    fim = n if fim < 0 else fim
+                    corpo = texto[i:fim]
+                    i = min(n, fim + 1)
+                    if (corpo.lstrip("\t") if sem_tabs else corpo) == delimitador:
+                        break
+            heredocs = []
+        elif c == "#" and palavra is None:
+            fim = texto.find("\n", i)
+            i = n if fim < 0 else fim
+        elif c in "<>":
+            if palavra is not None and crua and palavra.isdigit():
+                palavra = None  # O número do descritor, como em `2>erro`.
+            fecha_palavra()
+            if texto.startswith("<<<", i):
+                espera, i = "alvo", i + 3
+            elif texto.startswith("<<-", i):
+                espera, i = "heredoc-", i + 3
+            elif texto.startswith("<<", i):
+                espera, i = "heredoc", i + 2
+            else:
+                espera, i = "alvo", i + 1
+                while i < n and texto[i] in "<>&|":
+                    i += 1
+                if texto[i:i + 1] == "(":
+                    espera = None  # Substituição de processo, como em `<(comando)`.
+        elif texto.startswith("((", i) and fim_da_aritmetica(texto, i):
+            # Conta aritmética, como em `$((1 + 2))` e em `((i++))`: o texto dela não é comando, mas a substituição de
+            # comando dentro dela roda, como dentro de aspas duplas.
+            fim = fim_da_aritmetica(texto, i)
+            comandos.extend(comandos_simples('"' + texto[i + 2:fim - 2].replace('"', "") + '"')[:-1])
+            i = fim
+        elif c in FIM_DE_COMANDO:
+            fecha_comando()
+            i += 1
         else:
-            atual.append(palavra)
-    if atual:
-        comandos.append(atual)
-    saida = []
-    for palavras in comandos:
-        saida.append(palavras)
-        # O texto de `sh -c` e de `bash -lc` é outro comando de shell.
-        if profundidade < 3 and palavras and os.path.basename(palavras[0]) in SHELLS:
-            for i, palavra in enumerate(palavras[1:-1], 1):
-                if re.fullmatch(r"-[a-z]*c[a-z]*", palavra):
-                    saida += comandos_simples(palavras[i + 1], profundidade + 1) or []
-                    break
-    return saida
+            if c == "$":
+                cifrao = i
+            palavra = (palavra or "") + c
+            i += 1
+    fecha_comando()
+    return comandos[:linha] if invalido else comandos
 
 
-def pedido_das_palavras(palavras):
-    """O código do pedido nas palavras de 1 comando simples, como em `codigo_do_pedido`, ou None."""
+def fim_da_aritmetica(texto, inicio):
+    """A posição depois do `))` que fecha a conta aritmética aberta pelo `((` de `inicio`, ou None quando o texto não é
+    uma conta. Como no bash, é conta quando o `)` que fecha o 2º parêntese vem seguido de outro `)`; senão, são 2
+    subshells, como em `((a); (b))`."""
+    fim = fim_da_substituicao(texto, inicio)
+    return fim + 2 if fim is not None and texto[fim + 1:fim + 2] == ")" else None
+
+
+def fim_da_substituicao(texto, inicio):
+    """A posição do `)` que fecha o `$(` aberto em `inicio`, ou da crase que fecha a crase, ou None. As aspas e a
+    barra dentro da substituição protegem os parênteses."""
+    if texto[inicio] == "`":
+        i = inicio + 1
+        while i < len(texto) and texto[i] != "`":
+            i += 2 if texto[i] == "\\" else 1
+        return i if i < len(texto) else None
+    aberto, i = 0, inicio + 1
+    while i < len(texto):
+        c = texto[i]
+        if c == "\\":
+            i += 1
+        elif c == '"' or (c == "'" and texto[i - 1] == "$"):
+            # Aspas duplas e aspas `$'...'`: a barra escapa o caractere seguinte, e a substituição de comando dentro
+            # das aspas duplas tem as aspas e os parênteses dela.
+            i += 1
+            while i < len(texto) and texto[i] != c:
+                if texto[i] == "\\":
+                    i += 2
+                elif c == '"' and (texto.startswith("$(", i) or texto[i] == "`"):
+                    i = fim_da_substituicao(texto, i)
+                    if i is None:
+                        return None
+                    i += 1
+                else:
+                    i += 1
+            if i >= len(texto):
+                return None
+        elif c == "'":
+            i = texto.find("'", i + 1)
+            if i < 0:
+                return None
+        elif c == "(":
+            aberto += 1
+        elif c == ")":
+            aberto -= 1
+            if aberto == 0:
+                return i
+        i += 1
+    return None
+
+
+def pedido_das_palavras(palavras, profundidade=0):
+    """O código do pedido nas palavras de 1 comando, como em `codigo_do_pedido`, ou None. Antes do programa podem vir
+    variáveis de ambiente, `env` e o Python com as opções dele; o texto de `-c` de um shell é outro texto de comando."""
     i = 0
-    while i < len(palavras) and RE_VARIAVEL.match(palavras[i]):
+    while i < len(palavras) and (RE_VARIAVEL.match(palavras[i]) or palavras[i] in ANTES_DO_COMANDO):
         i += 1
     if i < len(palavras) and os.path.basename(palavras[i]) == "env":
         i += 1
         while i < len(palavras) and (RE_VARIAVEL.match(palavras[i]) or palavras[i].startswith("-")):
-            i += 1
+            i += 2 if palavras[i] in OPCOES_DO_ENV_COM_VALOR else 1
+    if i < len(palavras) and palavras[i] == "timeout":
+        # `timeout [opções] <duração> <comando>`.
+        i += 1
+        while i < len(palavras) and palavras[i].startswith("-"):
+            i += 2 if palavras[i] in ("-s", "-k") else 1
+        i += 1
+    if i < len(palavras) and os.path.basename(palavras[i]) in SHELLS:
+        return pedido_do_shell(palavras[i + 1:], profundidade)
+    if i < len(palavras) and palavras[i] == "eval" and profundidade < 3:
+        return pedido_do_texto(" ".join(palavras[i + 1:]), profundidade + 1)
     if i < len(palavras) and RE_PYTHON.fullmatch(os.path.basename(palavras[i])):
         i += 1
         while i < len(palavras) and palavras[i].startswith("-") and palavras[i] not in ("-c", "-m"):
@@ -1106,26 +1303,40 @@ def pedido_das_palavras(palavras):
     return ""
 
 
+def pedido_do_shell(argumentos, profundidade):
+    """O pedido no texto de comando de um shell chamado com `-c`, em qualquer posição entre as opções: o texto é o 1º
+    argumento que não é opção."""
+    tem_c, i = False, 0
+    while i < len(argumentos) and len(argumentos[i]) > 1 and argumentos[i][0] in "-+":
+        opcao = argumentos[i]
+        if opcao == "--":
+            i += 1
+            break
+        if opcao[0] == "-" and not opcao.startswith("--") and "c" in opcao:
+            tem_c = True
+        i += 2 if opcao in OPCOES_COM_VALOR else 1
+    if not tem_c or i >= len(argumentos) or profundidade >= 3:
+        return None
+    return pedido_do_texto(argumentos[i], profundidade + 1)
+
+
+def pedido_do_texto(texto, profundidade=0):
+    """O código do 1º pedido de um texto de shell, ou None."""
+    if PROGRAMA not in texto.replace("\\\n", ""):
+        return None
+    for palavras in comandos_simples(texto):
+        codigo = pedido_das_palavras(palavras, profundidade)
+        if codigo is not None:
+            return codigo
+    return None
+
+
 def codigo_do_pedido(comando):
     """None quando o comando não é o pedido de C09; "" para a própria conversa; senão o código de --conversa. O
     comando vem em texto de shell ou em lista de argumentos, como no Codex."""
     if isinstance(comando, list):
-        if not all(isinstance(p, str) for p in comando):
-            return None
-        comandos = [comando]
-        if len(comando) >= 3 and os.path.basename(comando[0]) in SHELLS and re.fullmatch(r"-[a-z]*c[a-z]*", comando[1]):
-            comandos += comandos_simples(comando[2]) or []
-    elif isinstance(comando, str) and PROGRAMA in comando:
-        comandos = comandos_simples(comando)
-        if comandos is None:
-            return None
-    else:
-        return None
-    for palavras in comandos:
-        codigo = pedido_das_palavras(palavras)
-        if codigo is not None:
-            return codigo
-    return None
+        return pedido_das_palavras(comando) if all(isinstance(p, str) for p in comando) else None
+    return pedido_do_texto(comando) if isinstance(comando, str) else None
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -1133,7 +1344,9 @@ def codigo_do_pedido(comando):
 # ---------------------------------------------------------------------------------------------------------------------
 INICIO_DE_CHAVE = re.compile(r"-----BEGIN [^-]*PRIVATE KEY(?: BLOCK)?-----")
 FIM_DE_CHAVE = re.compile(r"-----END [^-]*PRIVATE KEY(?: BLOCK)?-----")
-CAMPO_SENSIVEL = re.compile(r"(?i)(?<![a-z0-9_.-])(?:(?<!\\)(\\*[\"']))?([a-z0-9_.-]+)(\\*[\"'])?\s*[:=]\s*")
+# O nome do campo, com aspas ou não, a marca de Markdown que fecha o rótulo antes do separador, quando o negrito
+# termina antes dos dois-pontos, e o separador.
+CAMPO_SENSIVEL = re.compile(r"(?i)(?<![a-z0-9_.-])(?:(?<!\\)(\\*[\"']))?([a-z0-9_.-]+)(\\*[\"'])?([*~`]*)\s*[:=]\s*")
 PALAVRAS_SENSIVEIS = {"password", "passwd", "senha", "secret", "credential", "credencial", "apikey", "accesskey", "privatekey"}
 DONOS_DE_CHAVE = {"api", "access", "private", "secret"}
 ASPAS_DO_VALOR = re.compile(r"(\\*)([\"'])")
@@ -1149,8 +1362,10 @@ CHAVE_COM_PREFIXO = re.compile(r"(?i)(?:\b|(?<=\\[nrt]))(?:(?:sk|ghp|github_pat|
                                r"|hf_[A-Za-z0-9]{30,}|npm_[A-Za-z0-9]{36,})")
 # Rótulo em negrito com o valor na mesma linha: o nome do campo, os dois-pontos e a marca, e o valor depois de espaço.
 # Sem valor na linha, o rótulo é um título.
-VALOR_DEPOIS_DA_MARCA = re.compile(r"[*_~`]+[ \t]+([^\s,;}\]]+)")
-ROTULO_SO_COM_O_CAMPO = re.compile(r"(?:^|\s)[*_~`]+$")
+MARCA_DEPOIS_DO_CAMPO = re.compile(r"[*_~`]+[ \t]*")
+ROTULO_SO_COM_O_CAMPO = re.compile(r"(?:^|[^\w*_~`])[*_~`]+$")
+# Aspas curvas e crases: o valor entre elas vai inteiro, como o valor entre aspas retas.
+ASPAS_CURVAS = {"“": "”", "‘": "’", "«": "»", "`": "`"}
 # O endereço de webhook do Slack é a própria credencial; o nome do serviço fica.
 WEBHOOK_DO_SLACK = re.compile(r"(?i)(hooks\.slack\.com/(?:services|workflows|triggers)/)[A-Za-z0-9/_-]+")
 OPCAO_COM_SEGREDO = re.compile(r"(?i)(?:(?<![\w-])|(?<=\\[nrt]))--?(?:password|passwd|pass|token|secret|api[-_]?key)\s+(?!-)")
@@ -1160,6 +1375,16 @@ INICIO_DO_JWT = re.compile(r"(?<![A-Za-z0-9_-])[A-Za-z0-9_-]+\.")
 RESTO_DO_JWT = re.compile(r"[A-Za-z0-9_.-]*[A-Za-z0-9_-]")
 IMPRESSAO_DIGITAL = re.compile(r"(?i)(?:sha256|sha1|md5):$")
 HEX_OU_UUID = re.compile(r"[0-9a-fA-F]+|[A-Za-z]{1,12}[0-9a-fA-F]{32,}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+
+
+def fim_das_aspas_curvas(texto, inicio):
+    """A posição da aspa curva ou da crase que fecha a aberta em `inicio`, na mesma linha, ou None. A crase só abre um
+    valor quando o texto dele vem colado nela."""
+    fecha = ASPAS_CURVAS.get(texto[inicio:inicio + 1])
+    if fecha == "`" and texto[inicio + 1:inicio + 2] in ("", " ", "\t", "\n", "`"):
+        return None
+    fim = texto.find(fecha, inicio + 1) if fecha else -1
+    return fim if fim > 0 and "\n" not in texto[inicio:fim] else None
 
 
 def parece_aleatorio(token):
@@ -1263,28 +1488,30 @@ def ocultar(texto):
         escapado = texto[chave.start(2) - 1:chave.start(2)] == "\\"
         if chave.start() < posicao or not (nome_sensivel(nome) or escapado and nome_sensivel(nome[1:])):
             continue
-        aspas = ASPAS_DO_VALOR.match(texto, chave.end())
+        # O rótulo em negrito que é só o nome do campo tem o valor depois da marca, na mesma linha. O título em negrito
+        # que só termina no nome do campo, com outras palavras antes dele, não é rótulo (caso B2).
+        # O sublinhado duplo que abre o rótulo vem junto do nome do campo.
+        so_o_campo = ROTULO_SO_COM_O_CAMPO.search(texto, 0, chave.start(2) + len(nome) - len(nome.lstrip("_")))
+        if chave.group(4) and not so_o_campo:
+            # O título em negrito fechado antes dos dois-pontos, com outras palavras antes do campo.
+            continue
+        marca = MARCA_DEPOIS_DO_CAMPO.match(texto, chave.end())
+        rotulo = marca and so_o_campo
+        inicio = marca.end() if rotulo else chave.end()
+        aspas = ASPAS_DO_VALOR.match(texto, inicio)
+        curvas = fim_das_aspas_curvas(texto, inicio)
         if aspas:
+            # O valor entre aspas vai inteiro, com os espaços dele.
             partes.append(texto[posicao:aspas.end()] + T["oculto"])
             posicao = fim_do_valor(texto, aspas.end(), len(aspas.group(1)), aspas.group(2))
-            continue
-        sem_aspas = VALOR_SEM_ASPAS.match(texto, chave.end())
-        if sem_aspas and not MARCA_DE_MARKDOWN.fullmatch(sem_aspas.group(0)):
-            partes.append(texto[posicao:chave.end()] + T["oculto"])
-            posicao = sem_aspas.end()
-        elif sem_aspas and ROTULO_SO_COM_O_CAMPO.search(texto, 0, chave.start(2)):
-            # O rótulo em negrito que é só o nome do campo tem o valor na mesma linha. O título em negrito que só
-            # termina no nome do campo, com outras palavras antes dele, fica (caso B2).
-            marca = re.match(r"[*_~`]+[ \t]+", texto[chave.end():])
-            aspas = ASPAS_DO_VALOR.match(texto, chave.end() + marca.end()) if marca else None
-            valor = VALOR_DEPOIS_DA_MARCA.match(texto, chave.end())
-            if aspas:
-                # O valor entre aspas depois do rótulo vai inteiro, como o valor entre aspas logo depois do campo.
-                partes.append(texto[posicao:aspas.end()] + T["oculto"])
-                posicao = fim_do_valor(texto, aspas.end(), len(aspas.group(1)), aspas.group(2))
-            elif valor:
-                partes.append(texto[posicao:valor.start(1)] + T["oculto"])
-                posicao = valor.end(1)
+        elif curvas:
+            partes.append(texto[posicao:inicio + 1] + T["oculto"])
+            posicao = curvas
+        else:
+            sem_aspas = VALOR_SEM_ASPAS.match(texto, inicio)
+            if sem_aspas and not MARCA_DE_MARKDOWN.fullmatch(sem_aspas.group(0)):
+                partes.append(texto[posicao:inicio] + T["oculto"])
+                posicao = sem_aspas.end()
     texto = "".join(partes) + texto[posicao:]
     texto = CHAVE_COM_PREFIXO.sub(T["oculto"], texto)
     texto = WEBHOOK_DO_SLACK.sub(lambda m: m.group(1) + T["oculto"], texto)
@@ -1317,6 +1544,11 @@ def chave_da_conversa(superficie, conversa):
     """Nome das travas e dos diários de 1 conversa: a superfície e o identificador, porque o mesmo identificador em 2
     ferramentas são 2 conversas (C05)."""
     return f"{superficie}-{nome_seguro(conversa)}"
+
+
+def trava_da_conversa(tipo, superficie, conversa, espera=0.0):
+    """A trava de verificação, de rodada ou de parada de 1 conversa (C14)."""
+    return Trava(f"{tipo}-{chave_da_conversa(superficie, conversa)}", espera, f"{tipo}-{nome_seguro(conversa)}")
 
 
 def caminho_do_estado(conversa, superficie):
@@ -1588,6 +1820,9 @@ def copiar(ctx):
                 pasta = Path(ctx.pasta_doc) / T["conversas"] / (hora_local(novas[0]["hora"]).strftime("%Y-%m-%d") + "-" + ctx.codigo)
                 sem_link(pasta)
                 pasta.mkdir(exist_ok=True)
+            else:
+                # A espera pela trava pode levar minutos: a pasta é conferida de novo antes da gravação (R03).
+                sem_link(pasta)
             doc2 = Documento2(pasta / T["d2"])
             texto = doc2.bruto
             if not texto:
@@ -1774,6 +2009,9 @@ def problemas_do_documento_3(texto):
     if not texto.strip():
         return problemas
     paragrafos = paragrafos_do_documento_3(texto)
+    if paragrafos[0].rstrip("*. ").casefold() == (T["assunto"] + T["sem_conteudo_assunto"]).casefold():
+        # O assunto fixo da rodada sem conteúdo novo é o que a retomada usa para estender a cobertura (R61).
+        problemas.append(T["motivo_assunto_reservado"])
     if len(paragrafos) < 2:
         problemas.append(T["motivo_sem_paragrafo"])
     seguintes = paragrafos[1:]
@@ -1790,6 +2028,13 @@ def cita(texto, identificador):
     return bool(identificador) and bool(re.search(rf"(?<![A-Za-z0-9-]){re.escape(identificador)}(?![A-Za-z0-9-])", texto))
 
 
+def substitui_por_si(tipo, situacao, identificador):
+    """A situação diz que o item foi substituído por ele mesmo. A citação do próprio item em outra situação, como o
+    motivo de um encerramento, vale (R40, Anexo E)."""
+    prefixos = T["situacoes"].get(tipo) or []
+    return len(prefixos) == 3 and situacao.startswith(prefixos[1]) and cita(situacao[len(prefixos[1]):], identificador)
+
+
 def problemas_de_origem(resposta, mensagens_validas, itens_existentes, refs):
     """R35: a origem de um item novo tem ao menos 1 mensagem do trecho novo e não cita o próprio item, e cada origem
     é uma mensagem do trecho novo, um item existente ou outro item novo."""
@@ -1804,7 +2049,7 @@ def problemas_de_origem(resposta, mensagens_validas, itens_existentes, refs):
         if item["ref"] in origens:
             problemas.append(T["motivo_origem"].format(origem=item["ref"]))
         # Um item novo não é substituído por ele mesmo.
-        if cita(item["situacao"], item["ref"]):
+        if substitui_por_si(item["tipo"], item["situacao"], item["ref"]):
             problemas.append(T["motivo_situacao"].format(situacao=item["situacao"]))
         if not any(origem_valida(o, mensagens_validas, set(), set()) for o in origens):
             problemas.append(T["motivo_origem_sem_mensagem"].format(ref=item["ref"]))
@@ -1841,7 +2086,7 @@ def validar_resposta(resposta, mensagens_validas, itens_existentes, mensagens_ex
         if alvo in itens_existentes:
             m = RE_ID_ITEM.match(alvo)
             tipo = m.group(1) if m else None
-        if (tipo and not situacao_permitida(tipo, mudanca["situacao"])) or cita(mudanca["situacao"], alvo):
+        if tipo and (not situacao_permitida(tipo, mudanca["situacao"]) or substitui_por_si(tipo, mudanca["situacao"], alvo)):
             # A situação nova segue a gramática do tipo, e o item não é substituído por ele mesmo.
             problemas.append(T["motivo_situacao"].format(situacao=mudanca["situacao"]))
     if not resposta["nada_relevante"]:
@@ -2073,8 +2318,13 @@ def gravar_itens(pasta_doc, codigo, resposta, intervalo, mapa):
             if item["tipo"] != tipo or f"### {item_id}\n" in texto:
                 continue
             origem = [substituir_refs(o, mapa) for o in item["origem"]]
+            situacao = substituir_refs(item["situacao"], mapa)
+            if substitui_por_si(tipo, situacao, item_id):
+                # 2 itens novos de mesmo texto ficam com 1 identificador só (R42): o item não é substituído por ele
+                # mesmo e nasce com a situação inicial.
+                situacao = T["situacoes"][tipo][0]
             bloco = texto_do_item(item_id, tipo, substituir_refs(item["texto"].strip(), mapa), origem,
-                                  substituir_refs(item["situacao"], mapa), intervalo,
+                                  situacao, intervalo,
                                   substituir_refs(item["recomendacao"], mapa), substituir_refs(item["depende_de"], mapa))
             texto = texto + ("" if texto.endswith("\n") else "\n") + "\n" + bloco
             acrescentou = True
@@ -2082,15 +2332,30 @@ def gravar_itens(pasta_doc, codigo, resposta, intervalo, mapa):
             gravar_atomico(caminho, texto)
 
 
-def aplicar_mudancas(pasta_doc, resposta, mapa):
-    """Aplica as mudanças de situação (R36). Devolve os identificadores inexistentes."""
+def situacoes_dos_alvos(pasta_doc, resposta, mapa):
+    """A situação atual de cada item que a resposta muda, para o diário (R47)."""
+    docs, saida = documentos_da_pasta(pasta_doc), {}
+    for mudanca in resposta["mudancas"]:
+        alvo = substituir_refs(mudanca["id"].strip(), mapa)
+        tipo = RE_ID_ITEM.fullmatch(alvo)
+        bloco = dict(blocos_de_itens(ler(docs[tipo.group(1)]))).get(alvo) if tipo else None
+        if bloco is not None:
+            saida[alvo] = situacao_do_bloco(bloco)
+    return saida
+
+
+def aplicar_mudancas(pasta_doc, resposta, mapa, antes=None):
+    """Aplica as mudanças de situação (R36). Devolve os identificadores inexistentes. Com `antes`, as situações que os
+    itens tinham quando a resposta chegou, a mudança só vale para o item que segue nessa situação: na recuperação, o
+    item já mudado por esta rodada ou mudado depois por outra fica como está (R47)."""
     inexistentes = []
     docs = documentos_da_pasta(pasta_doc)
     for mudanca in resposta["mudancas"]:
         alvo = substituir_refs(mudanca["id"].strip(), mapa)
-        if re.search(rf"(?<![A-Za-z0-9-]){re.escape(alvo)}(?![A-Za-z0-9-])", substituir_refs(mudanca["situacao"], mapa)):
-            continue
         tipo = RE_ID_ITEM.fullmatch(alvo)
+        situacao = substituir_refs(mudanca["situacao"].strip(), mapa)
+        if tipo and substitui_por_si(tipo.group(1), situacao, alvo):
+            continue
         texto = ler(docs[tipo.group(1)]) if tipo else ""
         inicio = texto.find(f"### {alvo}\n")
         if inicio < 0:
@@ -2098,7 +2363,8 @@ def aplicar_mudancas(pasta_doc, resposta, mapa):
             continue
         fim = texto.find("\n### ", inicio + 1)
         fim = len(texto) if fim < 0 else fim
-        situacao = substituir_refs(mudanca["situacao"].strip(), mapa)
+        if isinstance(antes, dict) and alvo in antes and situacao_do_bloco(texto[inicio:fim]) != antes[alvo]:
+            continue
         if not situacao_permitida(tipo.group(1), situacao):
             raise Falha(T["motivo_situacao"].format(situacao=situacao))
         origens = [substituir_refs(o, mapa).strip() for o in mudanca["origem"]]
@@ -2291,13 +2557,22 @@ def chamar_redator(ctx, entrada):
         shutil.rmtree(arquivos, ignore_errors=True)
 
 
-ESCAPE_UNICODE = re.compile(r"\\u([0-9a-fA-F]{4})")
+# Escapes do JSON que escondem um valor da ocultação: `\\uXXXX`, o par de `\\uXXXX` de um caractere fora do plano básico e
+# a barra escapada (`\\/`), também com mais barras antes, como no JSON dentro de outro JSON.
+ESCAPE_DO_JSON = re.compile(r"\\+u([dD][89abAB][0-9a-fA-F]{2})\\+u([dD][c-fC-F][0-9a-fA-F]{2})|\\+u([0-9a-fA-F]{4})|\\+/")
 
 
 def json_legivel(texto):
-    """O texto com cada escape `\\uXXXX` trocado pelo caractere, também em JSON de várias linhas ou aninhado, para a
-    ocultação ver o valor como ele é (R23)."""
-    return ESCAPE_UNICODE.sub(lambda m: chr(int(m.group(1), 16)), texto)
+    """O texto com os escapes do JSON que escondem um valor trocados pelo caractere, também em JSON de várias linhas ou
+    aninhado, para a ocultação ver o valor como ele é (R23). A metade solta de um par fica como veio."""
+    def caractere(m):
+        if m.group(1):
+            return chr(0x10000 + ((int(m.group(1), 16) - 0xD800) << 10) + int(m.group(2), 16) - 0xDC00)
+        if m.group(3):
+            codigo = int(m.group(3), 16)
+            return m.group(0) if 0xD800 <= codigo <= 0xDFFF else chr(codigo)
+        return "/"
+    return ESCAPE_DO_JSON.sub(caractere, texto)
 
 
 def modelos_seguros(modelos):
@@ -2312,7 +2587,7 @@ def modelos_seguros(modelos):
 
 
 def guardar_saida(ctx, codigo, saida, erro):
-    """Saída bruta da rodada (glossário): `<pasta de dados>/saidas/<código>-<AAAAMMDD-HHMMSS>-<processo>.log`, com as
+    """Saída bruta da rodada (glossário): `<pasta de dados>/saidas/<código>-<AAAAMMDD-HHMMSS>-<processo>-<ordem>.log`, com as
     chamadas da rodada em sequência e com a ocultação de R23, porque o redator pode repetir um segredo da conversa. O
     arquivo nasce só para esta rodada, com modo 0600. A pasta guarda só as saídas mais recentes, para não crescer sem
     limite."""
@@ -2321,8 +2596,10 @@ def guardar_saida(ctx, codigo, saida, erro):
             pasta = subpasta("saidas")
             apagar_saidas_antigas(pasta)
             base = f"{nome_seguro(ctx.codigo)}-{agora().strftime('%Y%m%d-%H%M%S')}-{os.getpid()}"
-            for n in range(100):
-                caminho = pasta / (base + (f"-{n}" if n else "") + ".log")
+            for _ in range(100):
+                # O número de ordem não se repete no processo: o nome de uma saída que a rotação apagou não volta
+                # para outra rodada enquanto a 1ª ainda grava nele.
+                caminho = pasta / f"{base}-{next(ORDEM_DAS_SAIDAS)}.log"
                 try:
                     os.close(os.open(str(caminho), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
                 except FileExistsError:
@@ -2341,6 +2618,7 @@ def guardar_saida(ctx, codigo, saida, erro):
 
 
 SAIDA_ATIVA = 2 * 60 * 60
+ORDEM_DAS_SAIDAS = itertools.count(1)
 
 
 def apagar_saidas_antigas(pasta):
@@ -2425,25 +2703,35 @@ def marcar_diario(diario, **marcas):
         pass
 
 
-def gravar_rodada(ctx, pasta, resposta, a, b, mapa=None, diario=None, info=None, modelos_da_rodada=None):
+def gravar_rodada(ctx, pasta, resposta, a, b, mapa=None, diario=None, info=None, modelos_da_rodada=None, antes=None,
+                  ancoras=None, mudancas_feitas=None):
     """Grava uma resposta validada nos documentos 3 a 7, sob a trava da pasta. Repetível sem efeito duplo (R47). O
-    diário guarda a resposta, a origem dela (superfície, pasta física e idioma) e os modelos da rodada até ali."""
+    diário guarda a resposta, a origem dela (superfície, pasta física e idioma), os registros da 1ª e da última mensagem
+    do intervalo (`ancoras`), a situação que cada item mudado tinha antes (`antes`), a marca das mudanças de situação já
+    aplicadas (`mudancas_feitas`) e os modelos da rodada até ali. Na recuperação, as mudanças já aplicadas não voltam,
+    para não desfazer o que outra rodada mudou depois."""
     info = info or {}
     intervalo = intervalo_de(ctx.codigo, a, b)
     mapa = reservar_itens(ctx.pasta_doc, ctx.codigo, resposta, mapa)
     if diario is not None and not diario.exists():
+        antes = situacoes_dos_alvos(ctx.pasta_doc, resposta, mapa)
         gravar_atomico(diario, json.dumps({
             "resposta": resposta, "mapa": mapa, "modelos": info.get("modelos") or {},
             "modelos_da_rodada": modelos_da_rodada or info.get("modelos") or {},
             "executavel": info.get("executavel") or "", "tentativas": info.get("tentativas", ""),
             "superficie": ctx.superficie, "projeto": os.path.realpath(str(ctx.pasta_doc)), "idioma": idioma_atual(),
-            "concluido": False, "registrado": False}, ensure_ascii=False))
+            "ancoras": ancoras, "antes": antes, "concluido": False, "registrado": False}, ensure_ascii=False))
     sem_link(pasta)
     try:
         garantir_documentos_compartilhados(ctx.pasta_doc)
         gravar_documento_3(pasta, ctx.codigo, resposta, a, b, mapa)
         gravar_itens(ctx.pasta_doc, ctx.codigo, resposta, intervalo, mapa)
-        inexistentes = aplicar_mudancas(ctx.pasta_doc, resposta, mapa)
+        if isinstance(mudancas_feitas, list):
+            inexistentes = mudancas_feitas
+        else:
+            inexistentes = aplicar_mudancas(ctx.pasta_doc, resposta, mapa, antes)
+            if diario is not None:
+                marcar_diario(diario, mudancas_feitas=inexistentes)
         if not resposta["nada_relevante"] or not (pasta / T["d7"]).exists():
             gravar_documento_7(ctx, pasta, f"M{b}-{ctx.codigo}", resposta, mapa,
                                modelos_da_rodada or info.get("modelos") or {})
@@ -2454,28 +2742,60 @@ def gravar_rodada(ctx, pasta, resposta, a, b, mapa=None, diario=None, info=None,
     return inexistentes
 
 
+def diarios_da_conversa(ctx):
+    """(a, b, arquivo) de cada diário da conversa, em ordem. O diário gravado até a 3.3.0 tem só o identificador da
+    conversa no nome e não guarda a origem."""
+    achados = []
+    for prefixo in (chave_da_conversa(ctx.superficie, ctx.conversa), nome_seguro(ctx.conversa)):
+        for diario in subpasta("diarios").glob(prefixo + "-M*-M*.json"):
+            m = re.fullmatch(re.escape(prefixo) + r"-M(\d+)-M(\d+)\.json", diario.name)
+            if m:
+                achados.append((int(m.group(1)), int(m.group(2)), diario))
+    return sorted(set(achados), key=lambda x: (x[0], x[1], x[2].name))
+
+
+def diario_desta_conversa(ctx, pasta, valor, a, b):
+    """O diário vem desta conversa: a mesma superfície, a mesma pasta física, o mesmo idioma e os mesmos registros na
+    1ª e na última mensagem do intervalo no documento 2 (C05, R47). O diário gravado até a 3.3.0, sem a origem, vale
+    como valia naquela versão, para a atualização não deixar uma rodada interrompida pela metade."""
+    if "superficie" not in valor:
+        return True
+    if valor.get("superficie") != ctx.superficie or valor.get("idioma") != idioma_atual() \
+            or not mesma_pasta(valor.get("projeto") or "", ctx.pasta_doc):
+        return False
+    ancoras = valor.get("ancoras")
+    if not ancoras:
+        return True
+    mensagens = {m["n"]: m for m in Documento2(pasta / T["d2"]).mensagens()}
+    return a in mensagens and b in mensagens and [mensagens[a]["primeiro"], mensagens[b]["ultimo"]] == list(ancoras)
+
+
+def conclusao_registrada(ctx, a, b):
+    """O registro de rodadas já tem a conclusão da escrita que cobre o intervalo: a rodada que parou depois da linha
+    final e antes da marca no diário não ganha outra linha (R47)."""
+    for linha in linhas_do_registro("rodadas.jsonl"):
+        m = RE_INTERVALO.match(str(linha.get("intervalo") or ""))
+        if linha.get("conversa") == ctx.conversa and linha.get("etapa") == "escrita" \
+                and linha.get("resultado") in RESULTADOS["res_concluida"] and m and m.group(2) == ctx.codigo \
+                and int(m.group(1)) <= a and b <= int(m.group(3)):
+            return True
+    return False
+
+
 def reaplicar_diarios(ctx, pasta):
     """Conclui as rodadas interrompidas depois do diário (R47). Só a parte que não terminou volta aos documentos 3 a
-    7: a que já terminou não repete uma mudança de situação que outra rodada pode ter trocado depois. As partes ainda
-    sem a linha final ganham 1 linha só, com os modelos e as tentativas somados. O diário de outra pasta ou de outro
-    idioma não se aplica. Os diários ficam até o documento 1 ser reescrito, e quem chama os apaga depois dele."""
-    chave = chave_da_conversa(ctx.superficie, ctx.conversa)
-    apagar_diarios_sem_origem(ctx.conversa)
-    achados = []
-    for diario in subpasta("diarios").glob(chave + "-M*-M*.json"):
-        m = re.match(re.escape(chave) + r"-M(\d+)-M(\d+)\.json$", diario.name)
-        if m:
-            achados.append((int(m.group(1)), int(m.group(2)), diario))
+    7, e nela a mudança de situação só vale para o item que segue na situação de antes. As partes ainda sem a linha
+    final ganham 1 linha só, com os modelos e as tentativas somados. O diário de outra origem não se aplica e sai. Os
+    diários ficam até o documento 1 ser reescrito, e quem chama os apaga depois dele."""
     diarios, sem_registro = [], []
-    for a, b, diario in sorted(achados):
+    for a, b, diario in diarios_da_conversa(ctx):
         try:
             valor = json.loads(diario.read_text(encoding="utf-8"))
             resposta, mapa = valor["resposta"], valor["mapa"]
         except (OSError, ValueError, KeyError, TypeError):
             apagar_diarios([diario])
             continue
-        if valor.get("superficie") != ctx.superficie or valor.get("projeto") != os.path.realpath(str(ctx.pasta_doc)) \
-                or valor.get("idioma") != idioma_atual():
+        if not diario_desta_conversa(ctx, pasta, valor, a, b):
             apagar_diarios([diario])
             continue
         info = {"modelos": valor.get("modelos") or {}, "executavel": valor.get("executavel") or "",
@@ -2483,10 +2803,12 @@ def reaplicar_diarios(ctx, pasta):
         if not valor.get("concluido"):
             with trava_da_pasta(ctx.pasta_doc):
                 valor["inexistentes"] = gravar_rodada(ctx, pasta, resposta, a, b, mapa, info=info,
-                                                      modelos_da_rodada=valor.get("modelos_da_rodada"))
+                                                      modelos_da_rodada=valor.get("modelos_da_rodada"),
+                                                      antes=valor.get("antes"),
+                                                      mudancas_feitas=valor.get("mudancas_feitas"))
             marcar_diario(diario, concluido=True, inexistentes=valor["inexistentes"])
         diarios.append(diario)
-        if not valor.get("registrado"):
+        if not valor.get("registrado") and not conclusao_registrada(ctx, a, b):
             sem_registro.append((a, b, diario, valor, info))
     if sem_registro:
         modelos, tentativas, observacoes, resumo = {}, "", [], ""
@@ -2500,24 +2822,9 @@ def reaplicar_diarios(ctx, pasta):
                          intervalo=intervalo_de(ctx.codigo, sem_registro[0][0], sem_registro[-1][1]), resumo=resumo,
                          modelos=modelos, outro=outro_modelo(ctx, modelos), executavel=sem_registro[-1][4]["executavel"],
                          tentativas=tentativas, observacoes=observacoes)
-        for _, _, diario, _, _ in sem_registro:
-            marcar_diario(diario, registrado=True)
+    for diario in diarios:
+        marcar_diario(diario, registrado=True)
     return diarios
-
-
-def apagar_diarios_sem_origem(conversa):
-    """O diário gravado até a 3.3.0 tem só o identificador da conversa no nome e não guarda a superfície, a pasta nem o
-    idioma. Sem a origem, ele não se aplica e sai (C05, R47)."""
-    antigo = nome_seguro(conversa)
-    for diario in subpasta("diarios").glob(antigo + "-M*-M*.json"):
-        if not re.fullmatch(re.escape(antigo) + r"-M\d+-M\d+\.json", diario.name):
-            continue
-        try:
-            valor = json.loads(diario.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            valor = None
-        if not isinstance(valor, dict) or "superficie" not in valor:
-            apagar_diarios([diario])
 
 
 def apagar_diarios(diarios):
@@ -2603,7 +2910,8 @@ def escrever(ctx):
         somar_modelos(da_rodada, info["modelos"])
         with trava_da_pasta(ctx.pasta_doc):
             inexistentes = gravar_rodada(ctx, pasta, resposta, a, b, diario=diario, info=info,
-                                         modelos_da_rodada=da_rodada)
+                                         modelos_da_rodada=da_rodada,
+                                         ancoras=[parte[0]["primeiro"], parte[-1]["ultimo"]])
         # O diário fica até o documento 1 ser reescrito, no fim da rodada (R38, R47).
         concluidos.append(diario)
         # Se uma parte seguinte falhar, a falha diz até onde a rodada gravou (R30, caso de borda).
@@ -2673,14 +2981,16 @@ def registrar_busca(codigo, motivo):
     registrar_rodada(busca, "busca", "res_falhou", motivo=motivo)
 
 
-def fazer_rodada(estado, acionamento, config, so_copia=False):
+def fazer_rodada(estado, acionamento, config, so_copia=False, proprio=False):
     """Cópia e escrita de 1 conversa. Com `so_copia`, a rodada copia o documento 2 e reescreve o documento 1, sem o
     redator, e o volume pendente fica (R58, R59). Devolve o motivo da falha prevista, ou vazio quando a rodada terminou
-    sem falha."""
+    sem falha. Com `proprio`, a rodada vem do pedido da própria conversa: se a leitura que ela faz antes da cópia traz
+    a recusa desse pedido, não existe rodada, e a função devolve None (C09)."""
     ctx = Contexto(estado, acionamento, config)
     try:
-        with Trava("rodada-" + chave_da_conversa(ctx.superficie, ctx.conversa), ESPERA_DA_TRAVA):
+        with trava_da_conversa("rodada", ctx.superficie, ctx.conversa, ESPERA_DA_TRAVA):
             if so_copia:
+                conferir_a_parte_nova(ctx)
                 if copiar(ctx):
                     with trava_da_pasta(ctx.pasta_doc):
                         gravar_documento_1(ctx.pasta_doc, ctx.projeto)
@@ -2688,17 +2998,17 @@ def fazer_rodada(estado, acionamento, config, so_copia=False):
             # A cópia para na posição que a rodada mediu. O que chegar ao histórico depois dela fica para a
             # verificação seguinte, com o volume e os pedidos, e a rodada documenta só o que o volume baixado cobre
             # (C06).
-            inicio, ctx.limite_da_copia = volume_antes_da_rodada(ctx)
+            inicio, ctx.limite_da_copia, medidos = volume_antes_da_rodada(ctx)
+            if proprio and not medidos:
+                return None
             copiar(ctx)
             escrever(ctx)
             # A baixa, ainda sob a trava da rodada, tira só o volume que existia no começo dela. O que outra
-            # verificação somou durante a rodada continua pendente (R11, C06). Os pedidos desta conversa ficaram
-            # atendidos.
-            proprios = ("", ctx.codigo.lower(), ctx.conversa.lower())
-
+            # verificação somou durante a rodada continua pendente (R11, C06). Ficam atendidos só os pedidos desta
+            # conversa que a leitura da rodada achou na fila: o pedido que chega depois da cópia fica para a
+            # verificação seguinte.
             def baixa(atual):
-                atendidos = [p for p in pedidos_do_estado(atual) if p[1].lower() in proprios]
-                mudancas = baixar_pedidos(atual, atendidos)
+                mudancas = baixar_pedidos(atual, medidos, medidos)
                 mudancas.update({"pendente": max(0, (atual.get("pendente") or 0) - inicio), "ultima_falha": None})
                 return mudancas
             gravar_estado(ctx.conversa, baixa, ctx.superficie)
@@ -2722,27 +3032,51 @@ def fazer_rodada(estado, acionamento, config, so_copia=False):
         return motivo
 
 
+def conferir_a_parte_nova(ctx):
+    """Antes da cópia sem redator, lê a parte nova só para conferir que ela é desta conversa (C05), no adaptador que
+    faz essa conferência. A posição e o volume ficam como estão."""
+    if not hasattr(ctx.adaptador, "conferir_sessao"):
+        return
+    ident = {"superficie": ctx.superficie, "conversa": ctx.conversa, "historico": ctx.historico, "projeto": ctx.projeto}
+    try:
+        ler_parte_nova(ident, ctx.adaptador, ler_estado(ctx.conversa, ctx.superficie))
+    except HistoricoNaoEncontrado as erro:
+        if str(erro):
+            raise Falha(str(erro))
+    except (FormatoNaoReconhecido, HistoricoOcupado, Falha):
+        pass
+
+
 def volume_antes_da_rodada(ctx):
     """Lê a parte nova do histórico antes da cópia e soma o volume dela, como a verificação (C06). Assim, a posição
     acompanha o que a rodada documenta, e a verificação seguinte não soma de novo o que a cópia já levou (R60). Os
     pedidos lidos aqui ficam na fila do estado: os desta conversa saem só depois da rodada concluída, e os de outras
-    conversas ficam para a verificação desta (R17). Devolve o volume pendente e a posição depois da leitura, ou None
-    no lugar da posição quando a leitura falhou."""
+    conversas ficam para a verificação desta (R17). Devolve o volume pendente, a posição depois da leitura, ou None
+    no lugar dela quando a leitura falhou, e os pedidos desta conversa que estavam na fila nesse momento, que são os
+    que a rodada atende."""
     estado = ler_estado(ctx.conversa, ctx.superficie)
     ident = {"superficie": ctx.superficie, "conversa": ctx.conversa, "historico": ctx.historico, "projeto": ctx.projeto}
+    proprios = ("", ctx.codigo.lower(), ctx.conversa.lower())
+
+    def proprios_de(valor):
+        return [p for p in pedidos_do_estado(valor) if p[1].lower() in proprios]
     try:
         leitura = ler_parte_nova(ident, ctx.adaptador, estado)
-    except (HistoricoNaoEncontrado, FormatoNaoReconhecido, HistoricoOcupado, Falha):
-        return estado.get("pendente") or 0, None
+    except HistoricoNaoEncontrado as erro:
+        if str(erro):
+            # A parte nova é de outra sessão: nada é copiado (C05).
+            raise Falha(str(erro))
+        return estado.get("pendente") or 0, None, proprios_de(estado)
+    except (FormatoNaoReconhecido, HistoricoOcupado, Falha):
+        return estado.get("pendente") or 0, None, proprios_de(estado)
     if leitura.get("motivo"):
         # O aviso da leitura, como linhas que não são JSON, vai para o registro desta rodada (C13).
         ctx.observacoes.append(leitura["motivo"])
     tokens = tokens_da_leitura(leitura, ctx.superficie)
-    proprios = ("", ctx.codigo.lower(), ctx.conversa.lower())
 
     def mudar(atual):
         if not mesma_posicao(atual, estado):
-            return {}
+            return {"releitura": True}
         mudancas = mudancas_da_leitura(atual, leitura, iso(agora()))
         mudancas.update({"posicao": leitura["posicao"], "pendente": (atual.get("pendente") or 0) + tokens,
                          "pedidos_pendentes": juntar_pedidos(atual, leitura)})
@@ -2752,7 +3086,7 @@ def volume_antes_da_rodada(ctx):
             mudancas["releitura"] = True
         return mudancas
     novo = gravar_estado(ctx.conversa, mudar, ctx.superficie)
-    return novo.get("pendente") or 0, novo.get("posicao")
+    return novo.get("pendente") or 0, novo.get("posicao"), proprios_de(novo)
 
 
 def limite_da_copia(ctx, chave=None):
@@ -2840,12 +3174,15 @@ def ler_se_der(caminho):
         return ""
 
 
-def ultima_mensagem_do_documento_2(texto):
+def ultima_mensagem_do_documento_2(texto, codigo=None):
     """Número e hora da última mensagem do documento 2, pela regra de `Documento2.mensagens`: um cabeçalho com o código
     do título, o número seguinte e o comentário de registros logo abaixo. Um cabeçalho citado dentro de uma mensagem
-    quebra a numeração e não conta. A busca roda sobre o texto inteiro, sem montar as mensagens."""
+    quebra a numeração e não conta. Com `codigo`, o da pasta da conversa, o documento de outro código não tem
+    mensagens desta conversa. A busca roda sobre o texto inteiro, sem montar as mensagens."""
     titulo = re.match(rf"^# .* · ({CODIGO})\n", texto)
     n, hora = 0, ""
+    if codigo is not None and (not titulo or titulo.group(1) != codigo):
+        return n, hora
     for m in RE_CABECALHO_COM_REGISTROS.finditer(texto):
         if titulo and m.group(3) == titulo.group(1) and int(m.group(2)) == n + 1:
             n, hora = n + 1, m.group(4)
@@ -2874,7 +3211,7 @@ def conversas_da_pasta(pasta_doc):
         partes = pasta.name.split("-")
         data, codigo = "-".join(partes[:3]), "-".join(partes[3:])
         d2 = ler_documento_2(pasta / T["d2"])
-        n, hora = ultima_mensagem_do_documento_2(d2)
+        n, hora = ultima_mensagem_do_documento_2(d2, codigo)
         d7 = ler_se_der(pasta / T["d7"])
         momento = ler_data(hora) or ler_data(data + " 00:00")
         saida.append({"pasta": pasta, "codigo": codigo, "data": data, "n": n, "hora": hora or data, "d7": d7,
@@ -2933,27 +3270,29 @@ def situacao_da_documentacao(conversa, pendentes):
     # O handoff é desta conversa quando a linha "Conversa" dele é a do documento 2, ou quando o documento 2 não a tem.
     mesma = bool(do_handoff) and (not conversa["id2"] or do_handoff == conversa["id2"])
     if m and mesma and 1 <= int(m.group(1)) <= conversa["n"]:
-        n = cobertura_sem_novidade(conversa["pasta"], conversa["codigo"], int(m.group(1)))
+        n = cobertura_sem_novidade(conversa["pasta"], conversa["codigo"], int(m.group(1)), conversa["n"])
         if n >= conversa["n"] and not pendentes.get(conversa["codigo"]):
             return T["retomar_em_dia"].format(ultima=f"M{conversa['n']}-{conversa['codigo']}")
     return T["retomar_atrasada"].format(coberta=coberta or T["nao_informada"], codigo=conversa["codigo"])
 
 
-def cobertura_sem_novidade(pasta, codigo, n):
+def cobertura_sem_novidade(pasta, codigo, n, ultima):
     """A cobertura do handoff estendida pelos blocos seguidos do documento 3 sem conteúdo novo relevante, que cobrem o
-    intervalo sem mudar o handoff (R37). Um bloco com conteúdo relevante depois do handoff para a extensão."""
+    intervalo sem mudar o handoff (R37). Só conta o bloco que é inteiro o texto fixo dessa rodada, com as 2 pontas no
+    código da conversa, que começa na mensagem seguinte à coberta e não passa da última mensagem do documento 2. Outro
+    bloco depois do handoff para a extensão."""
     texto = ler_se_der(pasta / T["d3"])
     blocos = list(RE_BLOCO.finditer(texto))
-    sem_novidade = {TEXTOS[i]["sem_conteudo_assunto"] for i in TEXTOS}
     for k, bloco in enumerate(blocos):
         a, b = int(bloco.group(1)), int(bloco.group(3))
-        if bloco.group(2) != codigo or b <= n:
+        if b <= n and bloco.group(2) == codigo:
             continue
-        if a != n + 1:
-            break
         fim = blocos[k + 1].start() if k + 1 < len(blocos) else len(texto)
-        assunto = re.search(r"^\*\*(?:Assunto|Subject): (.*?)\.?\*\*\s*$", texto[bloco.end():fim], re.M)
-        if not assunto or assunto.group(1).strip() not in sem_novidade:
+        corpo = " ".join(texto[bloco.end():fim].split())
+        neutro = any(corpo == " ".join(f"{TEXTOS[i]['assunto']}{TEXTOS[i]['sem_conteudo_assunto']}.** "
+                                       f"{TEXTOS[i]['sem_conteudo']} ({intervalo_de(codigo, a, b)})".split())
+                     for i in TEXTOS)
+        if bloco.group(2) != codigo or bloco.group(4) != codigo or a != n + 1 or not a <= b <= ultima or not neutro:
             break
         n = b
     return n
@@ -3119,28 +3458,34 @@ def comando_verificar(opcoes):
 
 
 ENTRADA_ANTIGA = 60 * 60
-RE_ENTRADA = re.compile(r"\d+-\d+\.json")
+# O nome que o gatilho dá à entrada: os nanossegundos desde 1970, com 19 algarismos, e o número do processo.
+RE_ENTRADA = re.compile(r"\d{19}-\d{1,10}\.json")
 
 
 def apagar_entradas_antigas():
     """Apaga as entradas do gatilho com mais de 1 hora, que nenhuma verificação consumiu, por exemplo porque a máquina
-    desligou antes (C08). Elas têm a entrada bruta, sem a ocultação."""
+    desligou antes (C08). Elas têm a entrada bruta, sem a ocultação. A pasta de entradas é aberta sem seguir link, e
+    a leitura da lista, a conferência de cada arquivo e a remoção usam o descritor dela: a pasta trocada por um link
+    no meio da limpeza não leva a remoção para outro lugar. Só saem os arquivos com o nome que o gatilho dá."""
     try:
-        pasta = dados() / "entradas"
-        if os.path.islink(str(pasta)) or not pasta.is_dir():
-            return
+        pasta = os.open(str(dados() / "entradas"), os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0))
+    except (OSError, DadosIndisponiveis):
+        return
+    try:
         limite = time.time() - ENTRADA_ANTIGA
-        for arquivo in pasta.iterdir():
-            # Só os arquivos que o gatilho cria, pelo nome `<hora>-<processo>.json`, e nunca um link.
-            if not RE_ENTRADA.fullmatch(arquivo.name) or arquivo.is_symlink():
+        for nome in os.listdir(pasta):
+            if not RE_ENTRADA.fullmatch(nome):
                 continue
             try:
-                if arquivo.lstat().st_mtime < limite:
-                    arquivo.unlink()
+                info = os.stat(nome, dir_fd=pasta, follow_symlinks=False)
+                if stat.S_ISREG(info.st_mode) and info.st_mtime < limite:
+                    os.unlink(nome, dir_fd=pasta)
             except OSError:
                 continue
-    except (OSError, DadosIndisponiveis):
+    except OSError:
         pass
+    finally:
+        os.close(pasta)
 
 
 def ler_entrada(arquivo):
@@ -3211,7 +3556,7 @@ def verificar(arquivo, linha):
     usar_idioma(config["idioma"])
     linha["motivo"] = juntar_motivos(*(T["motivo_config"].format(campo=campo) for campo in invalidos))
     adaptador = carregar_adaptador(superficie)
-    trava = Trava("verificacao-" + chave_da_conversa(superficie, conversa))
+    trava = trava_da_conversa("verificacao", superficie, conversa)
     # A rodada por parada desta conversa, feita pela verificação de outra conversa, não lê a parte nova ao terminar.
     # Por isso esta verificação espera por ela, para o pedido deste turno não ficar sem rodada (R59, R12).
     if not trava.tentar() and not esperar_rodada_por_parada(superficie, conversa, trava):
@@ -3273,13 +3618,23 @@ def tokens_da_leitura(leitura, superficie):
 LIMITE_DE_FEITOS = 200
 
 
+RE_IMPRESSAO_DE_CHAMADA = re.compile(r"h:[0-9a-f]{16}")
+
+
 def identificador_de_chamada(valor):
-    """O identificador de uma chamada de ferramenta, quando é um texto; senão None."""
-    return valor if isinstance(valor, str) and valor else None
+    """A impressão do identificador de uma chamada de ferramenta, quando ele é um texto; senão None. O estado guarda a
+    impressão, e não o identificador, que vem do histórico sem a ocultação de R23."""
+    if not isinstance(valor, str) or not valor:
+        return None
+    if RE_IMPRESSAO_DE_CHAMADA.fullmatch(valor):
+        return valor
+    return "h:" + hashlib.sha256(valor.encode("utf-8", "replace")).hexdigest()[:16]
 
 
-def textos(lista):
-    return [x for x in lista if isinstance(x, str)] if isinstance(lista, list) else []
+def chamadas_feitas(estado):
+    """As impressões das chamadas já atendidas. O estado gravado pela 3.3.1 tem os identificadores sem impressão."""
+    feitos = estado.get("pedidos_feitos")
+    return [c for c in map(identificador_de_chamada, feitos if isinstance(feitos, list) else []) if c]
 
 
 def chamadas_da_leitura(leitura):
@@ -3288,7 +3643,8 @@ def chamadas_da_leitura(leitura):
     if isinstance(leitura.get("chamadas"), list):
         return [[identificador_de_chamada(c[0]), c[1]] for c in leitura["chamadas"]
                 if isinstance(c, (list, tuple)) and len(c) == 2 and isinstance(c[1], str)]
-    return [[None, c] for c in textos(leitura.get("pedidos"))]
+    pedidos = leitura.get("pedidos")
+    return [[None, c] for c in (pedidos if isinstance(pedidos, list) else []) if isinstance(c, str)]
 
 
 def pedidos_do_estado(estado):
@@ -3306,8 +3662,9 @@ def pedidos_do_estado(estado):
 def juntar_pedidos(atual, leitura):
     """A fila de pedidos do estado mais os pedidos da leitura, sem repetidos, sem as chamadas já atendidas e sem as
     chamadas recusadas nesta leitura, pelo identificador da chamada (C09, R17)."""
-    feitos = set(textos(atual.get("pedidos_feitos")))
-    recusados = set(textos(leitura.get("recusados")))
+    feitos = set(chamadas_feitas(atual))
+    recusados = leitura.get("recusados")
+    recusados = {identificador_de_chamada(r) for r in (recusados if isinstance(recusados, list) else [])} - {None}
     fila = []
     for p in pedidos_do_estado(atual) + chamadas_da_leitura(leitura):
         if p[0] is not None and (p[0] in feitos or p[0] in recusados):
@@ -3317,16 +3674,19 @@ def juntar_pedidos(atual, leitura):
     return fila
 
 
-def baixar_pedidos(atual, atendidos):
-    """Tira da fila os pedidos atendidos e guarda os identificadores das chamadas deles, sem repetidos."""
-    fila = [p for p in pedidos_do_estado(atual) if p not in atendidos]
-    feitos = list(dict.fromkeys(textos(atual.get("pedidos_feitos")) + [p[0] for p in atendidos if p[0]]))
+def baixar_pedidos(atual, tentados, atendidos):
+    """Tira da fila os pedidos tentados e guarda as impressões das chamadas dos atendidos sem falha, sem repetidos. O
+    pedido cuja rodada falhou sai da fila sem ficar entre os atendidos: se o histórico for relido do início, ele volta
+    (C06)."""
+    fila = [p for p in pedidos_do_estado(atual) if p not in tentados]
+    feitos = list(dict.fromkeys(chamadas_feitas(atual) + [p[0] for p in atendidos if p[0]]))
     return {"pedidos_pendentes": fila, "pedidos_feitos": feitos[-LIMITE_DE_FEITOS:]}
 
 
 def mesma_posicao(atual, lido):
-    """A posição e o histórico do estado ainda são os da leitura: outra leitura não avançou no meio (C06)."""
-    return atual.get("posicao") == lido.get("posicao") and atual.get("historico") == lido.get("historico")
+    """A posição, o histórico e a impressão do estado ainda são os da leitura: outra leitura não avançou nem releu o
+    arquivo reescrito no meio (C06)."""
+    return all(atual.get(campo) == lido.get(campo) for campo in ("posicao", "historico", "impressao"))
 
 
 def somar_leitura(linha, leitura, tokens):
@@ -3369,11 +3729,12 @@ def processar(ident, adaptador, config, linha):
     aplicada = []
 
     def mudar(atual):
-        mudancas = dict(fixas)
         if not mesma_posicao(atual, estado):
             # Outra leitura avançou a posição no meio desta, como a da rodada de um pedido síncrono: a dela vale, e
-            # esta não soma de novo nem faz a posição recuar (C06).
-            return mudancas
+            # esta não soma de novo nem faz a posição recuar. A marca de releitura faz a verificação ler de novo, a
+            # partir da posição gravada, o que esta leitura tinha a mais (C06, R12).
+            return dict({campo: valor for campo, valor in fixas.items() if campo not in atual}, releitura=True)
+        mudancas = dict(fixas)
         aplicada.append(True)
         mudancas.update(mudancas_da_leitura(atual, leitura, linha["data"]))
         mudancas["posicao"] = leitura["posicao"]
@@ -3409,10 +3770,10 @@ def processar(ident, adaptador, config, linha):
     pedidos = pedidos_do_estado(estado)
     locais = 0
     for volta in range(1, RODADAS_POR_VERIFICACAO + 1):
-        rodadas, proprias = decidir_e_rodar(estado, [c for _, c in pedidos], config, linha)
+        rodadas, proprias, sem_falha = decidir_e_rodar(estado, [c for _, c in pedidos], config, linha)
         locais += proprias
-        atendidos = list(pedidos)
-        estado = gravar_estado(conversa, lambda atual: baixar_pedidos(atual, atendidos), superficie)
+        tentados, atendidos = list(pedidos), [p for p in pedidos if p[1] in sem_falha]
+        estado = gravar_estado(conversa, lambda atual: baixar_pedidos(atual, tentados, atendidos), superficie)
         if not rodadas or volta == RODADAS_POR_VERIFICACAO:
             break
         # Linhas gravadas durante a rodada: entram agora só quando trazem outro pedido (R17).
@@ -3427,7 +3788,7 @@ def processar(ident, adaptador, config, linha):
 
         def mudar_seguinte(atual):
             if not mesma_posicao(atual, lido):
-                return {}
+                return {"releitura": True}
             aplicada_seguinte.append(True)
             # As linhas gravadas durante a rodada valem a hora desta nova leitura, e não a do início da verificação
             # (R28). Elas também contam como atividade da conversa (R59).
@@ -3469,7 +3830,7 @@ def esperar_rodada_por_parada(superficie, conversa, trava):
     """Enquanto a rodada por parada da conversa tem a marca, espera a trava de verificação, sem tempo-limite, porque a
     rodada termina ou morre com o processo dela (R59, C32). Sem a marca, tenta a trava 1 vez mais, para o caso da
     rodada que acabou de soltar as 2. Devolve se a trava veio."""
-    marca = Trava("parada-" + chave_da_conversa(superficie, conversa))
+    marca = trava_da_conversa("parada", superficie, conversa)
     while not marca.tentar():
         if trava.tentar():
             return True
@@ -3490,11 +3851,10 @@ def documentar_paradas(propria):
         conversa = estado["conversa"]
         # A marca vem antes da trava de verificação e sai depois dela, para a verificação desta conversa que achar
         # a trava ocupada saber que deve esperar (esperar_rodada_por_parada).
-        chave = chave_da_conversa(estado["superficie"], conversa)
-        marca = Trava("parada-" + chave)
+        marca = trava_da_conversa("parada", estado["superficie"], conversa)
         if not marca.tentar():
             continue
-        trava = Trava("verificacao-" + chave)
+        trava = trava_da_conversa("verificacao", estado["superficie"], conversa)
         try:
             if not trava.tentar():
                 continue
@@ -3519,25 +3879,35 @@ def documentar_parada(estado, config):
 
 
 def decidir_e_rodar(estado, pedidos, config, linha):
-    """Rodada pelo pedido (R17) ou pelo limite (R11). Devolve as rodadas feitas e quantas delas foram desta conversa.
-    O pedido de outra conversa não tira a rodada desta pelo limite."""
-    feitas = 0
-    proprio = False
+    """Rodada pelo pedido (R17) ou pelo limite (R11). Devolve as rodadas feitas, quantas delas foram desta conversa e os
+    códigos dos pedidos atendidos sem falha. O pedido de outra conversa não tira a rodada desta pelo limite. A busca
+    que não acha a conversa fica registrada e conta como atendida, para não se repetir."""
+    feitas, atendidos, proprios = 0, set(), []
     if pedidos:
         linha["pedido"] = True
         for codigo in dict.fromkeys(pedidos):
             if not codigo or codigo.lower() in (estado.get("codigo", "").lower(), estado["conversa"].lower()):
-                proprio = True
+                proprios.append(codigo)
                 continue
             resultado = rodada_do_pedido(codigo, estado["conversa"], config)
             if resultado == "proprio":
-                proprio = True
-            elif resultado is not None:
+                proprios.append(codigo)
+            elif resultado is None:
+                atendidos.add(codigo)
+            else:
                 feitas += 1
-        if proprio:
-            linha["rodada"] = "pedido"
-            fazer_rodada(ler_estado(estado["conversa"], estado["superficie"]), "pedido", config)
-            return feitas + 1, 1
+                if not resultado:
+                    atendidos.add(codigo)
+        if proprios:
+            resultado = fazer_rodada(ler_estado(estado["conversa"], estado["superficie"]), "pedido", config,
+                                     proprio=True)
+            if resultado is not None:
+                linha["rodada"] = "pedido"
+                if not resultado:
+                    atendidos.update(proprios)
+                return feitas + 1, 1, atendidos
+            # A leitura da rodada trouxe a recusa do pedido desta conversa: não existe rodada dele (C09).
+            linha["pedido"] = bool(feitas or atendidos)
         if feitas:
             linha["rodada"] = "pedido"
         estado = ler_estado(estado["conversa"], estado["superficie"]) or estado
@@ -3545,8 +3915,8 @@ def decidir_e_rodar(estado, pedidos, config, linha):
     if pendente > linha["limite"] and not falha_recente(estado):
         linha["rodada"] = "limite"
         fazer_rodada(estado, "limite", config)
-        return feitas + 1, 1
-    return feitas, 0
+        return feitas + 1, 1, atendidos
+    return feitas, 0, atendidos
 
 
 def comando_pedido(opcoes):
