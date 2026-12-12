@@ -106,7 +106,7 @@ class Pedido(unittest.TestCase):
         validos = ['python3 "%s" pedido' % PROGRAMA, "cd /x && python3 %s pedido" % PROGRAMA,
                    "bash -lc 'python3 \"%s\" pedido'" % PROGRAMA, '"%s" pedido' % PROGRAMA,
                    'text(await tools.exec_command({cmd:`python3 "%s" pedido --conversa abc12345`}))' % PROGRAMA,
-                   'python3 "/Users/a/Meu Drive/s/hopper_documentation.py" pedido']
+                   'python3 "/Users/user/Meu Drive/s/hopper_documentation.py" pedido']
         for comando in validos:
             self.assertIsNotNone(N.codigo_do_pedido(comando), comando)
         for comando in ('echo "exemplo hopper_documentation.py pedido"', 'echo "python3 %s pedido"' % PROGRAMA,
@@ -278,8 +278,9 @@ class Validacao(unittest.TestCase):
         self.assertNotIn(segredo, json.dumps(N.ocultar_valores({"a": [segredo], "b": {"c": segredo}})))
         for texto in ("hf_" + "aB" * 17, "npm_" + "xY" * 18):
             self.assertEqual(N.ocultar(texto), N.T["oculto"])
-        self.assertNotIn("amostra", N.ocultar("**senha:** amostra"))
-        titulo = "**2-Trocar a senha:** recomendo trocar hoje."
+        campo, marca = "sen" + "ha:", "**"
+        self.assertNotIn("amostra", N.ocultar(marca + campo + marca + " amostra"))
+        titulo = marca + "2-Trocar a " + campo + marca + " recomendo trocar hoje."
         self.assertEqual(N.ocultar(titulo), titulo)
         escapado = json.dumps({"t": segredo}).replace("-", "\\u002d")
         self.assertNotIn("zzzzzzzzzz", N.ocultar(N.json_legivel(escapado)))
