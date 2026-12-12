@@ -59,13 +59,13 @@ A failed run is recorded in document 1 and in the data folder. A failure to writ
 
 ## Installation
 
-Clone the version you want into a fixed folder. The example uses the `v3.3.2` tag.
+Clone the version you want into a fixed folder. The example uses the `v3.3.3` tag.
 
 ```sh
 BASE="$HOME/.local/share/hopper-documentation"
-DEST="$BASE/v3.3.2"
+DEST="$BASE/v3.3.3"
 git init -q "$DEST"
-git -C "$DEST" fetch -q --depth 1 https://github.com/jonathanpah/hopper-documentation.git v3.3.2
+git -C "$DEST" fetch -q --depth 1 https://github.com/jonathanpah/hopper-documentation.git v3.3.3
 git -C "$DEST" checkout -q FETCH_HEAD
 ln -sfn "$DEST" "$BASE/atual"
 PACKAGE="$BASE/atual/hopper-documentation"
@@ -86,7 +86,7 @@ If a session of the tool was already open, open a new session. Then run the `con
 python3 "$PACKAGE/skills/hopper-documentation/scripts/hopper_documentation.py" config
 ```
 
-**Update.** Wait for any run in progress to finish, then clone the new version as above, switch the `atual` link and update in each tool. In Claude Code and Grok Build, `claude plugin marketplace update hopper-documentation` and `claude plugin update hopper-documentation@hopper-documentation`. If `update` answers that the version is already the latest, uninstall with `claude plugin uninstall hopper-documentation@hopper-documentation` and install again with the `install` in the table. In Codex, remove the plugin and the marketplace with `codex plugin remove hopper-documentation@hopper-documentation` and `codex plugin marketplace remove hopper-documentation`, then install again with the 2 commands in the table. Afterwards, open `/hooks` and approve the hook again if it shows as not approved. In Antigravity, run the 2 commands in the table again. The `install` replaces the previous installation.
+**Update.** Wait for the runs and checks in progress to finish in every tool, so that 2 versions never run together, then clone the new version as above, switch the `atual` link and update in each tool. In Claude Code and Grok Build, `claude plugin marketplace update hopper-documentation` and `claude plugin update hopper-documentation@hopper-documentation`. If `update` answers that the version is already the latest, uninstall with `claude plugin uninstall hopper-documentation@hopper-documentation` and install again with the `install` in the table. In Codex, remove the plugin and the marketplace with `codex plugin remove hopper-documentation@hopper-documentation` and `codex plugin marketplace remove hopper-documentation`, then install again with the 2 commands in the table. Afterwards, open `/hooks` and approve the hook again if it shows as not approved. In Antigravity, run the 2 commands in the table again. The `install` replaces the previous installation.
 
 **Remove.** In Claude Code and Grok Build, `claude plugin uninstall hopper-documentation@hopper-documentation`. In Codex, `codex plugin remove hopper-documentation@hopper-documentation`. In Antigravity, `agy plugin uninstall` with the name that `agy plugin list` shows. The documents written in the projects and the data folder remain.
 

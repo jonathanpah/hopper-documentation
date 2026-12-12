@@ -598,6 +598,49 @@
     "feita",
     "ontem"
    ]
+  },
+  {
+   "texto": "**senha**: `Amostrafic Outrafic` pronto",
+   "ocultos": [
+    "Amostrafic",
+    "Outrafic"
+   ],
+   "mantidos": [
+    "**senha**:",
+    "pronto"
+   ]
+  },
+  {
+   "texto": "**senha:**`Amostrafic Outrafic` pronto",
+   "ocultos": [
+    "Amostrafic",
+    "Outrafic"
+   ],
+   "mantidos": [
+    "**senha:**",
+    "pronto"
+   ]
+  },
+  {
+   "texto": "__senha__: `Amostrafic Outrafic` pronto",
+   "ocultos": [
+    "Amostrafic",
+    "Outrafic"
+   ],
+   "mantidos": [
+    "__senha__:",
+    "pronto"
+   ]
+  },
+  {
+   "texto": "**\"senha\":** \"Amostrafic Outrafic\" pronto",
+   "ocultos": [
+    "Amostrafic",
+    "Outrafic"
+   ],
+   "mantidos": [
+    "pronto"
+   ]
   }
  ],
  "tokens_inteiros": [

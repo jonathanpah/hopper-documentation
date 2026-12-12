@@ -5,6 +5,8 @@ padrão, Python 3.9."""
 import fcntl
 import hashlib
 import io
+import argparse
+import contextlib
 import json
 import os
 import re
@@ -131,12 +133,15 @@ def pedido_da_testemunha(registro_):
     for linha in registro_.read_text(encoding="utf-8").splitlines():
         argumentos = json.loads(linha)
         if argumentos[:1] == ["pedido"]:
-            for k, argumento in enumerate(argumentos):
-                if argumento == "--conversa" and k + 1 < len(argumentos):
-                    return argumentos[k + 1]
-                if argumento.startswith("--conversa="):
-                    return argumento.split("=", 1)[1]
-            return ""
+            # Os argumentos como o programa os lê (Anexo I): só `--conversa`, e o argumento que ele não conhece o faz
+            # sair com erro, sem pedido.
+            leitor = argparse.ArgumentParser(add_help=False)
+            leitor.add_argument("--conversa", default="")
+            try:
+                with contextlib.redirect_stderr(io.StringIO()):
+                    return leitor.parse_args(argumentos[1:]).conversa
+            except SystemExit:
+                continue
     return None
 
 
@@ -359,18 +364,31 @@ class Pedidos(unittest.TestCase):
         self.assertNotIn("outra sessão", (cena.pasta() / N.T["d2"]).read_text(encoding="utf-8"))
 
     def test_A22_copia_do_codex_para_no_item_medido(self):
-        """C06: no Codex lido pelo app-server, a leitura da rodada guarda o último item medido, e a cópia da rodada
-        para nele. Sem a medição da rodada, ou com a verificação pelo JSONL, a cópia leva tudo."""
+        """C06 e R24 (A22 e D08 da revisão da 3.3.2): no Codex lido pelo app-server, a cópia da rodada para no último
+        item que a leitura da própria rodada mediu, mesmo que outra verificação já tenha avançado o estado, e leva junto o registro de interrupção
+        desse turno. Sem item medido, não copia nada. Sem a medição, ou com a leitura pelo JSONL, a cópia leva tudo."""
         Cena(self)
-        registros = [{"_id": "t1/i1"}, {"_id": "t1/i2"}, {"_id": "t2/i3"}]
-        ctx = types.SimpleNamespace(conversa="c-codex", superficie="codex", limite_da_copia=2)
-        N.gravar_estado("c-codex", {"superficie": "codex", "leitura_codex": "app-server", "ultimo_item": "t1/i2"})
-        self.assertEqual(CODEX.ate_o_item_medido(ctx, registros), registros[:2])
-        ctx.limite_da_copia = None
-        self.assertEqual(CODEX.ate_o_item_medido(ctx, registros), registros)
-        ctx.limite_da_copia = 2
-        N.gravar_estado("c-codex", {"leitura_codex": "jsonl"}, "codex")
-        self.assertEqual(CODEX.ate_o_item_medido(ctx, registros), registros)
+        turnos = [{"id": "t1", "startedAt": 1, "completedAt": 2, "status": "interrupted",
+                   "items": [{"id": "i1"}, {"id": "i2"}]},
+                  {"id": "t2", "startedAt": 3, "status": "inProgress", "items": [{"id": "i3"}]}]
+        N.gravar_estado("c-codex", {"superficie": "codex", "leitura_codex": "app-server", "ultimo_item": "t2/i3"})
+
+        def copiados(limite, extra):
+            ctx = types.SimpleNamespace(conversa="c-codex", superficie="codex", config={}, limite_da_copia=limite,
+                                        extra_da_leitura=extra)
+            with mock.patch.object(CODEX, "AppServer"), mock.patch.object(CODEX, "executavel_do_codex", return_value="codex"), \
+                    mock.patch.object(CODEX, "turno_da_ancora", return_value=None), \
+                    mock.patch.object(CODEX, "ler_conversa", return_value=({}, turnos)):
+                return [r["_id"] for r in CODEX.registros_da_copia(ctx)]
+
+        servidor = {"leitura_codex": "app-server"}
+        self.assertEqual(copiados(2, dict(servidor, ultimo_item="t1/i2")), ["t1/i1", "t1/i2", "t1/status"])
+        self.assertEqual(copiados(1, dict(servidor, ultimo_item="t1/i1")), ["t1/i1"])
+        self.assertEqual(copiados(0, dict(servidor, ultimo_item="")), [])
+        tudo = ["t1/i1", "t1/i2", "t1/status", "t2/i3"]
+        self.assertEqual(copiados(None, dict(servidor, ultimo_item="t1/i1")), tudo)
+        self.assertEqual(copiados(2, {"leitura_codex": "jsonl"}), tudo)
+        self.assertEqual(copiados(2, {}), tudo)
 
 
 class Recuperacao(unittest.TestCase):
