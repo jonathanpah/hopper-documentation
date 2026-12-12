@@ -79,7 +79,7 @@ class Leitura(unittest.TestCase):
             leitura = CODEX.ler({"historico": str(CASOS / "b1" / "s2-volume" / "rollout.jsonl")}, 0, {})
             self.assertEqual(len(usados), 3)
             self.assertGreater(leitura["caracteres"], 0)
-            self.assertEqual(leitura["extra"], {"leitura_codex": "jsonl"})
+            self.assertEqual(leitura["extra"]["leitura_codex"], "jsonl")
 
     def test_parte_nova_sem_nenhuma_linha_json_nao_e_reconhecida(self):
         """C13: depois de um 1º registro válido, uma parte nova só com linhas que não são JSON para com formato não

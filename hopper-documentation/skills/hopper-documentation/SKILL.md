@@ -1,6 +1,6 @@
 ---
 name: hopper-documentation
-description: Documents the current conversation in 7 documents (index, full conversation, simplified conversation, decisions, implemented functions, pending items and handoff) in the project's docs-by-hopper-documentation folder, in Claude Code, Codex, Grok Build and Antigravity, and shows where earlier work stopped. The plugin already documents every conversation by itself, so use this skill only when the user explicitly asks, in any language, to document or record this conversation or session, save progress, write a handoff or save what is needed to continue in a new session, as in "documente a conversa" or "faça o handoff", or asks to continue or resume work from an earlier conversation or session, as in "vamos continuar" or "onde paramos?". Do not use when the message only mentions, discusses or tests documentation, states a decision, asks to document code, asks to go on with a task already in progress in this conversation, or asks to explain, review or edit this skill. When in doubt, do not use it.
+description: Documents the current conversation in 7 documents (index, full conversation, simplified conversation, decisions, implemented functions, pending items and handoff) in the project's docs-by-hopper-documentation folder, in Claude Code, Codex, Grok Build and Antigravity, and shows where earlier work stopped. The plugin already copies every conversation and writes the other documents by itself when the conversation grows or stops, so use this skill only when the user explicitly asks, in any language, to document or record this conversation or session, save progress, write a handoff or save what is needed to continue in a new session, as in "documente a conversa" or "faça o handoff", or asks to continue or resume work from an earlier conversation or session, as in "vamos continuar" or "onde paramos?". Do not use when the message only mentions, discusses or tests documentation, states a decision, asks to document code, asks to go on with a task already in progress in this conversation, or asks to explain, review or edit this skill. When in doubt, do not use it.
 ---
 
 # hopper-documentation
@@ -21,7 +21,7 @@ The documents are in English unless `config.json` sets `"idioma": "pt-br"`. A fo
 
 ## How the skill runs
 
-The documentation runs by itself at the end of each AI response, through the plugin's end-of-turn hook. The hook only measures the new volume of the conversation. The writer runs when that volume passes the limit or when the user asks.
+The documentation runs by itself, without AI, after each AI response: the plugin's end-of-turn hook starts a separate check that copies a new conversation to the full conversation and measures the new volume. The writer runs when that volume passes the limit, when the user asks, or when the conversation stops for 30 minutes with at least 5 thousand pending tokens; a stopped conversation below that only gets the copy. Each writer call uses the quota of the tool's plan, and an answer outside the schema gets 1 more call.
 
 Only an explicit request runs a command. A message that only mentions, discusses or tests documentation, or that states a decision, is not a request: answer it normally, and the plugin documents it by itself later. When in doubt, do not run a command.
 

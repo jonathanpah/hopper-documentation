@@ -12,7 +12,8 @@ DESCRICAO_DA_SKILL = (
     "Documents the current conversation in 7 documents (index, full conversation, simplified conversation, "
     "decisions, implemented functions, pending items and handoff) in the project's docs-by-hopper-documentation "
     "folder, in Claude Code, Codex, Grok Build and Antigravity, and shows where earlier work stopped. The plugin "
-    "already documents every conversation by itself, so use this skill only when the user explicitly asks, in any "
+    "already copies every conversation and writes the other documents by itself when the conversation grows or "
+    "stops, so use this skill only when the user explicitly asks, in any "
     "language, to document or record this conversation or session, save progress, write a handoff or save what is "
     "needed to continue in a new session, as in \"documente a conversa\" or \"faça o handoff\", or asks to continue "
     "or resume work from an earlier conversation or session, as in \"vamos continuar\" or \"onde paramos?\". Do not "
@@ -245,7 +246,7 @@ class Pacote(unittest.TestCase):
                 manifestos[nome] = json_de(base / nome / "plugin.json")
             for nome, m in manifestos.items():
                 self.assertEqual(m.get("name"), "hopper-documentation", "R50: " + pacote + "/" + nome)
-                self.assertEqual(m.get("version"), "3.2.0", "R50: " + pacote + "/" + nome)
+                self.assertEqual(m.get("version"), "3.3.0", "R50: " + pacote + "/" + nome)
             self.assertEqual(manifestos[".claude-plugin"].get("hooks"), "./hooks/claude-code.json", "R50")
             self.assertEqual(manifestos[".codex-plugin"].get("hooks"), "./hooks/codex.json", "R50")
             self.assertEqual(manifestos[".codex-plugin"].get("skills"), "./skills/", "R50")

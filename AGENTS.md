@@ -5,7 +5,7 @@
 - O idioma dos documentos vem da chave `idioma` de `config.json`, com padrão `en`. Uma pasta de documentação que já existe mantém o idioma dela. Os textos fixos dos 2 idiomas ficam em `TEXTOS`, no núcleo.
 - `.agents/plugins/marketplace.json` na raiz é o catálogo do Codex e aponta o pacote.
 - `tests/` contém os testes do executor, com dados sintéticos e sem chamada a modelos. `tests/carregar.py` carrega o pacote e usa o idioma de `HOPPER_DOCUMENTATION_IDIOMA`, com padrão `pt-br`.
-- `SPEC.md` define os requisitos, as decisões e o inventário da versão 3.0.0. `aceite/` contém os testes congelados, o conferidor, os casos sintéticos, as avaliações de acionamento, o roteiro e o manifesto de integridade. `aceite/testes/executar.py` roda o programa nos testes com as esperas, os limites e as interrupções trocados, sem código de teste no programa.
+- `SPEC.md` define os requisitos, as decisões e o inventário, escritos para a versão 3.0.0 e atualizados a cada versão seguinte. `aceite/` contém os testes congelados, o conferidor, os casos de teste (escritos à mão ou capturados de conversas de teste e saneados, C29), as avaliações de acionamento, o roteiro e o manifesto de integridade. `aceite/testes/executar.py` roda o programa nos testes com as esperas, os limites e as interrupções trocados, sem código de teste no programa.
 - `.github/` contém os modelos de contribuição e a verificação do GitHub, que roda os testes nos 2 idiomas.
 - `README.md` e `README.pt-br.md` explicam o plugin, e `index.md` reúne a documentação técnica.
 
@@ -14,7 +14,7 @@
 - `SPEC.md`, `aceite/` e `.github/workflows/verificar.yml` são critérios congelados. Eles só mudam com autorização escrita do proprietário, com o `aceite/MANIFESTO.sha256` refeito e uma marca `criterios-v3.0.0-<n>` nova. Diante de um teste de aceite que reprova, corrija o pacote, nunca o teste.
 - Autorização permanente do proprietário, de 2026-12-11: já estão autorizadas as mudanças em `SPEC.md`, `aceite/` e `.github/workflows/verificar.yml` que implementam um pedido dele, com o manifesto refeito e a marca `criterios-v3.0.0-<n>` nova. Depois que o aceite passa, também estão autorizados incorporar o PR à `main` por squash e enviar a marca da versão. Qualquer outra ação no GitHub continua pedindo autorização, e a regra de corrigir o pacote, nunca o teste, continua valendo.
 - Antes de cada commit, rode os testes do executor e os testes de aceite nos 2 idiomas, como na seção de testes do `README.md`.
-- O repositório é público. Use só dados sintéticos. Históricos, diagnósticos e evidências reais ficam fora do Git, e o teste T55 procura e-mails, endereços IP, caminhos com nome de usuário e segredos.
+- O repositório é público. Use só dados sintéticos, inclusive nas capturas de conversas de teste, saneadas antes do commit (C29). Históricos, diagnósticos e evidências reais ficam fora do Git, e o teste T55 procura e-mails, endereços IP, caminhos com nome de usuário e segredos.
 - A pasta `docs-by-hopper-documentation/` na raiz, quando existe, é gravada pelo plugin, fica fora do Git e não se edita à mão.
 - Não crie `CLAUDE.md`. As instruções do repositório ficam neste arquivo.
 
