@@ -57,13 +57,13 @@ Uma rodada que falha fica registrada no documento 1 e na pasta de dados. A falha
 
 ## Instalação
 
-Clone a versão desejada em uma pasta fixa. O exemplo usa a marca `v3.3.3`.
+Clone a versão desejada em uma pasta fixa. O exemplo usa a marca `v3.3.4`.
 
 ```sh
 BASE="$HOME/.local/share/hopper-documentation"
-DEST="$BASE/v3.3.3"
+DEST="$BASE/v3.3.4"
 git init -q "$DEST"
-git -C "$DEST" fetch -q --depth 1 https://github.com/jonathanpah/hopper-documentation.git v3.3.3
+git -C "$DEST" fetch -q --depth 1 https://github.com/jonathanpah/hopper-documentation.git v3.3.4
 git -C "$DEST" checkout -q FETCH_HEAD
 ln -sfn "$DEST" "$BASE/atual"
 PACOTE="$BASE/atual/hopper-documentation"

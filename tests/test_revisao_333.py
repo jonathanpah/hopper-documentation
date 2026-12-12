@@ -22,16 +22,16 @@ AQUI, T332, GROK, CONFERIDOR, AVALIACOES = (
 ITENS = {
     "D01": (AQUI, "test_D01_diario_da_3_3_0_de_outro_intervalo_fica"),
     "D02": (AQUI, "test_D02_citacao_depois_de_redirecionar_tudo_nao_e_pedido"),
-    "D03": (AQUI, "test_D03_limite_das_versoes_misturadas_esta_registrado"),
+    "D03": (AQUI, "test_D03_D07_D12_limites_registrados"),
     "D04": (AQUI, "test_D04_2_mudancas_do_mesmo_item_valem_na_1a_gravacao"),
     "D05": (AQUI, "test_D05_conclusao_de_outro_projeto_nao_conta"),
-    "D06": (AQUI, "test_D06_D07_opcoes_agrupadas_e_expressao_regular"),
-    "D07": (AQUI, "test_D06_D07_opcoes_agrupadas_e_expressao_regular"),
+    "D06": (AQUI, "test_D06_opcoes_agrupadas_do_shell"),
+    "D07": (AQUI, "test_D03_D07_D12_limites_registrados"),
     "D08": (T332, "test_A22_copia_do_codex_para_no_item_medido"),
     "D09": (AVALIACOES, "test_C27_so_a_chamada_da_ia_conta"),
     "D10": (CONFERIDOR, "test_F9_inversoes_do_roteiro_nos_2_idiomas"),
     "D11": (AQUI, "test_D11_D14_identificador_com_a_forma_da_impressao"),
-    "D12": (AQUI, "test_D12_A54_escapes_que_mudam_o_valor_ficam"),
+    "D12": (AQUI, "test_D03_D07_D12_limites_registrados"),
     "D13": (AVALIACOES, "test_C27_saida_fora_da_pasta_de_aceite"),
     "D14": (AQUI, "test_D11_D14_identificador_com_a_forma_da_impressao"),
     "A07": (AQUI, "test_A07_origem_que_vira_o_proprio_item_sai"),
@@ -40,7 +40,7 @@ ITENS = {
     "A36": (AQUI, "test_A36_copia_sem_redator_para_na_posicao_conferida"),
     "A46": (AVALIACOES, "test_C27_so_a_chamada_da_ia_conta"),
     "A53": (AVALIACOES, "test_C27_saida_fora_da_pasta_de_aceite"),
-    "A54": (AQUI, "test_D12_A54_escapes_que_mudam_o_valor_ficam"),
+    "A54": (AQUI, "test_A54_escape_das_aspas_dentro_do_valor"),
     "B03": (AQUI, "test_B03_item_mexido_depois_nao_muda_na_recuperacao"),
     "B04": (AQUI, "test_B04_pedido_que_saiu_da_fila_nao_e_despachado"),
     "B12": (AQUI, "test_B12_argumentos_do_pedido_como_o_programa_os_le"),
@@ -68,21 +68,16 @@ class Pedidos(unittest.TestCase):
         self.assertEqual(N.codigo_do_pedido('python3 "%s" pedido &>arq --conversa deadbeef' % PROGRAMA), "deadbeef")
         self.assertIsNone(N.codigo_do_pedido('echo >$(printf arq) python3 "%s" pedido' % PROGRAMA))
 
-    def test_D06_D07_opcoes_agrupadas_e_expressao_regular(self):
-        """D06: em `bash -eo pipefail -c`, o `o` leva o argumento seguinte, e o texto de `-c` é o comando. D07: no
-        código do Codex, a aspa dentro de uma expressão regular não abre uma cadeia, e a barra de uma divisão não abre
-        uma expressão regular."""
+    def test_D06_opcoes_agrupadas_do_shell(self):
+        """D06: em `bash -eo pipefail -c`, cada `o` do grupo leva 1 dos argumentos seguintes, e o texto de `-c` é o
+        comando."""
         chamada = 'python3 "%s" pedido' % PROGRAMA
         self.assertEqual(N.codigo_do_pedido("bash -eo pipefail -c '%s'" % chamada), "")
         self.assertEqual(N.codigo_do_pedido(["bash", "-eo", "pipefail", "-c", chamada]), "")
+        self.assertEqual(N.codigo_do_pedido("bash -eoO pipefail extglob -c '%s'" % chamada), "")
+        self.assertEqual(N.codigo_do_pedido("bash -oo pipefail nounset -c '%s'" % chamada), "")
         self.assertIsNone(N.codigo_do_pedido("bash -eo pipefail '%s'" % chamada))
         self.assertEqual(N.codigo_do_pedido('python3 -W ignore "%s" pedido' % PROGRAMA), "")
-        for codigo, esperado in (('const re = /"/; await tools.exec_command({cmd:"%s"});', chamada),
-                                 ('const re = /[/"]+/g; f({command: "%s"})', chamada),
-                                 ('const metade = total / 2; f({cmd: "%s"})', chamada),
-                                 ('f(x.replace(/"/g, ""), {cmd: "%s"})', chamada),
-                                 ('const exemplo = /cmd: "%s"/;', "")):
-            self.assertEqual(CODEX.texto_do_codigo(codigo % chamada.replace('"', '\\"')), esperado, codigo)
 
     def test_B12_argumentos_do_pedido_como_o_programa_os_le(self):
         """B12 e C09: os argumentos do `pedido` valem como o programa os lê. Vale o último `--conversa`, também
@@ -284,26 +279,27 @@ class Ocultacao(unittest.TestCase):
             self.assertNotIn("primeira", oculto, texto)
             self.assertIn("resto", oculto, texto)
 
-    def test_D12_A54_escapes_que_mudam_o_valor_ficam(self):
-        """D12: na saída bruta, a barra literal antes de `/` fica como veio; só as 2 barras escapadas do começo de um
-        endereço são trocadas, e a senha do endereço sai. A54: o escape das aspas dentro de um valor não vira aspas, e
-        o valor sai inteiro."""
-        self.assertEqual(N.json_legivel('{"m": "a\\\\/b"}'), '{"m": "a\\\\/b"}')
+    def test_A54_escape_das_aspas_dentro_do_valor(self):
+        """A54: na saída bruta, o escape das aspas dentro de um valor vira aspas escapadas, e não aspas que fecham o
+        valor antes da hora: o valor sai inteiro. A senha de um endereço com as barras escapadas também sai."""
         valor = "S3nh4" + "Fict1c1a"
         endereco = json.dumps({"text": "redis://:" + valor + "@cache.example.com/0"}).replace("/", "\\/")
         self.assertNotIn(valor, N.ocultar(N.json_legivel(endereco)))
         campo = "pass" + "word"
         self.assertNotIn("SEGUNDA", N.ocultar(N.json_legivel('{"%s":"PRIMEIRA\\u0022SEGUNDA"}' % campo)))
-        self.assertEqual(N.json_legivel("a\\u0041b \\u000a \\u0022"), "aAb \\u000a \\u0022")
+        self.assertEqual(N.json_legivel("a\\u0041b \\u0022"), 'aAb \\"')
 
 
 class Documentos(unittest.TestCase):
-    def test_D03_limite_das_versoes_misturadas_esta_registrado(self):
+    def test_D03_D07_D12_limites_registrados(self):
         """D03: o processo de uma versão anterior que ainda roda depois da atualização não entende o estado novo. Não
         existe correção no programa novo para o programa antigo: a spec registra a premissa e os 2 guias mandam esperar
-        as rodadas e as verificações em andamento antes de atualizar."""
+        as rodadas e as verificações em andamento antes de atualizar. D07 e D12: as correções da 3.3.3 trouxeram as
+        pioras E01 e E03 e saíram na 3.3.4; a spec registra os 2 limites que voltaram."""
         spec = (RAIZ / "SPEC.md").read_text(encoding="utf-8")
         self.assertIn("versões misturadas", spec)
+        self.assertIn("expressão regular do código do Codex", spec)
+        self.assertIn("barra literal antes de `/`", spec)
         self.assertIn("checks in progress", (RAIZ / "README.md").read_text(encoding="utf-8"))
         self.assertIn("verificações em andamento", (RAIZ / "README.pt-br.md").read_text(encoding="utf-8"))
 
