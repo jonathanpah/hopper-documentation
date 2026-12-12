@@ -217,8 +217,8 @@ class Editor(unittest.TestCase):
                 f.write(json.dumps(linha, ensure_ascii=False) + "\n")
 
     def test_volume_pelo_banco_com_2_posicoes_e_pelo_jsonl_sem_ele(self):
-        """C06 e C13: com o banco do editor, o volume vem dele, e o estado guarda as 2 posições; sem o banco, vem do
-        JSONL. Uma posição antiga inteira vale para o JSONL."""
+        """C06 e C13: com o banco do editor, o volume vem dele, e o estado guarda as 2 posições e até onde o JSONL já
+        teve o volume contado pelo banco; sem o banco, vem do JSONL. Uma posição antiga inteira vale para o JSONL."""
         linha = {"role": "user", "message": {"content": [{"type": "text", "text": "<user_query>\nOi\n</user_query>"}]}}
         self.grava(linha)
         sem_banco = GROK.ler(self.ident(), 0, {})
@@ -226,7 +226,8 @@ class Editor(unittest.TestCase):
         self.banco.parent.mkdir(parents=True)
         banco(self.banco, usuario("12345"), assistente({"type": "text", "text": "678"}))
         com_banco = GROK.ler(self.ident(), 0, {})
-        self.assertEqual((com_banco["caracteres"], com_banco["posicao"]), (8, {"jsonl": self.jsonl.stat().st_size, "banco": 2}))
+        fim = self.jsonl.stat().st_size
+        self.assertEqual((com_banco["caracteres"], com_banco["posicao"]), (8, {"jsonl": fim, "banco": 2, "contado": fim}))
         self.grava({"role": "assistant", "message": {"content": [{"type": "text", "text": "Resposta"}]}}, modo="a")
         banco(self.banco, assistente({"type": "text", "text": "abcd"}))
         seguinte = GROK.ler(self.ident(), com_banco["posicao"], {})
@@ -287,6 +288,27 @@ class Editor(unittest.TestCase):
         for _ in range(2):
             leituras.append(GROK.ler(self.ident(), leituras[-1]["posicao"], {}))
         self.assertEqual([l["caracteres"] for l in leituras], [0, 12, 0, 0])
+        self.assertEqual(leituras[-1]["posicao"]["fonte"], "jsonl")
+
+    def test_banco_travado_depois_de_contar_e_ausente_conta_so_o_que_faltava(self):
+        """C13 (variante de C10 na revisão da 3.3.2): o banco conta 1 mensagem, depois fica travado enquanto chegam 3 e
+        some antes de contar. O volume das 3 entra na leitura em que o banco faltou, 4 + 4 + 4 = 12, sem repetir a 1ª."""
+        mensagem = {"role": "user", "message": {"content": [{"type": "text", "text": "abcd"}]}}
+        self.grava(mensagem)
+        self.banco.parent.mkdir(parents=True)
+        banco(self.banco, usuario("abcd"))
+        leituras = [GROK.ler(self.ident(), 0, {})]
+        self.grava(mensagem, mensagem, mensagem, modo="a")
+        banco(self.banco, usuario("abcd"), usuario("abcd"), usuario("abcd"))
+        trava = sqlite3.connect(str(self.banco), isolation_level=None)
+        trava.execute("PRAGMA locking_mode=EXCLUSIVE")
+        trava.execute("BEGIN EXCLUSIVE")
+        leituras.append(GROK.ler(self.ident(), leituras[-1]["posicao"], {}))
+        trava.close()
+        self.banco.unlink()
+        for _ in range(2):
+            leituras.append(GROK.ler(self.ident(), leituras[-1]["posicao"], {}))
+        self.assertEqual([leitura["caracteres"] for leitura in leituras], [4, 0, 12, 0])
         self.assertEqual(leituras[-1]["posicao"]["fonte"], "jsonl")
 
     def test_banco_travado_na_1a_leitura_conta_na_seguinte(self):
