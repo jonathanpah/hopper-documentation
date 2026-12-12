@@ -71,13 +71,13 @@ def pedidos_do_registro(registro, pedidos, recusados):
             comando = entrada.get("command") if isinstance(entrada, dict) else None
             codigo = N.codigo_do_pedido(comando)
             if codigo is not None:
-                pedidos.append((bloco.get("id"), codigo))
+                pedidos.append((N.identificador_de_chamada(bloco.get("id")), codigo))
         elif bloco.get("type") == "tool_result" and bloco.get("is_error"):
             texto = bloco.get("content")
             if isinstance(texto, list):
                 texto = " ".join(b.get("text", "") for b in texto if isinstance(b, dict))
             if isinstance(texto, str) and RECUSA in texto:
-                recusados.add(bloco.get("tool_use_id"))
+                recusados.add(N.identificador_de_chamada(bloco.get("tool_use_id")))
 
 
 def ler(ident, posicao, estado):
@@ -106,11 +106,17 @@ def ler(ident, posicao, estado):
             pedidos_do_registro(registro, pedidos, recusados)
     if leitor.sem_json():
         raise N.FormatoNaoReconhecido()
-    if sessoes and ident.get("conversa") and ident["conversa"] not in sessoes:
-        raise N.HistoricoNaoEncontrado(N.T["motivo_historico_de_outra"].format(conversa=ident["conversa"]))
+    conferir_sessao(sessoes, ident.get("conversa"))
+    chamadas = [[ident_, codigo] for ident_, codigo in pedidos if ident_ is None or ident_ not in recusados]
     return {"posicao": leitor.posicao, "linhas": leitor.linhas, "caracteres": c.caracteres, "imagens": c.imagens,
-            "pedidos": [codigo for ident_, codigo in pedidos if ident_ is None or ident_ not in recusados],
+            "pedidos": [codigo for _, codigo in chamadas], "chamadas": chamadas, "recusados": sorted(recusados - {None}),
             "projeto": projeto, "motivo": leitor.aviso(), "extra": {"impressao": leitor.impressao()}}
+
+
+def conferir_sessao(sessoes, conversa):
+    """Registros que trazem só outro `sessionId` são de outra conversa: nada avança nem é copiado (C05)."""
+    if sessoes and conversa and conversa not in sessoes:
+        raise N.HistoricoNaoEncontrado(N.T["motivo_historico_de_outra"].format(conversa=conversa))
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -120,13 +126,15 @@ def registros_da_copia(ctx):
     """Registros do arquivo inteiro, em ordem, com os repetidos (mesmo uuid) contados 1 vez (R26)."""
     if not ctx.historico or not os.path.isfile(ctx.historico):
         raise N.HistoricoNaoEncontrado()
-    leitor = N.LeitorJsonl(ctx.historico, 0)
-    registros, vistos = [], set()
+    leitor = N.LeitorJsonl(ctx.historico, 0, fim=N.limite_da_copia(ctx))
+    registros, vistos, sessoes = [], set(), set()
     primeiro = True
     for registro in leitor.registros():
         if not isinstance(registro, dict) or (primeiro and "type" not in registro):
             raise N.FormatoNaoReconhecido()
         primeiro = False
+        if isinstance(registro.get("sessionId"), str):
+            sessoes.add(registro["sessionId"])
         uuid = registro.get("uuid")
         if uuid:
             if uuid in vistos:
@@ -135,6 +143,7 @@ def registros_da_copia(ctx):
         registro["_id"] = uuid or ""
         registro["_hora"] = registro.get("timestamp") or ""
         registros.append(registro)
+    conferir_sessao(sessoes, getattr(ctx, "conversa", ""))
     return registros
 
 
@@ -325,7 +334,7 @@ def interpretar_saida(codigo, saida, erro, arquivos, modelo):
         if envelope is not None and envelope.get("is_error") and envelope.get("result"):
             detalhes.append(str(envelope["result"]))
         if erro.strip():
-            detalhes.append(erro.strip()[-300:])
+            detalhes.append(N.cauda(erro))
         motivo = N.T["motivo_erro_redator"].format(codigo=codigo)
         if detalhes:
             motivo += ": " + N.detalhe_da_falha(" · ".join(detalhes))

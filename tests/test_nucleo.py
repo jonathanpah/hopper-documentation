@@ -429,7 +429,7 @@ class Ocultacao(unittest.TestCase):
             "app %s fim" % ("xapp" + "-1-A0FICTION01-1234567890123-" + "abcdef0123" * 6): "app %s fim" % oculto,
             "url https://hooks.slack.com/services/%s) fim" % ("TFICTION01/BFICTION02/" + "fictional0webhook0value"):
                 "url https://hooks.slack.com/services/%s) fim" % oculto,
-            "redis://:%s@cache.example.com:6379/0" % ("S3nh4" + "Fict1c1a"): "redis://:%s@cache.example.com:6379/0" % oculto,
+            "redis://:" + "S3nh4" + "Fict1c1a" + "@cache.example.com:6379/0": "redis://:" + oculto + "@cache.example.com:6379/0",
         }
         for texto, esperado in casos.items():
             self.assertEqual(N.ocultar(texto), esperado, texto)
