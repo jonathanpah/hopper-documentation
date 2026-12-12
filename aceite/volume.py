@@ -23,6 +23,7 @@ import math
 import sqlite3
 import sys
 from pathlib import Path
+from urllib.parse import quote
 
 DIVISORES = {"claude-code": 2.2, "codex": 3.5, "grok-build-terminal": 3.5, "grok-build-editor": 3.5, "antigravity": 3.5}
 TOKENS_POR_IMAGEM = 5000
@@ -52,6 +53,19 @@ class Contagem:
                 return
         if entrada is not None:
             self.texto(compacto(entrada))
+
+    def desconhecido(self, valor):
+        """Bloco ou item de tipo desconhecido: cada texto dentro dele conta, em qualquer chave menos `type`, e ele nunca
+        conta como imagem (caso de borda de R09)."""
+        if isinstance(valor, str):
+            self.texto(valor)
+        elif isinstance(valor, list):
+            for item in valor:
+                self.desconhecido(item)
+        elif isinstance(valor, dict):
+            for chave, item in valor.items():
+                if chave != "type":
+                    self.desconhecido(item)
 
     def resultado(self, valor):
         """Texto de um resultado de ferramenta. Imagens dentro dele contam como imagem, sem o conteúdo."""
@@ -88,34 +102,46 @@ def linhas_jsonl(caminho, desde, ate):
             yield json.loads(linha.decode("utf-8"))
 
 
+# Blocos do S1 que guardam o arquivo anexado ou o raciocínio cifrado: não contam (linha de S1 do Anexo B).
+S1_SEM_CONTAGEM = ("document", "redacted_thinking")
+
+
+def conteudo_s1(conteudo, c):
+    """Conteúdo de uma mensagem do S1, em texto ou em lista de blocos."""
+    if isinstance(conteudo, str):
+        c.texto(conteudo)
+        return
+    for bloco in conteudo if isinstance(conteudo, list) else []:
+        if not isinstance(bloco, dict):
+            continue
+        b = bloco.get("type")
+        if b == "text":
+            c.texto(bloco.get("text"))
+        elif b == "thinking":
+            c.texto(bloco.get("thinking"))
+        elif b == "tool_use":
+            c.chamada(bloco.get("name"), bloco.get("input"))
+        elif b == "tool_result":
+            c.resultado(bloco.get("content"))
+        elif b == "image":
+            c.imagens += 1
+        elif b not in S1_SEM_CONTAGEM:
+            c.desconhecido(bloco)
+
+
 def claude_code(registros, c):
     for r in registros:
         tipo = r.get("type")
         if tipo == "attachment":
             anexo = r.get("attachment") or {}
-            if anexo.get("type") == "queued_command":
-                c.texto(anexo.get("prompt"))
+            if isinstance(anexo, dict) and anexo.get("type") == "queued_command":
+                # O `prompt` vem em texto ou em lista de blocos e conta como o conteúdo de uma mensagem.
+                conteudo_s1(anexo.get("prompt"), c)
             continue
         if tipo not in ("user", "assistant"):
             continue
-        conteudo = (r.get("message") or {}).get("content")
-        if isinstance(conteudo, str):
-            c.texto(conteudo)
-            continue
-        for bloco in conteudo or []:
-            if not isinstance(bloco, dict):
-                continue
-            b = bloco.get("type")
-            if b == "text":
-                c.texto(bloco.get("text"))
-            elif b == "thinking":
-                c.texto(bloco.get("thinking"))
-            elif b == "tool_use":
-                c.chamada(bloco.get("name"), bloco.get("input"))
-            elif b == "tool_result":
-                c.resultado(bloco.get("content"))
-            elif b == "image":
-                c.imagens += 1
+        mensagem = r.get("message")
+        conteudo_s1(mensagem.get("content") if isinstance(mensagem, dict) else None, c)
 
 
 def codex(registros, c):
@@ -126,10 +152,14 @@ def codex(registros, c):
         tipo = p.get("type")
         if tipo == "message":
             for item in p.get("content") or []:
+                if not isinstance(item, dict):
+                    continue
                 if item.get("type") in ("input_text", "output_text"):
                     c.texto(item.get("text"))
                 elif item.get("type") == "input_image":
                     c.imagens += 1
+                else:
+                    c.desconhecido(item)
         elif tipo == "reasoning":
             for item in (p.get("summary") or []) + (p.get("content") or []):
                 if isinstance(item, dict):
@@ -187,7 +217,8 @@ def antigravity(registros, c):
 # --- SQLite do Grok Build ----------------------------------------------------------------------------------
 
 def mensagens_sqlite(caminho, desde, ate):
-    con = sqlite3.connect(f"file:{caminho}?mode=ro", uri=True)
+    # A URI leva o caminho absoluto codificado, para `#`, `?` e `%` no nome não cortarem o caminho.
+    con = sqlite3.connect("file:" + quote(str(Path(caminho).resolve())) + "?mode=ro", uri=True)
     try:
         sql = "SELECT rowid, value FROM cursorDiskKV WHERE rowid > ?"
         args = [desde or 0]

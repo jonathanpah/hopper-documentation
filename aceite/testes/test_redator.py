@@ -8,9 +8,11 @@ Os testes que percorrem os casos B1 rodam em cada superfície que tem caso com r
 import fcntl
 import hashlib
 import json
+import os
 import re
 import sqlite3
 import time
+import unicodedata
 import unittest
 from pathlib import Path
 
@@ -19,7 +21,7 @@ from apoio import (AMBIENTE_U1, CASOS, ESFORCO, IDIOMA, MODELOS, ORCAMENTOS, SKI
                    rollout_de_thread, sha256, traduz_resposta, troca_codigo, usuario)
 
 MARCAS = ["regras_de_escrita", "modelos", "decisoes", "funcoes", "pendencias", "handoff_anterior", "trecho_novo"]
-ETAPAS = ("meio-da-copia", "depois-da-copia", "depois-do-diario", "meio-da-gravacao")
+ETAPAS = ("meio-da-copia", "depois-da-copia", "depois-do-diario", "meio-da-gravacao", "antes-do-indice")
 FIM_DO_GROK = {"pt-br": "Responda só com o objeto JSON do esquema.", "en": None}
 # Esquema da resposta, copiado do Anexo D.
 ESQUEMA = {
@@ -1077,7 +1079,11 @@ class Redator(CasoDeAceite):
 
     # --- R45 -------------------------------------------------------------------------------------------------------
     def trava_da_pasta(self, amb, requisito="R45"):
-        alvo = hashlib.sha256(str(amb.doc).encode("utf-8")).hexdigest()
+        # C14, desde a marca `criterios-v3.0.0-12`: o nome vem da identidade física da pasta, que é o dispositivo e o
+        # inode da pasta do projeto mais o nome da pasta de documentação em forma NFC e sem diferença de caixa.
+        projeto = os.stat(str(Path(amb.doc).parent))
+        nome = unicodedata.normalize("NFC", Path(amb.doc).name).casefold()
+        alvo = hashlib.sha256(("%d:%d/%s" % (projeto.st_dev, projeto.st_ino, nome)).encode("utf-8")).hexdigest()
         achados = [p for p in amb.dados.rglob("*") if p.is_file() and alvo[:12] in p.name]
         self.assertEqual(len(achados), 1, requisito + ": trava da pasta de documentação (C14) na pasta de dados")
         return achados[0]
@@ -1160,8 +1166,9 @@ class Redator(CasoDeAceite):
 
     # --- R47 -------------------------------------------------------------------------------------------------------
     def test_R47_rodada_interrompida_e_concluida_pela_seguinte(self):
-        """T47: interrupção no meio da cópia, depois da cópia, depois do diário e no meio da gravação; a rodada
-        seguinte conclui sem bloco duplicado, sem item duplicado e sem mensagem perdida."""
+        """T47: interrupção no meio da cópia, depois da cópia, depois do diário, no meio da gravação e antes do
+        índice; a rodada seguinte conclui sem bloco duplicado, sem item duplicado e sem mensagem perdida, refaz o
+        índice, deixa 1 conclusão só da escrita e não deixa diário (marca `criterios-v3.0.0-12`)."""
         for etapa in ETAPAS:
             for nome in casos_com_resposta():
                 with self.subTest(etapa=etapa, caso=nome):
@@ -1183,6 +1190,12 @@ class Redator(CasoDeAceite):
                     for n, tipo in ((4, "D"), (5, "F"), (6, "PD")):
                         self.assertEqual(ids(amb.d(n)), ["%s1-%s" % (tipo, c.codigo)], "R47: itens do documento %d" % n)
                     self.assertTrue(c.d(7).is_file(), "R47: documento 7")
+                    linha = linha_da_conversa(self.documento(amb.d(1)), c.codigo)
+                    self.assertTrue(linha and linha[5] == TEXTO["res_concluida"], "R47: documento 1: %r" % linha)
+                    concluidas = [l for l in escritas(amb, c) if l.get("resultado") == TEXTO["res_concluida"]]
+                    self.assertEqual(len(concluidas), 1, "R47: conclusões da escrita no registro de rodadas")
+                    diarios = Path(amb.dados) / "diarios"
+                    self.assertEqual(list(diarios.iterdir()) if diarios.is_dir() else [], [], "R47: diário que ficou")
 
 
 if __name__ == "__main__":

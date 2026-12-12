@@ -131,7 +131,7 @@ def ler(ident, posicao, estado):
 def registros_da_copia(ctx):
     """1 registro por passo, com o identificador `step_index` (C11) e a hora `created_at` (R28). Um passo repetido
     conta 1 vez (R26), pela 1ª linha dele."""
-    leitor = N.LeitorJsonl(ctx.historico or "", 0)
+    leitor = N.LeitorJsonl(ctx.historico or "", 0, fim=N.limite_da_copia(ctx))
     registros, vistos, primeiro = [], set(), True
     for registro in leitor.registros():
         if primeiro and not formato_reconhecido(registro):
@@ -282,7 +282,7 @@ def interpretar_saida(codigo, saida, erro, arquivos, modelo):
         if resultado is not None and resultado.get("error"):
             detalhes.append(str(resultado["error"]))
         if erro.strip():
-            detalhes.append(erro.strip()[-300:])
+            detalhes.append(N.cauda(erro))
         motivo = N.T["motivo_erro_redator"].format(codigo=codigo)
         if detalhes:
             motivo += ": " + N.detalhe_da_falha(" · ".join(detalhes))

@@ -1,5 +1,43 @@
 # Registro de mudanças / Changelog
 
+## 3.3.1
+
+### Português
+
+Corrige o que a revisão da 3.3.0, feita pelo GPT-6.3-Astra em 2026-12-12, deixou aberto: 25 achados da revisão anterior e 21 defeitos novos (B01 a B21).
+
+- O comando do pedido é lido como o shell lê, com aspas, escapes, variáveis, `env` e lista de argumentos. A citação do comando dentro de aspas não é pedido, e `env python3 ...` e o caminho com espaço escapado voltam a valer.
+- Cada pedido guarda o identificador da chamada. A recusa lida depois tira o pedido da fila, a chamada já atendida não se repete quando o histórico é reescrito, e o pedido da própria conversa volta no fim do turno quando a rodada síncrona falha.
+- A cópia de uma rodada para na posição que a rodada mediu, e a baixa do volume acontece com a trava da rodada presa. A mensagem que chega no meio fica para a verificação seguinte, e uma leitura atrasada não faz a posição recuar nem soma o volume 2 vezes.
+- As travas e os diários levam a ferramenta no nome, e o diário guarda a pasta, o idioma e as etapas já feitas. A recuperação não aplica o diário de outra origem, não repete a parte já gravada e grava 1 conclusão só, com os modelos de todas as partes.
+- O comando `retomar` só diz que a documentação está em dia quando o handoff é da conversa, cita uma mensagem que existe e não ficou atrás de um bloco com conteúdo relevante.
+- A limpeza das entradas do gatilho apaga só os arquivos que o gatilho criou e não segue link. A trava da pasta usa a identidade física dela, e a pasta da conversa trocada por um link durante a resposta do redator não recebe nada.
+- O nome de modelo que a ferramenta informa passa pela ocultação, a saída de erro é ocultada inteira antes do corte, o valor entre aspas depois de um rótulo em negrito sai inteiro, e a saída bruta de uma rodada em andamento não entra na rotação e é recriada com modo 0600.
+- A validação recusa a referência a um item que não existe, mesmo com número menor que o maior, e o item substituído por ele mesmo. A mensagem que cita um cabeçalho com retornos de carro não muda a retomada.
+- No editor do Grok Build, a fonte do volume é escolhida na 1ª leitura da conversa. Sem o banco em alguma leitura, o volume passa para o JSONL e não volta, o que evita perder ou repetir linhas.
+- No Codex, os tokens de cada turno vão para o modelo daquele turno, e a 1ª linha do histórico que não é um objeto não quebra a identificação.
+- A falha ao gravar a data do último gatilho não tira a linha do gatilho do registro, e o aviso de linha inválida lido pela rodada vai para o registro de rodadas. A impressão do histórico cobre o 1º KiB e o KiB antes da posição, e a impressão gravada pela 3.3.0 segue valendo.
+- Os guias dizem que o código da conversa tem 8 ou 12 caracteres ou é o identificador inteiro, que só o problema corrigível ganha outra chamada e que a rodada por parada vem da verificação de outra conversa.
+- O aceite ficou mais estrito: o contador de referência conta a fila em lista e os tipos desconhecidos, o conferidor confere a ordem e o código das faixas e a inversão da decisão antes e depois da cor, o avaliador de acionamento lê o comando como o shell e ganhou testes, a busca de segredos usa os tamanhos da ocultação, T47 confere o índice e a conclusão única, e cada achado tem 1 teste que falha na 3.3.0.
+
+### English
+
+Fixes what the 3.3.0 review, made by GPT-6.3-Astra on 2026-12-12, left open: 25 findings of the earlier review and 21 new defects (B01 to B21).
+
+- The request command is read as the shell reads it, with quotes, escapes, variables, `env` and argument lists. Quoting the command inside quotes is not a request, and `env python3 ...` and a path with an escaped space count again.
+- Each request keeps the identifier of its call. A refusal read later removes the request from the queue, a call already served is not repeated when the history is rewritten, and a request for the conversation itself comes back at the end of the turn when the synchronous run fails.
+- The copy of a run stops at the position the run measured, and the pending volume is reduced while the run lock is held. A message that arrives in the middle stays for the next check, and a late read neither moves the position back nor counts the volume twice.
+- Locks and journals carry the tool in their names, and the journal keeps the folder, the language and the steps already done. Recovery does not apply a journal from another origin, does not repeat the part already written and records a single conclusion, with the models of all parts.
+- The `retomar` command only says the documentation is up to date when the handoff belongs to the conversation, cites a message that exists and is not behind a block with relevant content.
+- The cleanup of hook inputs deletes only the files the hook created and does not follow a link. The folder lock uses the folder's physical identity, and a conversation folder replaced by a link during the writer's answer receives nothing.
+- The model name reported by the tool goes through masking, the error output is masked in full before it is cut, a quoted value after a bold label is masked whole, and the raw output of a run in progress stays out of the rotation and is recreated with mode 0600.
+- Validation refuses a reference to an item that does not exist, even with a number below the highest one, and an item replaced by itself. A message that quotes a header with carriage returns does not change the resume.
+- In the Grok Build editor, the volume source is chosen on the first read of the conversation. Without the database on some read, the volume moves to the JSONL and does not move back, which avoids losing or repeating lines.
+- In Codex, the tokens of each turn go to the model of that turn, and a first history line that is not an object no longer breaks identification.
+- A failure to write the date of the last hook no longer removes the hook line from the log, and the invalid-line warning read by the run goes to the run log. The history fingerprint covers the first KiB and the KiB before the position, and the fingerprint written by 3.3.0 stays valid.
+- The guides say the conversation code has 8 or 12 characters or is the whole identifier, that only a fixable problem gets another call and that the run for a stopped conversation comes from another conversation's check.
+- Acceptance is stricter: the reference counter counts queued lists and unknown types, the checker verifies the order and code of ranges and the inversion of the decision before and after the color, the trigger evaluator reads the command as the shell does and has tests, the secret search uses the masking sizes, T47 checks the index and the single conclusion, and each finding has 1 test that fails on 3.3.0.
+
 ## 3.3.0
 
 ### Português
@@ -54,7 +92,7 @@ Fixes the 61 findings of the 3.2.0 review made by GPT-6.3-Astra on 2026-12-12.
 
 ### Português
 
-- A ocultação cobre também chaves `glpat-`, `rk_live_`, `rk_test_` e `xapp-`, webhooks do Slack e endereços com senha sem usuário, como `redis://:senha@`. As saídas brutas do redator guardadas na pasta de dados passam pela mesma ocultação, inclusive a chave logo depois de uma quebra de linha escrita em JSON.
+- A ocultação cobre também chaves `glpat-`, `rk_live_`, `rk_test_` e `xapp-`, webhooks do Slack e endereços com senha sem usuário, como `redis://` seguido de `:senha@`. As saídas brutas do redator guardadas na pasta de dados passam pela mesma ocultação, inclusive a chave logo depois de uma quebra de linha escrita em JSON.
 - Uma mensagem com uma marca de bloco da entrada do redator, como `</trecho_novo>`, não fecha mais o bloco.
 - Um item grande que não cabe no teto das listas enviadas ao redator fica de fora, e a fila segue para os próximos.
 - No modo em inglês, a origem escrita como `M3-<código> to M7-<código>` vale como a faixa `M3-<código> a M7-<código>`.
@@ -66,7 +104,7 @@ Fixes the 61 findings of the 3.2.0 review made by GPT-6.3-Astra on 2026-12-12.
 
 ### English
 
-- Masking also covers `glpat-`, `rk_live_`, `rk_test_` and `xapp-` keys, Slack webhooks and addresses with a password and no user, such as `redis://:password@`. The writer's raw outputs kept in the data folder go through the same masking, including a key right after a line break written in JSON.
+- Masking also covers `glpat-`, `rk_live_`, `rk_test_` and `xapp-` keys, Slack webhooks and addresses with a password and no user, such as `redis://` followed by `:password@`. The writer's raw outputs kept in the data folder go through the same masking, including a key right after a line break written in JSON.
 - A message with a block tag of the writer's input, such as `</trecho_novo>`, no longer closes the block.
 - A large item that does not fit the cap of the lists sent to the writer stays out, and the queue moves on to the next ones.
 - In English mode, a source written as `M3-<code> to M7-<code>` counts as the range `M3-<code> a M7-<code>`.
