@@ -201,31 +201,6 @@ def codigos_da_chamada(valor):
         yield argumentos["code"]
 
 
-# Depois de um destes, a barra abre uma expressão regular do JavaScript; depois de um valor, é uma divisão.
-ANTES_DA_EXPRESSAO_REGULAR = re.compile(r"(?:[(,=:\[!&|?{};+\-*%<>~^]|\b(?:return|typeof|case|in|of|do|else|void|delete|throw|new|yield|await))$")
-
-
-def fim_da_expressao_regular(codigo, i):
-    """A posição depois da expressão regular que a barra de `i` abre, ou None quando a barra é uma divisão. Uma aspa
-    dentro da expressão regular não abre uma cadeia."""
-    antes = codigo[max(0, i - 40):i].rstrip()
-    if antes and not ANTES_DA_EXPRESSAO_REGULAR.search(antes):
-        return None
-    j, classe = i + 1, False
-    while j < len(codigo) and codigo[j] != "\n":
-        if codigo[j] == "\\":
-            j += 2
-            continue
-        if codigo[j] == "[":
-            classe = True
-        elif codigo[j] == "]":
-            classe = False
-        elif codigo[j] == "/" and not classe:
-            return j + 1
-        j += 1
-    return None
-
-
 def comandos_do_codigo(codigo):
     """Os valores de `cmd` e `command` do código JavaScript, sem os escapes. O código é lido com as cadeias e os
     comentários dele: a chave dentro de um comentário ou de outra cadeia não conta."""
@@ -238,8 +213,6 @@ def comandos_do_codigo(codigo):
         elif codigo.startswith("/*", i):
             fim = codigo.find("*/", i + 2)
             i = n if fim < 0 else fim + 2
-        elif c == "/" and fim_da_expressao_regular(codigo, i):
-            i = fim_da_expressao_regular(codigo, i)
         elif c in "'\"`":
             fim = i + 1
             while fim < n and codigo[fim] != c:
@@ -397,12 +370,14 @@ def comandos_do_shell(texto):
                 elif texto.startswith("$((", j) and fim_da_aritmetica(texto, j + 1):
                     fim = fim_da_aritmetica(texto, j + 1)
                     comandos.extend(comandos_do_shell('"' + texto[j + 3:fim - 2].replace('"', "") + '"')[:-1])
+                    partes.append(RESULTADO_DESCONHECIDO)
                     j = fim
                 elif texto.startswith("$(", j) or texto[j] == "`":
                     fim = fim_da_substituicao(texto, j)
                     if fim is None:
                         return comandos[:linha]
-                    comandos.extend(comandos_do_shell(texto[j + (2 if texto[j] == "$" else 1):fim]))
+                    comandos.extend(comandos_do_shell(dentro_da_substituicao(texto, j, fim)))
+                    partes.append(RESULTADO_DESCONHECIDO)
                     j = fim + 1
                 else:
                     partes.append(texto[j])
@@ -446,7 +421,7 @@ def comandos_do_shell(texto):
             if conta:
                 comandos.extend(comandos_do_shell('"' + texto[i + 3:fim - 2].replace('"', "") + '"')[:-1])
             else:
-                comandos.extend(comandos_do_shell(texto[i + (1 if c == "`" else 2):fim]))
+                comandos.extend(comandos_do_shell(dentro_da_substituicao(texto, i, fim)))
             palavra, crua = (palavra or "") + RESULTADO_DESCONHECIDO, False
             i = fim if conta else fim + 1
         elif c in "<>":
@@ -506,6 +481,14 @@ def aspas_ansi(corpo):
     return ESCAPE_ANSI.sub(caractere, corpo)
 
 
+def dentro_da_substituicao(texto, inicio, fim):
+    """O texto de comando de uma substituição que vai de `inicio` a `fim`. Entre crases, a barra antes de outra barra,
+    de uma crase ou de um cifrão sai antes de o texto ser lido, como o shell faz."""
+    if texto[inicio] == "`":
+        return re.sub(r"\\([\\`$])", r"\1", texto[inicio + 1:fim])
+    return texto[inicio + 2:fim]
+
+
 def fim_da_aritmetica(texto, inicio):
     """A posição depois do `))` que fecha a conta aritmética aberta pelo `((` de `inicio`, ou None quando o texto não é
     uma conta. Como no bash, é conta quando o `)` que fecha o 2º parêntese vem seguido de outro `)`; senão, são 2
@@ -521,9 +504,11 @@ def fim_da_substituicao(texto, inicio):
         while i < len(texto) and texto[i] != "`":
             i += 2 if texto[i] == "\\" else 1
         return i if i < len(texto) else None
-    aberto, i = 0, inicio + 1
+    aberto, i, comeco = 0, inicio + 1, False
     while i < len(texto):
         c = texto[i]
+        # `comeco`: o caractere anterior, sem escape, deixa começar uma palavra aqui.
+        antes, comeco = comeco, c in " \t\n;(|&"
         if c == "\\":
             i += 1
         elif c == '"' or (c == "'" and texto[i - 1] == "$"):
@@ -546,11 +531,12 @@ def fim_da_substituicao(texto, inicio):
             i = texto.find("'", i + 1)
             if i < 0:
                 return None
-        elif c == "#" and texto[i - 1] in " \t\n;(":
-            # Comentário dentro da substituição: vai até o fim da linha.
+        elif c == "#" and antes:
+            # Comentário dentro da substituição: vai até o fim da linha, e a linha seguinte começa outra palavra.
             i = texto.find("\n", i)
             if i < 0:
                 return None
+            comeco = True
         elif c == "(":
             aberto += 1
         elif c == ")":
@@ -586,7 +572,7 @@ def roda_o_programa(palavras, nome, nivel=0):
                 break
             curta = not opcao.startswith("--")
             tem_c = tem_c or (curta and opcao[0] == "-" and "c" in opcao)
-            j += 2 if opcao in ("--rcfile", "--init-file") or (curta and ("o" in opcao[1:] or "O" in opcao[1:])) else 1
+            j += 2 if opcao in ("--rcfile", "--init-file") else 1 + (sum(letra in "oO" for letra in opcao[1:]) if curta else 0)
         return tem_c and j < len(argumentos) and nivel < 3 and texto_roda_o_programa(argumentos[j], nome, nivel + 1)
     if i < len(palavras) and palavras[i] == "eval":
         return nivel < 3 and texto_roda_o_programa(" ".join(palavras[i + 1:]), nome, nivel + 1)
@@ -605,7 +591,7 @@ def chama_o_comando(comando, nome):
     """O comando, em texto de shell ou em lista de argumentos, roda o comando `nome` da skill (C09 e C34)."""
     if isinstance(comando, list):
         return roda_o_programa(comando, nome)
-    return PROGRAMA in re.sub(r"[\\\"'\n]", "", comando) and texto_roda_o_programa(comando, nome)
+    return PROGRAMA in re.sub(r"[\\\"'$\n]", "", comando) and texto_roda_o_programa(comando, nome)
 
 
 def documentos_do_historico(caminho):
@@ -653,7 +639,8 @@ def resposta_final(documento):
     """O texto da resposta final de 1 documento JSON da saída: `result` do evento final (Claude Code e Grok Build),
     `response` (agy) ou o texto do item `agent_message` (Codex). O `result` de um evento de outro tipo, como o
     resultado de uma ferramenta, não é resposta."""
-    if not isinstance(documento, dict):
+    # A mensagem de papel `tool`, `system`, `developer` ou `user` não é a resposta da IA.
+    if not isinstance(documento, dict) or str(documento.get("role") or "").lower() in ("tool", "system", "developer", "user"):
         return []
     tipo = documento.get("type")
     textos = [documento[c] for c in ("result", "response")

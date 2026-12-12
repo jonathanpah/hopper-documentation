@@ -151,8 +151,8 @@ class Pedidos(unittest.TestCase):
         """C09: cada comando de `aceite/casos/c09/comandos.json` roda de verdade no bash, com um programa testemunha no
         lugar do programa do plugin, que só grava os argumentos que recebeu. O leitor do programa acha o pedido, com o
         mesmo código, exatamente nos comandos em que a testemunha rodou. Os casos trazem as provas da revisão: o
-        comentário, o separador entre aspas, a continuação de linha, o redirecionamento, o heredoc e o shell com
-        variáveis antes."""
+        comentário, o separador entre aspas, a continuação de linha, o redirecionamento, o heredoc, o shell com
+        variáveis antes e, da revisão da 3.3.3, a cerquilha depois de um separador escapado (E06) e as crases."""
         raiz = Path(tempfile.mkdtemp(prefix="c09-")).resolve()
         self.addCleanup(shutil.rmtree, str(raiz), True)
         observado = raiz / "observado"

@@ -1,5 +1,29 @@
 # Registro de mudanças / Changelog
 
+## 3.3.4
+
+### Português
+
+Corrige as 6 pioras que a última revisão, a da 3.3.3, apontou (E01 a E06). 2 correções da 3.3.3 saíram, porque trouxeram pioras maiores que o defeito que corrigiam.
+
+- No código do Codex, a leitura de expressão regular saiu. A divisão antes de um comentário não faz mais o exemplo do comentário contar como pedido. Volta o limite: a aspa dentro de uma expressão regular pode esconder a chamada seguinte.
+- Na saída bruta, os escapes do JSON voltam a ser desfeitos como na 3.3.2, e a senha escrita com aspas ou tabulação em código Unicode, ou em um endereço com só 1 das barras escapada, volta a ser ocultada. O escape das aspas dentro de um valor segue sem fechar o valor. Volta o limite: uma barra literal antes de `/` pode sair diferente no diagnóstico.
+- No Codex, a rodada copia e dá baixa pela mesma leitura, mesmo quando outra verificação avança no meio, e o turno interrompido sem nenhum item volta a ser copiado.
+- No comando do pedido, a cerquilha depois de um separador escapado não abre comentário, as crases seguem a regra de escape do shell, cada `o` de um grupo de opções leva 1 argumento, e o código calculado só invalida o pedido quando é o último.
+- O diário da 3.3.0 só é aplicado na pasta em que o resumo do intervalo já foi gravado. O diário da 3.3.2 não repete a mudança já feita. A origem de uma mudança que é o próprio item sai.
+- No editor do Grok Build, a posição gravada pela 3.3.2 vale na troca de fonte. No aceite, a mensagem de papel `tool` não é a resposta final.
+
+### English
+
+Fixes the 6 regressions that the last review, of 3.3.3, pointed out (E01 to E06). 2 fixes of 3.3.3 were withdrawn, because they brought regressions larger than the defect they fixed.
+
+- In Codex code, regular expression reading was removed. A division before a comment no longer makes the example in the comment count as a request. The limit returns: a quote inside a regular expression can hide the next call.
+- In the raw output, JSON escapes are undone again as in 3.3.2, and a password written with quotes or a tab as Unicode escapes, or in an address with only 1 escaped slash, is redacted again. An escaped quote inside a value still does not close the value. The limit returns: a literal backslash before `/` may come out different in the diagnostic.
+- In Codex, the run copies and clears by the same read, even when another check advances in the middle, and an interrupted turn with no items is copied again.
+- In the request command, a hash after an escaped separator does not open a comment, backticks follow the shell escape rule, each `o` in an option group takes 1 argument, and a computed code only invalidates the request when it is the last one.
+- A journal from 3.3.0 is only applied in the folder where the summary of its range was already written. A journal from 3.3.2 does not repeat a change already made. A change source that is the item itself is dropped.
+- In the Grok Build editor, a position saved by 3.3.2 is valid when the source switches. In acceptance, a message with the `tool` role is not the final answer.
+
 ## 3.3.3
 
 ### Português

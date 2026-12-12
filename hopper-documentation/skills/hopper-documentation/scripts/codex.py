@@ -254,31 +254,6 @@ CHAVE_DE_COMANDO = re.compile(r"(?<![\w$.])(?:cmd|command)\s*:\s*")
 DOIS_PONTOS = re.compile(r"\s*:\s*")
 
 
-# Depois de um destes, a barra abre uma expressão regular do JavaScript; depois de um valor, é uma divisão.
-ANTES_DA_EXPRESSAO_REGULAR = re.compile(r"(?:[(,=:\[!&|?{};+\-*%<>~^]|\b(?:return|typeof|case|in|of|do|else|void|delete|throw|new|yield|await))$")
-
-
-def fim_da_expressao_regular(codigo, i):
-    """A posição depois da expressão regular que a barra de `i` abre, ou None quando a barra é uma divisão. Uma aspa
-    dentro da expressão regular não abre uma cadeia."""
-    antes = codigo[max(0, i - 40):i].rstrip()
-    if antes and not ANTES_DA_EXPRESSAO_REGULAR.search(antes):
-        return None
-    j, classe = i + 1, False
-    while j < len(codigo) and codigo[j] != "\n":
-        if codigo[j] == "\\":
-            j += 2
-            continue
-        if codigo[j] == "[":
-            classe = True
-        elif codigo[j] == "]":
-            classe = False
-        elif codigo[j] == "/" and not classe:
-            return j + 1
-        j += 1
-    return None
-
-
 def texto_do_codigo(codigo):
     """Os comandos do código JavaScript do `exec`: o valor de cada chave `cmd` ou `command`, com ou sem aspas na chave,
     sem os escapes do JavaScript, 1 por linha (C09). O código é lido com as cadeias e os comentários dele: a chave
@@ -294,8 +269,6 @@ def texto_do_codigo(codigo):
         elif codigo.startswith("/*", i):
             fim = codigo.find("*/", i + 2)
             i = n if fim < 0 else fim + 2
-        elif c == "/" and fim_da_expressao_regular(codigo, i):
-            i = fim_da_expressao_regular(codigo, i)
         elif c in "'\"`":
             fim = i + 1
             while fim < n and codigo[fim] != c:
@@ -507,22 +480,21 @@ def registros_da_copia(ctx):
 
 def ate_o_item_medido(ctx, registros):
     """A cópia de uma rodada para no último item que a leitura da própria rodada mediu, quando ela leu pelo app-server
-    e por isso mede na mesma escala (C06). O registro do fim do turno desse item, de interrupção ou de falha, vem
-    junto (R24). Se a leitura não mediu nenhum item, a cópia não leva nada. Com a leitura pelo JSONL, as 2 fontes não
-    têm um ponto comum, e a cópia leva tudo."""
+    e por isso mede na mesma escala (C06). Os registros de fim de turno que vêm logo depois desse item, de
+    interrupção ou de falha, vão junto (R24). Se a leitura não mediu nenhum item, a cópia leva só os registros de fim
+    de turno do começo. Com a leitura pelo JSONL, as 2 fontes não têm um ponto comum, e a cópia leva tudo."""
     extra = getattr(ctx, "extra_da_leitura", None) or {}
     if N.limite_da_copia(ctx) is None or extra.get("leitura_codex") != "app-server":
         return registros
     ultimo = extra.get("ultimo_item")
-    if not ultimo:
-        return []
-    for i, registro in enumerate(registros):
-        if registro["_id"] == ultimo:
-            fim = i + 1
-            if fim < len(registros) and registros[fim]["_id"] == registro["_turno"] + "/status":
-                fim += 1
-            return registros[:fim]
-    return registros
+    fim = next((i + 1 for i, registro in enumerate(registros) if registro["_id"] == ultimo), None) if ultimo else 0
+    if fim is None:
+        return registros
+    # Os registros de fim de turno que vêm logo depois, de interrupção ou de falha, não têm volume e vão junto,
+    # também os dos turnos sem nenhum item.
+    while fim < len(registros) and "situacao" in registros[fim]:
+        fim += 1
+    return registros[:fim]
 
 
 def uma_linha(valor):
