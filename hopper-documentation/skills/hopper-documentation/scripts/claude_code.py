@@ -26,12 +26,16 @@ def contar(registro, c):
     if tipo == "attachment":
         anexo = registro.get("attachment") or {}
         if isinstance(anexo, dict) and anexo.get("type") == "queued_command":
-            c.texto(anexo.get("prompt"))
+            # O `prompt` vem em texto ou em lista de blocos, como a mensagem do usuário (B6).
+            contar_conteudo(anexo.get("prompt"), c)
         return
     if tipo not in ("user", "assistant"):
         return
     mensagem = registro.get("message") or {}
-    conteudo = mensagem.get("content") if isinstance(mensagem, dict) else None
+    contar_conteudo(mensagem.get("content") if isinstance(mensagem, dict) else None, c)
+
+
+def contar_conteudo(conteudo, c):
     if isinstance(conteudo, str):
         c.texto(conteudo)
         return
@@ -77,28 +81,36 @@ def pedidos_do_registro(registro, pedidos, recusados):
 
 
 def ler(ident, posicao, estado):
-    """Parte nova do histórico depois da posição em bytes (C06): volume, pedidos e pasta do projeto."""
+    """Parte nova do histórico depois da posição em bytes (C06): volume, pedidos e pasta do projeto. As chamadas das
+    cadeias de subagentes (`isSidechain`) não são pedido (C09). Uma parte nova cujos registros trazem só outro
+    `sessionId` é de outra conversa, e nada avança (C05)."""
     historico = ident.get("historico") or ""
     if not historico or not os.path.isfile(historico):
         raise N.HistoricoNaoEncontrado()
-    leitor = N.LeitorJsonl(historico, posicao)
+    leitor = N.LeitorJsonl(historico, posicao, estado.get("impressao"))
     c = N.Contagem()
     pedidos, recusados = [], set()
     projeto = ""
     primeiro = True
+    sessoes = set()
     for registro in leitor.registros():
         if not isinstance(registro, dict) or (primeiro and "type" not in registro):
             raise N.FormatoNaoReconhecido()
         primeiro = False
+        if isinstance(registro.get("sessionId"), str):
+            sessoes.add(registro["sessionId"])
         if not projeto and isinstance(registro.get("cwd"), str):
             projeto = registro["cwd"]
         contar(registro, c)
-        pedidos_do_registro(registro, pedidos, recusados)
+        if not registro.get("isSidechain"):
+            pedidos_do_registro(registro, pedidos, recusados)
     if leitor.sem_json():
         raise N.FormatoNaoReconhecido()
+    if sessoes and ident.get("conversa") and ident["conversa"] not in sessoes:
+        raise N.HistoricoNaoEncontrado(N.T["motivo_historico_de_outra"].format(conversa=ident["conversa"]))
     return {"posicao": leitor.posicao, "linhas": leitor.linhas, "caracteres": c.caracteres, "imagens": c.imagens,
             "pedidos": [codigo for ident_, codigo in pedidos if ident_ is None or ident_ not in recusados],
-            "projeto": projeto}
+            "projeto": projeto, "motivo": leitor.aviso(), "extra": {"impressao": leitor.impressao()}}
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -178,7 +190,8 @@ def mensagem_de_usuario(registro):
         return None
     if texto.startswith(INTERRUPCAO):
         return a["evento"], N.T["interrupcao"]
-    if texto.startswith(PREFIXOS_IGNORADOS) or "<task-notification>" in texto:
+    # Só o registro que começa com a marca é notificação; o texto que cita a marca fica (R24, R25).
+    if texto.startswith(PREFIXOS_IGNORADOS):
         return None
     if texto.startswith(RELATO_DE_AGENTE):
         return a["agente"], texto
@@ -250,7 +263,7 @@ def mensagens_da_copia(registros, ctx):
             prompt = anexo.get("prompt")
             if isinstance(prompt, list):
                 prompt = texto_de_blocos(prompt)
-            if not isinstance(prompt, str) or not prompt.strip() or "<task-notification>" in prompt:
+            if not isinstance(prompt, str) or not prompt.strip() or prompt.lstrip().startswith("<task-notification>"):
                 continue
             fecha()
             mensagens.append({"autor": N.T["autores"]["usuario"], "texto": N.ocultar(prompt.strip()), "hora": hora,

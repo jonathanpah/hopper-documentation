@@ -90,6 +90,13 @@ class Ambiente:
                       "scratchpad_dir": str(self.casa / "rascunho")})
         return json.dumps(valor)
 
+    def entrada_de_outra(self):
+        """Entrada válida de outra conversa, sem histórico: a verificação reconhece a conversa e depois procura as
+        conversas paradas (R59). A entrada recusada não procura (R08)."""
+        valor = json.loads(self.entrada())
+        valor.update({"session_id": "outra-conversa", "transcript_path": str(self.raiz / "sem-historico.jsonl")})
+        return json.dumps(valor)
+
     def rodar(self, *argumentos, entrada="", **extra):
         return subprocess.run([sys.executable, str(EXECUTAR)] + list(argumentos), input=entrada, text=True,
                               capture_output=True, env=self.ambiente(**extra), cwd=str(self.projeto), timeout=120)
@@ -223,7 +230,7 @@ class Verificar(unittest.TestCase):
         amb = Ambiente(self)
         amb.verificar(amb.entrada())
         self.parar(amb)
-        amb.verificar("{}")
+        amb.verificar(amb.entrada_de_outra())
         rodada = amb.linhas("rodadas.jsonl")[-1]
         self.assertEqual((rodada["acionamento"], rodada["etapa"], rodada["resultado"]),
                          ("parada", "escrita", N.T["res_concluida"]))
@@ -231,7 +238,7 @@ class Verificar(unittest.TestCase):
         estado = json.loads((amb.dados / "conversas" / ("claude-code-%s.json" % CONVERSA)).read_text(encoding="utf-8"))
         self.assertEqual(estado["pendente"], 0)
         linhas = len(amb.linhas("rodadas.jsonl"))
-        amb.verificar("{}")
+        amb.verificar(amb.entrada_de_outra())
         self.assertEqual(len(amb.linhas("rodadas.jsonl")), linhas, "a conversa parada foi documentada 2 vezes")
         self.assertEqual(len(amb.chamadas_feitas()), 1)
 
@@ -243,7 +250,7 @@ class Verificar(unittest.TestCase):
         amb.acrescentar({"type": "user", "uuid": "parada-1", "timestamp": "2026-03-14T15:20:00.000Z",
                          "message": {"role": "user", "content": "Mensagem depois da cópia."}})
         self.parar(amb, pendente=100)
-        amb.verificar("{}")
+        amb.verificar(amb.entrada_de_outra())
         rodada = amb.linhas("rodadas.jsonl")[-1]
         self.assertEqual((rodada["acionamento"], rodada["etapa"], rodada["resultado"], rodada["intervalo"]),
                          ("parada", "copia", N.T["res_concluida"], "M7-%s a M7-%s" % (CODIGO, CODIGO)))
@@ -297,11 +304,11 @@ class Verificar(unittest.TestCase):
         amb = Ambiente(self)
         amb.verificar(amb.entrada())
         linhas = len(amb.linhas("rodadas.jsonl"))
-        amb.verificar("{}")
+        amb.verificar(amb.entrada_de_outra())
         self.parar(amb, pendente=0)
-        amb.verificar("{}")
+        amb.verificar(amb.entrada_de_outra())
         self.parar(amb, atividade=None)
-        amb.verificar("{}")
+        amb.verificar(amb.entrada_de_outra())
         self.assertEqual(len(amb.linhas("rodadas.jsonl")), linhas)
         self.assertFalse(amb.chamadas.exists())
 
@@ -342,7 +349,7 @@ class Verificar(unittest.TestCase):
                          ["claude-code-%s.json" % CONVERSA], "glossário: estado da conversa")
         saidas = [p.name for p in (amb.dados / "saidas").iterdir()]
         self.assertEqual(len(saidas), 1)
-        self.assertRegex(saidas[0], r"^%s-\d{8}-\d{6}\.log$" % CODIGO, "glossário: saída bruta")
+        self.assertRegex(saidas[0], r"^%s-\d{8}-\d{6}-\d+(?:-\d+)?\.log$" % CODIGO, "glossário: saída bruta")
 
     def test_pedido_no_historico_faz_a_rodada_sem_esperar_o_limite(self):
         """R17: o comando `pedido` rodado pela IA faz a rodada abaixo do limite."""
