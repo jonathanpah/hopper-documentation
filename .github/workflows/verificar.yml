@@ -18,16 +18,20 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git fetch --tags --force origin >/dev/null 2>&1 || true
+          # A busca das marcas precisa dar certo: sem ela, a comparação usaria uma marca antiga ou nenhuma.
+          if ! git fetch --tags --force origin; then echo "CRITÉRIO ALTERADO: a busca das marcas falhou"; exit 1; fi
           if [ ! -f aceite/MANIFESTO.sha256 ]; then echo "CRITÉRIO ALTERADO: sem aceite/MANIFESTO.sha256"; exit 1; fi
           git ls-files aceite .github/workflows/verificar.yml SPEC.md | LC_ALL=C sort | sed '/^aceite\/MANIFESTO\.sha256$/d' > /tmp/criterios-versionados.txt
           sed -E 's/^[0-9a-fA-F]{64} [ *]//' aceite/MANIFESTO.sha256 | LC_ALL=C sort > /tmp/criterios-manifesto.txt
           if ! diff -u /tmp/criterios-manifesto.txt /tmp/criterios-versionados.txt; then echo "CRITÉRIO ALTERADO: a lista de caminhos difere do manifesto"; exit 1; fi
           if ! sha256sum --check --strict --quiet aceite/MANIFESTO.sha256; then echo "CRITÉRIO ALTERADO: um critério congelado não confere com o manifesto"; exit 1; fi
-          # Vale a marca mais nova: criterios-v3.0.0 ou criterios-v3.0.0-<n>, criada com o "sim" de Jonathan (C18).
-          marca=$(git tag --list 'criterios-v3.0.0' 'criterios-v3.0.0-*' | sort -t- -k3,3n | tail -n 1)
+          # Vale a marca mais nova: criterios-v3.0.0 ou criterios-v3.0.0-<n>, só com <n> numérico, criada com o "sim"
+          # de Jonathan (C18).
+          marca=$(git tag --list 'criterios-v3.0.0' 'criterios-v3.0.0-*' | grep -E '^criterios-v3\.0\.0(-[0-9]+)?$' | sort -t- -k3,3n | tail -n 1 || true)
           if [ -z "$marca" ]; then echo "CRITÉRIO ALTERADO: a marca criterios-v3.0.0 não existe"; exit 1; fi
           if ! git diff --quiet "$marca" -- aceite/MANIFESTO.sha256; then echo "CRITÉRIO ALTERADO: o manifesto difere do manifesto da marca $marca"; exit 1; fi
+          # Objetos e modos de cada critério iguais aos da marca: o manifesto não vê a troca de modo de um arquivo.
+          if ! diff <(git ls-tree -r "$marca" -- SPEC.md aceite .github/workflows/verificar.yml) <(git ls-tree -r HEAD -- SPEC.md aceite .github/workflows/verificar.yml); then echo "CRITÉRIO ALTERADO: objetos ou modos diferem da marca $marca"; exit 1; fi
           echo "critérios congelados conferem com a marca $marca"
 
   testes:
@@ -62,12 +66,16 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          if ls tests/test_*.py >/dev/null 2>&1; then python3 -m unittest discover -s tests -v 2>&1 | tee executor.log; else echo "sem testes do executor ainda"; fi
+          # Os testes do executor precisam existir e rodar ao menos 1 teste (C17).
+          if ! ls tests/test_*.py >/dev/null 2>&1; then echo "sem os testes do executor"; exit 1; fi
+          python3 -m unittest discover -s tests -v 2>&1 | tee executor.log
+          grep -Eq '^Ran [1-9][0-9]* tests? in ' executor.log || { echo "os testes do executor não rodaram nenhum teste"; exit 1; }
       - name: Lista de reprovações com o ID do requisito
         if: always()
         shell: bash
         run: |
-          cat aceite.log executor.log 2>/dev/null | grep -E '^(FAIL|ERROR): test_' | sed -E 's/^(FAIL|ERROR): (test_[A-Za-z0-9]+)[^ ]* .*/\1 \2/' | sort | uniq -c || true
+          # Nome completo de cada teste reprovado, com o ID do requisito no nome dos testes de aceite (C17).
+          cat aceite.log executor.log 2>/dev/null | grep -E '^(FAIL|ERROR): test_' | sed -E 's/^(FAIL|ERROR): (test_[A-Za-z0-9_]+) \(([^)]*)\).*/\1 \3/' | sort | uniq -c || true
 
   conferidor-e-inventario:
     name: conferidor e inventário

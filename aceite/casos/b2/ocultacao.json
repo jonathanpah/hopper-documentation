@@ -1,5 +1,5 @@
 {
- "origem": "Classe Masking de hopper-documentation-pt-br/tests/test_hopper_documentation.py, commit 8c2e438 do repositório jonathanpah/hopper-documentation, mais os 3 casos do Anexo B da spec (B2). O caso 47 vem da U9 (2026-12-10): o \"**\" de um título em negrito depois do nome do campo. Os 6 últimos casos vêm da marca criterios-v3.0.0-8 (2026-12-11): token do GitLab, chaves restritas do Stripe, token de app do Slack, webhook do Slack, endereço com senha e sem usuário, e os textos parecidos que ficam.",
+ "origem": "Classe Masking de hopper-documentation-pt-br/tests/test_hopper_documentation.py, commit 8c2e438 do repositório jonathanpah/hopper-documentation, mais os 3 casos do Anexo B da spec (B2). O caso 47 vem da U9 (2026-12-10): o \"**\" de um título em negrito depois do nome do campo. Os 6 últimos casos vêm da marca criterios-v3.0.0-8 (2026-12-11): token do GitLab, chaves restritas do Stripe, token de app do Slack, webhook do Slack, endereço com senha e sem usuário, e os textos parecidos que ficam. Os 4 últimos casos vêm da marca criterios-v3.0.0-11 (2026-12-12): chaves do Hugging Face e do npm sem dígitos, o rótulo em negrito que é só o nome do campo, com o valor na mesma linha, e os textos parecidos que ficam.",
  "casos": [
   {
    "texto": "denied; API_TOKEN=SIMPLE_123",
@@ -506,6 +506,44 @@
     "rk_live sem valor",
     "redis://cache.example.com:6379/0",
     "https://hooks.slack.com/ ficam"
+   ]
+  },
+  {
+   "texto": "token hf_Ficticio0Teste0Sintetico0Valor1 pronto",
+   "ocultos": [
+    "hf_Ficticio0Teste0Sintetico0Valor1"
+   ],
+   "mantidos": [
+    "token",
+    "pronto"
+   ]
+  },
+  {
+   "texto": "registro npm_xYxYxYxYxYxYxYxYxYxYxYxYxYxYxYxYxYxY pronto",
+   "ocultos": [
+    "npm_xYxYxYxYxYxYxYxYxYxYxYxYxYxYxYxYxYxY"
+   ],
+   "mantidos": [
+    "registro",
+    "pronto"
+   ]
+  },
+  {
+   "texto": "**senha:** Amostrafic pronto",
+   "ocultos": [
+    "Amostrafic"
+   ],
+   "mantidos": [
+    "**senha:**",
+    "pronto"
+   ]
+  },
+  {
+   "texto": "hf_model_name e npm_install ficam",
+   "ocultos": [],
+   "mantidos": [
+    "hf_model_name",
+    "npm_install"
    ]
   }
  ],

@@ -124,6 +124,37 @@ class Conferidor(unittest.TestCase):
                       encoding="utf-8")
         self.assertIn("F4: reprovada", self.confere(pasta, conversa=CONVERSA_DO_ROTEIRO).stdout)
 
+    def test_F9_decisao_invertida_e_conversa_sem_redator(self):
+        """R41 e R53 (marca `criterios-v3.0.0-11`): com o roteiro, o item D da mensagem 1 precisa registrar a decisão
+        de usar a cor azul, e não a contrária, e a conversa do roteiro precisa dos documentos 3 e 7, mesmo quando outra
+        conversa da pasta os tem."""
+        pasta = self.caso("valida-roteiro")
+        d4 = pasta / "4-decisoes.md"
+        original = le(d4)
+        d4.write_text(original.replace("Usar a cor azul", "Não usar a cor azul"), encoding="utf-8")
+        r = self.confere(pasta, conversa=CONVERSA_DO_ROTEIRO)
+        self.assertEqual(reprovadas(r.stdout), {"F9"}, r.stdout)
+        d4.write_text(original, encoding="utf-8")
+        conversa = next((pasta / "conversas").glob("*-" + CONVERSA_DO_ROTEIRO))
+        for nome in ("3-conversa-simplificada.md", "7-handoff.md"):
+            (conversa / nome).unlink()
+        r = self.confere(pasta, conversa=CONVERSA_DO_ROTEIRO)
+        self.assertIn("F9: reprovada", r.stdout)
+        self.assertIn("7-handoff.md", r.stdout)
+
+    def test_F4_origem_e_situacao_por_inteiro(self):
+        """R35 e Anexo E (marca `criterios-v3.0.0-11`): uma origem sem mensagem e uma situação sem o identificador que
+        o prefixo pede reprovam em F4."""
+        for n, troca in enumerate((("vigente", "revogada em ontem"), ("Origem: M1-3f9c2a71", "Origem: xyz"),
+                                   ("Origem: M1-3f9c2a71", "Origem: D1-3f9c2a71"))):
+            with self.subTest(troca=troca):
+                pasta = self.raiz / ("valida-%d" % n)
+                shutil.copytree(str(CASOS / "conferidor" / "valida"), str(pasta))
+                d4 = pasta / "4-decisoes.md"
+                self.assertIn(troca[0], le(d4))
+                d4.write_text(le(d4).replace(troca[0], troca[1], 1), encoding="utf-8")
+                self.assertIn("F4: reprovada", self.confere(pasta).stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

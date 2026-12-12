@@ -27,7 +27,7 @@ With `"idioma": "pt-br"` in `config.json` (see [Configuration](#configuration)),
 
 - **Document 2** is a faithful copy of the messages, without tool results and without internal reasoning. Passwords, tokens and keys become `[hidden]`. It only receives additions, and each message has an identifier such as `M42-e4bad083`.
 - **Documents 3 to 7** are written by the model from the same vendor as the conversation's tool, called without a window. The program validates the answer, numbers the items (`D1-e4bad083`, `F1-e4bad083`, `PD1-e4bad083`) and writes the files.
-- **Document 7** is the handoff, rewritten in full on each run. The "Writer" line says which model wrote it and warns when the tool reports a model other than the one requested.
+- **Document 7** is the handoff, rewritten in full on each run with relevant new content. A run that finds nothing relevant keeps it and records the covered range in document 3. The "Writer" line says which model wrote it and warns when the tool reports a model other than the one requested.
 - **Document 1** lists the conversations in the folder and says what to read to continue each one.
 
 | Tool | Default model that writes documents 3 to 7 |
@@ -48,7 +48,7 @@ To use another model or effort, use the `redatores` field in `config.json` (see 
 - **Resuming earlier work.** When you ask to continue or resume the work of an earlier conversation or session, as in "let's continue" or "where did we stop?", the skill runs the `retomar` command. It shows the conversation in the folder with the newest last message, or the one you name by its code, with its subject, current state, next step and the path of its handoff, and lists the other conversations. It writes nothing and does not call a model. When the handoff does not cover the last messages yet, the command says so, and the skill runs `pedido` with the conversation code before it continues.
 - **Version 2.x folders.** In a folder created by `hopper-documentation-anth` or `hopper-documentation-openai` 2.x, the program keeps the files, continues the numbering and continues document 2 of the Claude Code conversations. The `docs-by-hopper-documentation-openai/` folder stays as it is. A Codex conversation already documented there gets a new folder in `docs-by-hopper-documentation/`, copied from the 1st message.
 
-A failed run is recorded in document 1 and in the data folder. The next run by limit only starts 30 minutes after the failure, and a request runs right away.
+A failed run is recorded in document 1 and in the data folder. A failure to write to the project folder or to get the folder's lock stays only in the data folder, because document 1 depends on both. When a run split into parts fails in a later part, the parts already written stay, and the log says how far the run got. The next run by limit only starts 30 minutes after the failure, and a request runs right away.
 
 ## Requirements
 
@@ -59,13 +59,13 @@ A failed run is recorded in document 1 and in the data folder. The next run by l
 
 ## Installation
 
-Clone the version you want into a fixed folder. The example uses the `v3.2.0` tag.
+Clone the version you want into a fixed folder. The example uses the `v3.3.0` tag.
 
 ```sh
 BASE="$HOME/.local/share/hopper-documentation"
-DEST="$BASE/v3.2.0"
+DEST="$BASE/v3.3.0"
 git init -q "$DEST"
-git -C "$DEST" fetch -q --depth 1 https://github.com/jonathanpah/hopper-documentation.git v3.2.0
+git -C "$DEST" fetch -q --depth 1 https://github.com/jonathanpah/hopper-documentation.git v3.3.0
 git -C "$DEST" checkout -q FETCH_HEAD
 ln -sfn "$DEST" "$BASE/atual"
 PACKAGE="$BASE/atual/hopper-documentation"
@@ -77,7 +77,7 @@ Install it in each tool you use.
 | --- | --- | --- |
 | Claude Code | `claude plugin marketplace add "$PACKAGE"` and `claude plugin install hopper-documentation@hopper-documentation` | `claude plugin details hopper-documentation@hopper-documentation` shows the skill and the `Stop` hook. |
 | Codex | `codex plugin marketplace add "$PACKAGE"` and `codex plugin add hopper-documentation@hopper-documentation`. Then open Codex, go to `/hooks` and approve this plugin's hook. | `/hooks` shows the approved hook, and the skills list shows `hopper-documentation`. |
-| Grok Build, terminal and editor | The Claude Code commands. Grok Build loads the Claude Code plugin. | In the terminal, `grok inspect` lists this plugin's `Stop` hook. In both, the skills list shows `hopper-documentation`. |
+| Grok Build, terminal and editor | The Claude Code commands. Grok Build loads the Claude Code plugin. In the editor, this depends on **Include Third-Party Plugins, Skills, and Other Configs**, in Grok Build Settings → Agents → Third-Party Imports, which is on by default ([third-party hooks](https://docs.grok.com/build/agents-window/reference/third-party-hooks)). | In the terminal, `grok inspect` lists this plugin's `Stop` hook. In both, the skills list shows `hopper-documentation`. |
 | Antigravity | `agy plugin validate "$PACKAGE"` and `agy plugin install "$PACKAGE"` | `agy plugin list` shows the plugin. |
 
 If a session of the tool was already open, open a new session. Then run the `config` command and check the data folder, the language, the limit and the executables.
@@ -94,7 +94,7 @@ python3 "$PACKAGE/skills/hopper-documentation/scripts/hopper_documentation.py" c
 
 ## Configuration
 
-The data folder is `~/.local/state/hopper-documentation/`, or `$XDG_STATE_HOME/hopper-documentation/` when that variable is set. The `HOPPER_DOCUMENTATION_DADOS` variable, when set, picks another folder and takes precedence over both. It must also be set in the environment where the tool runs the hook. When the hook runs without it, as can happen in an app opened outside the terminal, the hooks write to the default folder, and the `config` command shows `never` as the tool's last hook. The `config.json` file in that folder accepts 5 fields, all optional.
+The data folder is `~/.local/state/hopper-documentation/`, or `$XDG_STATE_HOME/hopper-documentation/` when that variable is set. The `HOPPER_DOCUMENTATION_DADOS` variable, when set, picks another folder and takes precedence over both. Use an absolute path. It must also be set in the environment where the tool runs the hook. When the hook runs without it, as can happen in an app opened outside the terminal, the hooks write to the default folder, and the `config` command shows `never` as the tool's last hook. The `config.json` file in that folder accepts 5 fields, all optional.
 
 ```json
 {
@@ -114,7 +114,7 @@ The data folder is `~/.local/state/hopper-documentation/`, or `$XDG_STATE_HOME/h
 
 A new value applies from the next check. An invalid field falls back to the default value, and the reason goes to the check log.
 
-The data folder also keeps the logs `verificacoes.jsonl` (1 line per check, with the volume and the result) and `rodadas.jsonl` (1 line per step of each run, with result and reason). The subfolders keep the hook inputs (`entradas`), the state of each conversation (`conversas`), the raw output of the 200 most recent runs (`saidas`), temporary files (`temporarios`), the locks (`travas`) and the validated answer of each run, which completes an interrupted write (`diarios`).
+The data folder also keeps the logs `verificacoes.jsonl` (1 line per check, with the volume and the result) and `rodadas.jsonl` (1 line per step of each run, with result and reason). The subfolders keep the hook inputs (`entradas`), the state of each conversation (`conversas`), the raw output of the 200 most recent runs, already redacted (`saidas`), the date of each tool's last hook (`gatilhos`), temporary files (`temporarios`), the locks (`travas`) and the validated answer of each run, which completes an interrupted write (`diarios`).
 
 ## Privacy
 
@@ -124,8 +124,8 @@ The data folder also keeps the logs `verificacoes.jsonl` (1 line per check, with
 
 ## Limits and costs
 
-- Each run with new content makes at least 1 model call through your account and uses your plan's quota. In operation, each conversation makes about 1 call every 150 thousand estimated tokens, plus requests. The Grok writer spends more. To make fewer calls, raise `limite_tokens`.
-- A new part with more than 300 thousand characters is split into parts, with 1 call per part. Each call's input has a cap per tool, and a message larger than the cap goes to the model cut, with a notice. Document 2 keeps the whole message.
+- Each run with new content makes at least 1 model call through your account and uses your plan's quota. In operation, each conversation makes about 1 call every 150 thousand estimated tokens, plus requests and 1 call when a conversation with 5 thousand pending tokens or more stops for 30 minutes. An answer outside the schema gets 1 more call. The Grok writer spends more. To make fewer calls, raise `limite_tokens`.
+- A new part with more than 300 thousand characters is split into parts, with at least 1 call per part. Each call's input has a cap per tool, and a message larger than the cap goes to the model cut, with a notice. Document 2 keeps the whole message.
 - The tools delete old histories. Claude Code deletes terminal sessions older than 30 days, by default. A run on request for a deleted conversation fails with the reason `history not found`.
 - The history format is internal to each tool and may change. In that case, the check log records `formato do histórico não reconhecido` (the log's fixed values are in Portuguese), and nothing is written to the documents.
 - A tool update may ask for the hook's approval again, and the hook stops running without notice. Run the `config` command now and then, because it shows the date of each tool's last hook.

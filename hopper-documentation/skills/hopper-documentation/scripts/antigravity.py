@@ -105,7 +105,7 @@ def pedidos_da_parte(registros):
 
 def ler(ident, posicao, estado):
     """Parte nova do histórico depois da posição em bytes (C06): volume e pedidos."""
-    leitor = N.LeitorJsonl(ident.get("historico") or "", posicao)
+    leitor = N.LeitorJsonl(ident.get("historico") or "", posicao, estado.get("impressao"))
     c = N.Contagem()
     registros, primeiro, conhecidos = [], True, 0
     for registro in leitor.registros():
@@ -121,7 +121,8 @@ def ler(ident, posicao, estado):
         # Linhas novas sem nenhum tipo de mensagem conhecido: os tipos mudaram, e a posição não avança em silêncio.
         raise N.FormatoNaoReconhecido()
     return {"posicao": leitor.posicao, "linhas": leitor.linhas, "caracteres": c.caracteres, "imagens": c.imagens,
-            "pedidos": pedidos_da_parte(registros), "projeto": ""}
+            "pedidos": pedidos_da_parte(registros), "projeto": "", "motivo": leitor.aviso(),
+            "extra": {"impressao": leitor.impressao()}}
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -254,9 +255,19 @@ def eventos_da_saida(saida):
     return eventos
 
 
+def tentativas_de_ferramenta(eventos):
+    """Passos de ferramenta da saída em stream-json: os eventos `step_update` de `step_type` igual a `tool`, contados
+    1 vez por `step_index` (https://antigravity.google/docs/cli/headless.md). Vazio quando a saída não tem passos."""
+    passos = [e.get("step_update") for e in eventos if e.get("event") == "step_update"]
+    passos = [p for p in passos if isinstance(p, dict)]
+    if not passos:
+        return ""
+    return len({p.get("step_index") for p in passos if p.get("step_type") == "tool"})
+
+
 def interpretar_saida(codigo, saida, erro, arquivos, modelo):
-    """Resposta em `structured_output` do evento `result`; o modelo vem do evento `init` e os tokens de saída de
-    `usage`. A saída provada em U1 não informa tentativas de ferramenta, e o campo fica vazio."""
+    """Resposta em `structured_output` do evento `result`; o modelo vem do evento `init`, os tokens de saída de
+    `usage` e as tentativas de ferramenta dos passos `step_update` de ferramenta."""
     eventos = eventos_da_saida(saida)
     resultado, informado = None, ""
     for evento in eventos:
@@ -291,4 +302,5 @@ def interpretar_saida(codigo, saida, erro, arquivos, modelo):
         tokens = None
     # Sem o evento `init`, o modelo pedido fica sem modelo informado (Anexo D); com ele, vale o modelo informado, com os
     # tokens ou com `None` quando `usage` não os traz.
-    return resposta, {informado: tokens} if informado else {modelo: N.T["nao_informado"]}, ""
+    return (resposta, {informado: tokens} if informado else {modelo: N.T["nao_informado"]},
+            tentativas_de_ferramenta(eventos))

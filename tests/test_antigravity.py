@@ -208,7 +208,8 @@ class Redator(unittest.TestCase):
     def test_saida_do_agy(self):
         """R30 e R32: a resposta vem de `structured_output` (objeto ou texto JSON de objeto); o modelo vem de `init` e
         os tokens de `usage`; sem `init`, vale o modelo pedido como não informado; status de erro, código diferente de
-        0 ou resposta fora de objeto falham com o motivo; as tentativas ficam vazias."""
+        0 ou resposta fora de objeto falham com o motivo; as tentativas são os passos de ferramenta, contados 1 vez
+        por `step_index`, e ficam vazias sem passos na saída."""
         def saida(objeto, modelo="gemini-4-hydrogen-high", status="SUCCESS", **extra):
             eventos = [{"event": "init", "init": {"model": modelo}}] if modelo else []
             eventos += [{"event": "step_update", "step_update": {"step_index": 0, "step_type": "user_input"}},
@@ -216,7 +217,14 @@ class Redator(unittest.TestCase):
                                                             "usage": {"output_tokens": 9}}, **extra)}]
             return "\n".join(json.dumps(e, ensure_ascii=False) for e in eventos) + "\n"
         pedido = "gemini-4-hydrogen-high"
-        self.assertEqual(AGY.interpretar_saida(0, saida({"a": 1}), "", "", pedido), ({"a": 1}, {pedido: 9}, ""))
+        self.assertEqual(AGY.interpretar_saida(0, saida({"a": 1}), "", "", pedido), ({"a": 1}, {pedido: 9}, 0))
+        passos = [{"event": "step_update", "step_update": {"step_index": i, "step_type": t, "state": e}}
+                  for i, t, e in ((1, "tool", "ACTIVE"), (1, "tool", "DONE"), (2, "tool", "DONE"),
+                                  (3, "agent_response", "DONE"))]
+        com_passos = "\n".join(json.dumps(p) for p in passos) + "\n" + saida({"a": 1})
+        self.assertEqual(AGY.interpretar_saida(0, com_passos, "", "", pedido)[2], 2)
+        sem_passos = "\n".join(l for l in saida({"a": 1}).split("\n") if "step_update" not in l)
+        self.assertEqual(AGY.interpretar_saida(0, sem_passos, "", "", pedido)[2], "")
         self.assertEqual(AGY.interpretar_saida(0, saida('{"a": 1}', "outro"), "", "", pedido)[:2],
                          ({"a": 1}, {"outro": 9}))
         self.assertEqual(AGY.interpretar_saida(0, saida({"a": 1}, None), "", "", pedido)[1],

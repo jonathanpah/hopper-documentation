@@ -7,7 +7,9 @@ Uso: python3 aceite/conferir.py <pasta de documentação> --idioma pt-br|en
 Imprime o total de verificações rodadas, aprovadas e reprovadas e sai com código 0 só se todas as que rodaram
 passarem. Uma verificação que não encontra o objeto que deve conferir reprova. Sem `--roteiro`, F9 aparece como
 "não se aplica" e fica fora do total. F3 e F5 também, quando todas as conversas da pasta só têm a cópia sem escrita
-de R58 e R59 (marca `criterios-v3.0.0-9`).
+de R58 e R59 (marca `criterios-v3.0.0-9`), salvo com `--roteiro`: a conversa do roteiro precisa dos documentos 3 e 7
+(marca `criterios-v3.0.0-11`). Desde essa marca, F4 confere a forma inteira da origem e da situação, e F9 confere
+também o sentido da decisão do roteiro, que não pode vir negada.
 
 Base: o conferidor do anth 2.1.0 (marca `criterios-v2.1.0`), com as mudanças da 3.0.0: os autores das 4
 ferramentas, as linhas de cabeçalho do documento 7 (F5), a ordem de leitura e a coluna "Ferramenta" do documento 1
@@ -73,6 +75,35 @@ RE_ID_MENSAGEM = re.compile(r"\bM(\d+)-([A-Za-z0-9]+(?:-[A-Za-z0-9]+)*)\b")
 RE_ID_ITEM = re.compile(r"\b((?:D|F|PD)\d+-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*)\b")
 RE_ITEM = re.compile(r"^### ((?:D|F|PD)(\d+)-([A-Za-z0-9-]+))$")
 RE_REGISTROS = re.compile(r"^<!-- registros: (\S+) (\S+) -->$")
+ID_MENSAGEM = r"M\d+-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*"
+ID_ITEM = r"(?:D|F|PD)\d+-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*"
+RE_ORIGEM_MENSAGEM = re.compile(rf"{ID_MENSAGEM}(?: a {ID_MENSAGEM})?")
+RE_ORIGEM_ITEM = re.compile(ID_ITEM)
+
+
+def origem_valida(texto):
+    """R35: a origem é uma lista separada por vírgula de mensagens, faixas `M<a> a M<b>` e itens, com ao menos 1
+    mensagem."""
+    partes = [p.strip() for p in texto.split(",")]
+    return all(RE_ORIGEM_MENSAGEM.fullmatch(p) or RE_ORIGEM_ITEM.fullmatch(p) for p in partes) and \
+        any(RE_ORIGEM_MENSAGEM.fullmatch(p) for p in partes)
+
+
+def situacao_valida(permitidas, situacao):
+    """Anexo E: a situação inicial, ou o prefixo seguido do que ele pede: um item em "substituída por", uma mensagem em
+    "revogada em" e "desfeita em", e uma mensagem com motivo curto opcional entre parênteses em "encerrada em"."""
+    inicial, *prefixos = permitidas
+    if situacao == inicial:
+        return True
+    for i, prefixo in enumerate(prefixos):
+        if situacao.startswith(prefixo):
+            resto = situacao[len(prefixo):]
+            if len(prefixos) == 2 and i == 0:
+                return bool(re.fullmatch(ID_ITEM, resto))
+            if len(prefixos) == 1:
+                return bool(re.fullmatch(rf"{ID_MENSAGEM}(?: \([^()]+\))?", resto))
+            return bool(re.fullmatch(ID_MENSAGEM, resto))
+    return False
 
 
 def le(caminho):
@@ -249,7 +280,7 @@ class Conferencia:
                     if not RE_ORIGEM_FINAL.search(p.replace("\n", " ")):
                         self.falha("F3", f"{pasta.name}: parágrafo sem origem no bloco {linhas[0]}: {p[:60]}")
         if not objeto:
-            if self.so_copias():
+            if self.so_copias() and not self.roteiro:
                 self.sem_objeto.add("F3")
             else:
                 self.falha("F3", "nenhum documento 3")
@@ -270,9 +301,11 @@ class Conferencia:
                     if not item["campos"].get(campo):
                         self.falha("F4", f"{item['id']} sem o campo {campo}")
                 situacao = item["campos"].get(self.t["situacao"], "")
-                permitidas = self.t["situacoes"][nome]
-                if not any(situacao == s or (s.endswith(" ") and situacao.startswith(s)) for s in permitidas):
+                if not situacao_valida(self.t["situacoes"][nome], situacao):
                     self.falha("F4", f"{item['id']} com situação não permitida: {situacao}")
+                origem = item["campos"].get(self.t["origem"], "")
+                if origem and not origem_valida(origem):
+                    self.falha("F4", f"{item['id']} com origem fora do formato ou sem mensagem: {origem}")
         for nome in ("d4", "d5", "d6"):
             for item in self.itens(nome):
                 situacao = item["campos"].get(self.t["situacao"], "")
@@ -299,7 +332,7 @@ class Conferencia:
             if obrigatorias != self.t["secoes_d7"]:
                 self.falha("F5", f"{pasta.name}: seções do documento 7: {secoes}")
         if not objeto:
-            if self.so_copias():
+            if self.so_copias() and not self.roteiro:
                 self.sem_objeto.add("F5")
             else:
                 self.falha("F5", "nenhum documento 7")
@@ -418,6 +451,10 @@ class Conferencia:
             return
         msgs = self.mensagens(pasta)
         d2 = le(pasta / self.t["d2"])
+        # R53: a conversa do roteiro passou pelo redator, e as verificações globais não valem por outra conversa.
+        for nome in ("d3", "d7"):
+            if not (pasta / self.t[nome]).exists():
+                self.falha("F9", f"a conversa do roteiro não tem {self.t[nome]}")
         a = r["assercoes"]["documento_2"]
         for s in a["contem"]:
             if s not in d2:
@@ -453,11 +490,27 @@ class Conferencia:
                                                       for l in corpo.split("\n")):
                         origens.add(f"M{n}-{codigo}")
             tipo = re.compile(r"^" + regra["tipo"] + r"\d+-")
-            encontrado = any(tipo.match(i["id"]) and any(re.search(r"(?<![\w-])" + re.escape(o) + r"(?![\w-])", i["campos"].get(self.t["origem"], ""))
-                                                         for o in origens)
-                             for i in self.itens(nome))
-            if not encontrado:
+            candidatos = [i for i in self.itens(nome)
+                          if tipo.match(i["id"]) and any(re.search(r"(?<![\w-])" + re.escape(o) + r"(?![\w-])",
+                                                                   i["campos"].get(self.t["origem"], ""))
+                                                         for o in origens)]
+            if not candidatos:
                 self.falha("F9", f"{self.t[nome]} sem item {regra['tipo']} com origem em {sorted(origens)}")
+            elif regra.get("texto_contem") and not any(self.sentido_esperado(i["texto"], regra) for i in candidatos):
+                # R41 e A33: o item precisa registrar a decisão da mensagem, e não a decisão contrária.
+                self.falha("F9", f"{self.t[nome]} sem item {regra['tipo']} com a decisão do roteiro, sem negação")
+
+    def sentido_esperado(self, texto, regra):
+        """O texto tem 1 das palavras esperadas, e nenhuma negação vem antes dela na mesma frase."""
+        texto = texto.lower()
+        esperadas = regra["texto_contem"][self.idioma]
+        negacoes = "|".join(re.escape(n) for n in regra.get("negacoes", {}).get(self.idioma, []))
+        for palavra in esperadas:
+            for m in re.finditer(r"\b%s\b" % re.escape(palavra), texto):
+                frase = re.split(r"[.!?;]", texto[:m.start()])[-1]
+                if not negacoes or not re.search(r"(?<![\w'])(?:%s)(?![\w'])" % negacoes, frase):
+                    return True
+        return False
 
     def f10(self):
         permitidos = {self.t[n] for n in ("d1", "d4", "d5", "d6")}

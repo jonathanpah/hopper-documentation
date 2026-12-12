@@ -25,7 +25,7 @@ docs-by-hopper-documentation/
 
 - O **documento 2** é a cópia fiel das mensagens, sem resultados de ferramentas e sem raciocínio interno. Senhas, tokens e chaves viram `[oculto]`. Ele só recebe acréscimos, e cada mensagem tem um identificador como `M42-e4bad083`.
 - Os **documentos 3 a 7** são escritos pelo modelo do mesmo fabricante da ferramenta da conversa, chamado sem janela. O programa valida a resposta, numera os itens (`D1-e4bad083`, `F1-e4bad083`, `PD1-e4bad083`) e grava os arquivos.
-- O **documento 7** é o handoff, reescrito inteiro a cada rodada. A linha "Redator" diz qual modelo escreveu e avisa quando a ferramenta informa um modelo diferente do pedido.
+- O **documento 7** é o handoff, reescrito inteiro a cada rodada com conteúdo novo relevante. A rodada que não acha nada relevante o mantém e registra o intervalo coberto no documento 3. A linha "Redator" diz qual modelo escreveu e avisa quando a ferramenta informa um modelo diferente do pedido.
 - O **documento 1** lista as conversas da pasta e diz o que ler para continuar cada uma.
 
 | Ferramenta | Modelo padrão que escreve os documentos 3 a 7 |
@@ -46,7 +46,7 @@ Para usar outro modelo ou outro esforço, use o campo `redatores` de `config.jso
 - **Retomada de trabalho anterior.** Quando você pede para continuar ou retomar o trabalho de outra conversa ou sessão, como em "vamos continuar" ou "onde paramos?", a skill roda o comando `retomar`. Ele mostra a conversa da pasta com a última mensagem mais nova, ou a que você indicar pelo código, com o assunto, o estado atual, o próximo passo e o caminho do handoff, e lista as outras conversas. Ele não grava nada e não chama modelo. Quando o handoff ainda não cobre as últimas mensagens, o comando avisa, e a skill roda o `pedido` com o código da conversa antes de seguir.
 - **Pastas da versão 2.x.** Em uma pasta criada pelo `hopper-documentation-anth` ou pelo `hopper-documentation-openai` 2.x, o programa mantém os arquivos, continua a numeração e continua o documento 2 das conversas do Claude Code. A pasta `docs-by-hopper-documentation-openai/` fica como está. Uma conversa do Codex já documentada nela ganha uma pasta nova em `docs-by-hopper-documentation/`, copiada desde a 1ª mensagem.
 
-Uma rodada que falha fica registrada no documento 1 e na pasta de dados. A próxima rodada pelo limite só começa 30 minutos depois da falha, e um pedido roda na hora.
+Uma rodada que falha fica registrada no documento 1 e na pasta de dados. A falha de gravação na pasta do projeto ou de espera pela trava da pasta fica só na pasta de dados, porque o documento 1 depende das 2. Quando uma rodada dividida em partes falha em uma parte seguinte, as partes já gravadas ficam, e o registro diz até onde a rodada chegou. A próxima rodada pelo limite só começa 30 minutos depois da falha, e um pedido roda na hora.
 
 ## Requisitos
 
@@ -57,13 +57,13 @@ Uma rodada que falha fica registrada no documento 1 e na pasta de dados. A próx
 
 ## Instalação
 
-Clone a versão desejada em uma pasta fixa. O exemplo usa a marca `v3.2.0`.
+Clone a versão desejada em uma pasta fixa. O exemplo usa a marca `v3.3.0`.
 
 ```sh
 BASE="$HOME/.local/share/hopper-documentation"
-DEST="$BASE/v3.2.0"
+DEST="$BASE/v3.3.0"
 git init -q "$DEST"
-git -C "$DEST" fetch -q --depth 1 https://github.com/jonathanpah/hopper-documentation.git v3.2.0
+git -C "$DEST" fetch -q --depth 1 https://github.com/jonathanpah/hopper-documentation.git v3.3.0
 git -C "$DEST" checkout -q FETCH_HEAD
 ln -sfn "$DEST" "$BASE/atual"
 PACOTE="$BASE/atual/hopper-documentation"
@@ -75,7 +75,7 @@ Instale em cada ferramenta que você usa.
 | --- | --- | --- |
 | Claude Code | `claude plugin marketplace add "$PACOTE"` e `claude plugin install hopper-documentation@hopper-documentation` | `claude plugin details hopper-documentation@hopper-documentation` mostra a skill e o gatilho `Stop`. |
 | Codex | `codex plugin marketplace add "$BASE/atual"` e `codex plugin add hopper-documentation@hopper-documentation`. Depois, abra o Codex, entre em `/hooks` e aprove o gatilho deste plugin. | `/hooks` mostra o gatilho aprovado, e a lista de skills mostra `hopper-documentation`. |
-| Grok Build, terminal e editor | Os comandos do Claude Code. O Grok Build carrega o plugin do Claude Code. | No terminal, `grok inspect` lista o gatilho `Stop` deste plugin. Nos 2, a lista de skills mostra `hopper-documentation`. |
+| Grok Build, terminal e editor | Os comandos do Claude Code. O Grok Build carrega o plugin do Claude Code. No editor, isso depende de **Include Third-Party Plugins, Skills, and Other Configs**, em Grok Build Settings → Agents → Third-Party Imports, que vem ligada ([gatilhos de terceiros](https://docs.grok.com/build/agents-window/reference/third-party-hooks)). | No terminal, `grok inspect` lista o gatilho `Stop` deste plugin. Nos 2, a lista de skills mostra `hopper-documentation`. |
 | Antigravity | `agy plugin validate "$PACOTE"` e `agy plugin install "$PACOTE"` | `agy plugin list` mostra o plugin. |
 
 Se uma sessão da ferramenta já estava aberta, abra uma sessão nova. Depois, rode o comando `config` e confira a pasta de dados, o idioma, o limite e os executáveis.
@@ -92,7 +92,7 @@ python3 "$PACOTE/skills/hopper-documentation/scripts/hopper_documentation.py" co
 
 ## Configuração
 
-A pasta de dados fica em `~/.local/state/hopper-documentation/`, ou em `$XDG_STATE_HOME/hopper-documentation/` quando essa variável existe. A variável `HOPPER_DOCUMENTATION_DADOS`, quando existe, escolhe outra pasta e vale antes das 2. Ela precisa existir também no ambiente em que a ferramenta roda o gatilho. Quando o gatilho roda sem ela, como pode acontecer em um app aberto fora do terminal, os gatilhos gravam na pasta padrão, e o comando `config` mostra `nunca` no último gatilho da ferramenta. O arquivo `config.json` dessa pasta aceita 5 campos, todos opcionais.
+A pasta de dados fica em `~/.local/state/hopper-documentation/`, ou em `$XDG_STATE_HOME/hopper-documentation/` quando essa variável existe. A variável `HOPPER_DOCUMENTATION_DADOS`, quando existe, escolhe outra pasta e vale antes das 2. Use um caminho absoluto. Ela precisa existir também no ambiente em que a ferramenta roda o gatilho. Quando o gatilho roda sem ela, como pode acontecer em um app aberto fora do terminal, os gatilhos gravam na pasta padrão, e o comando `config` mostra `nunca` no último gatilho da ferramenta. O arquivo `config.json` dessa pasta aceita 5 campos, todos opcionais.
 
 ```json
 {
@@ -112,7 +112,7 @@ A pasta de dados fica em `~/.local/state/hopper-documentation/`, ou em `$XDG_STA
 
 Um valor novo vale a partir da verificação seguinte. Um campo inválido volta ao valor padrão, e o motivo fica no registro de verificações.
 
-A pasta de dados guarda também os registros `verificacoes.jsonl` (1 linha por verificação, com o volume e o resultado) e `rodadas.jsonl` (1 linha por etapa de cada rodada, com resultado e motivo). As subpastas guardam as entradas dos gatilhos (`entradas`), o estado de cada conversa (`conversas`), a saída bruta das 200 rodadas mais recentes (`saidas`), arquivos temporários (`temporarios`), as travas (`travas`) e a resposta validada de cada rodada, que conclui uma gravação interrompida (`diarios`).
+A pasta de dados guarda também os registros `verificacoes.jsonl` (1 linha por verificação, com o volume e o resultado) e `rodadas.jsonl` (1 linha por etapa de cada rodada, com resultado e motivo). As subpastas guardam as entradas dos gatilhos (`entradas`), o estado de cada conversa (`conversas`), a saída bruta das 200 rodadas mais recentes, já com a ocultação (`saidas`), a data do último gatilho de cada ferramenta (`gatilhos`), arquivos temporários (`temporarios`), as travas (`travas`) e a resposta validada de cada rodada, que conclui uma gravação interrompida (`diarios`).
 
 ## Privacidade
 
@@ -122,8 +122,8 @@ A pasta de dados guarda também os registros `verificacoes.jsonl` (1 linha por v
 
 ## Limites e custos
 
-- Cada rodada com conteúdo novo faz pelo menos 1 chamada ao modelo pela sua conta e consome a cota do seu plano. Na operação, cada conversa gera cerca de 1 chamada a cada 150 mil tokens estimados, mais os pedidos. O redator do Grok gasta mais. Para fazer menos chamadas, suba `limite_tokens`.
-- Um trecho novo com mais de 300 mil caracteres é dividido em partes, com 1 chamada por parte. A entrada de cada chamada tem um teto por ferramenta, e uma mensagem maior que o teto vai cortada ao modelo, com aviso. O documento 2 guarda a mensagem inteira.
+- Cada rodada com conteúdo novo faz pelo menos 1 chamada ao modelo pela sua conta e consome a cota do seu plano. Na operação, cada conversa gera cerca de 1 chamada a cada 150 mil tokens estimados, mais os pedidos e 1 chamada quando uma conversa com 5 mil tokens pendentes ou mais fica parada por 30 minutos. Uma resposta fora do esquema ganha mais 1 chamada. O redator do Grok gasta mais. Para fazer menos chamadas, suba `limite_tokens`.
+- Um trecho novo com mais de 300 mil caracteres é dividido em partes, com pelo menos 1 chamada por parte. A entrada de cada chamada tem um teto por ferramenta, e uma mensagem maior que o teto vai cortada ao modelo, com aviso. O documento 2 guarda a mensagem inteira.
 - As ferramentas apagam históricos antigos. O Claude Code apaga as sessões do terminal com mais de 30 dias, por padrão. Uma rodada a pedido em uma conversa apagada falha com o motivo `histórico não encontrado`.
 - O formato dos históricos é interno de cada ferramenta e pode mudar. Nesse caso, a verificação grava `formato do histórico não reconhecido` e não grava nos documentos.
 - Uma atualização da ferramenta pode voltar a pedir aprovação para o gatilho, e o gatilho para de rodar sem aviso. Rode o comando `config` de vez em quando, porque ele mostra a data do último gatilho de cada ferramenta.

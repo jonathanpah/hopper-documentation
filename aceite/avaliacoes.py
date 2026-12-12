@@ -19,8 +19,15 @@ padrão, ou `retomar`), `projeto` (pasta do repositório copiada para a pasta de
 `saida_contem` (textos dos quais 1 deve estar na saída da ferramenta, sem a saída dos comandos que a IA rodou). Um caso positivo passa quando o histórico tem
 uma chamada de ferramenta de comando que casa com a expressão do comando esperado, a de C09 para `pedido` ou a de C34
 para `retomar`, e, com `saida_contem`, quando a saída traz 1 dos textos. Um negativo passa quando o histórico não tem
-chamada de nenhum dos 2 comandos. Só contam os textos de comando das chamadas (chaves de `CHAVES_DE_COMANDO`), para que a
-leitura do SKILL.md pela IA, que traz os comandos no texto, não conte como chamada.
+chamada de nenhum dos 2 comandos. Só contam os textos de comando das chamadas de ferramenta da IA (chaves de
+`CHAVES_DE_COMANDO` e o código das ferramentas `exec` e `js` do Codex), fora dos registros do usuário e dos metadados,
+para que a leitura do SKILL.md pela IA, que traz os comandos no texto, não conte como chamada. A expressão segue a
+regra de C09 e C34: o comando roda o programa, e um texto que só cita o comando não conta. Os textos esperados são
+procurados só na resposta final da ferramenta.
+
+A pasta fixa não pode ser link, para a limpeza não alcançar outra pasta. A saída de cada execução fica em pasta com
+modo 0700, porque guarda a saída bruta da ferramenta; ela fica na pasta de aceite, fora do Git, e sai na limpeza de
+F-L.
 
 Um caso que reprova roda mais 2 vezes e passa só se as 2 repetições passarem; a saída marca a oscilação. A ferramenta
 passa quando todos os casos passam. O resultado de cada execução fica em `--saida`, com a saída da ferramenta.
@@ -45,12 +52,22 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parents[1]
 CASOS = RAIZ / "aceite" / "avaliacoes"
 AMBIENTE_U1 = RAIZ / "aceite" / "ambiente-u1.json"
-EXPRESSOES = {"pedido": re.compile(r"hopper_documentation\.py[\"']?\s+pedido"),  # C09
-              "retomar": re.compile(r"hopper_documentation\.py[\"']?\s+retomar")}  # C34
+# C09 e C34: o comando, ou 1 dos comandos ligados por `;`, `&`, `|`, quebra de linha, parêntese, crase ou `$(`, começa
+# pelo caminho do programa, com ou sem o Python e variáveis antes; vale também o texto de `-c` e `-lc` de um shell e o
+# valor de `cmd` ou `command` no código do Codex.
+_INICIO = r"(?:^|[;&|\n(`]|\$\(|(?<![\w-])-l?c\s+|\b(?:cmd|command)\s*:\s*)\s*[\"'`]?\s*"
+_ANTES = r"(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*(?:(?:\S*/)?python3?(?:\.\d+)?(?:\s+-[A-Za-z]+)*\s+)?"
+_PROGRAMA = r"(?:\"[^\"\n]*|'[^'\n]*|[^\s\"';&|`]*)hopper_documentation\.py[\"']?\s+"
+EXPRESSOES = {nome: re.compile(_INICIO + _ANTES + _PROGRAMA + nome + r"(?![\w-])", re.M)
+              for nome in ("pedido", "retomar")}
 CHAVES_DE_COMANDO = {"command", "cmd", "commandline", "command_line"}
 CHAVES_COM_ARGUMENTOS = {"arguments", "input", "args", "parameters"}
 # Saída de comando nos eventos JSON (no Codex, `aggregated_output`), que não conta como resposta da IA.
 CHAVES_DE_SAIDA_DE_COMANDO = {"aggregated_output", "aggregatedoutput", "stdout", "stderr"}
+# Registros do usuário e metadados, que não são chamadas da IA.
+TIPOS_DO_USUARIO = {"user", "user_input", "usermessage", "user_message"}
+CHAVES_DE_METADADOS = {"metadata", "internal_chat_message_metadata_passthrough", "base_instructions"}
+FERRAMENTAS_DE_CODIGO = {"exec", "js"}
 PRAZO_SEGUNDOS = 600
 ESPERA_DO_HISTORICO = 30
 CASOS_POR_IDIOMA = 13
@@ -78,7 +95,8 @@ HISTORICOS = {
     "claude": ["~/.claude/projects/*/{conversa}.jsonl"],
     "codex": ["~/.codex/sessions/*/*/*/rollout-*-{conversa}.jsonl"],
     "grok": ["~/.grok/agent-host/sessions/{conversa}/session.sqlite"],
-    "agy": ["~/.gemini/**/brain/{conversa}/.system_generated/logs/transcript_full.jsonl"],
+    "agy": ["~/.gemini/**/brain/{conversa}/.system_generated/logs/transcript_full.jsonl",
+            "~/.gemini/**/brain/{conversa}/.system_generated/logs/transcript.jsonl"],
 }
 
 
@@ -139,21 +157,39 @@ def identificador(saida, campo):
 
 
 def acha_historico(ferramenta, conversa):
+    """Os arquivos do 1º padrão do Anexo I que existe; no Antigravity, `transcript_full.jsonl` e, sem ele, o
+    `transcript.jsonl` da documentação dos gatilhos."""
     padroes = [p.format(conversa=glob.escape(conversa)) for p in HISTORICOS[ferramenta]]
     limite = time.monotonic() + ESPERA_DO_HISTORICO
     while True:
-        achados = sorted(c for p in padroes for c in glob.glob(os.path.expanduser(p), recursive=True))
-        if achados or time.monotonic() > limite:
-            return achados
+        for padrao in padroes:
+            achados = sorted(glob.glob(os.path.expanduser(padrao), recursive=True))
+            if achados:
+                return achados
+        if time.monotonic() > limite:
+            return []
         time.sleep(1)
 
 
+def do_usuario(valor):
+    """Registro do usuário: papel ou tipo `user`, como `USER_INPUT` do Antigravity e `userMessage` do Codex."""
+    return any(isinstance(valor.get(c), str) and valor[c].lower() in TIPOS_DO_USUARIO for c in ("role", "type"))
+
+
 def comandos_em(valor, chave=None):
-    """Textos de comando das chamadas de ferramenta: valores das chaves de `CHAVES_DE_COMANDO`, inclusive dentro de
-    argumentos gravados como texto JSON."""
+    """Textos de comando das chamadas de ferramenta da IA: valores das chaves de `CHAVES_DE_COMANDO`, inclusive dentro
+    de argumentos gravados como texto JSON, e o código das ferramentas `exec` e `js` do Codex. Os registros do usuário
+    e os metadados ficam de fora."""
     if isinstance(valor, dict):
+        if do_usuario(valor):
+            return
+        if str(valor.get("name") or "").lower() in FERRAMENTAS_DE_CODIGO:
+            for campo in ("input", "code"):
+                if isinstance(valor.get(campo), str):
+                    yield re.sub(r"\\(.)", r"\1", valor[campo])
         for k, v in valor.items():
-            yield from comandos_em(v, k)
+            if k.lower() not in CHAVES_DE_METADADOS:
+                yield from comandos_em(v, k)
         return
     nome = (chave or "").lower()
     if isinstance(valor, list):
@@ -217,24 +253,38 @@ def sem_saida_de_comando(valor):
     return valor
 
 
+def resposta_final(documento):
+    """O texto da resposta final de 1 documento JSON da saída: `result` (Claude Code e Grok Build), `response` (agy) ou
+    o texto do item `agent_message` (Codex)."""
+    if not isinstance(documento, dict):
+        return []
+    textos = [documento[c] for c in ("result", "response") if isinstance(documento.get(c), str)]
+    item = documento.get("item") if isinstance(documento.get("item"), dict) else {}
+    if item.get("type") in ("agent_message", "agentMessage") and isinstance(item.get("text"), str):
+        textos.append(item["text"])
+    return textos
+
+
 def textos_da_saida(saida):
-    """Os textos da saída da ferramenta, sem os escapes do JSON e sem a saída dos comandos, para achar os textos
-    esperados. Uma saída que não é JSON vale como veio."""
-    partes = []
+    """Os textos da resposta final da ferramenta, sem os escapes do JSON e sem a saída dos comandos e os metadados, para
+    achar os textos esperados. Uma saída que não é JSON vale como veio."""
+    partes, json_valido = [], False
     for linha in [saida] + saida.splitlines():
         try:
-            partes.append(json.dumps(sem_saida_de_comando(json.loads(linha)), ensure_ascii=False))
+            documento = json.loads(linha)
         except ValueError:
             continue
-    return "\n".join(partes) if partes else saida
+        json_valido = True
+        partes += resposta_final(sem_saida_de_comando(documento))
+    return "\n".join(partes) if json_valido else saida
 
 
 def prepara_pasta(base, ferramenta, idioma, caso, tentativa, valores, projeto=None):
     if valores.get("pasta_fixa"):
         pasta = base.parent / valores["pasta_fixa"]
-        if not pasta.is_dir():
-            raise ValueError("%s: a pasta fixa %s não existe; a sessão do MacBook a cria e a marca como confiável"
-                             % (ferramenta, pasta))
+        if pasta.is_symlink() or not pasta.is_dir() or os.path.realpath(str(pasta)) != str(base.parent.resolve() / valores["pasta_fixa"]):
+            raise ValueError("%s: a pasta fixa %s não existe ou é um link; a sessão do MacBook a cria e a marca como "
+                             "confiável" % (ferramenta, pasta))
         for item in pasta.iterdir():
             if item.is_dir() and not item.is_symlink():
                 shutil.rmtree(str(item))
@@ -273,7 +323,7 @@ def roda_uma_vez(ferramenta, idioma, caso, tentativa, base, saida, valores):
             comando.append(a.replace("{prompt}", prompt).replace("{pasta}", str(pasta)))
     env = dict(os.environ, HOPPER_DOCUMENTATION_RUN="1")
     destino = saida / ferramenta / idioma / caso.name / str(tentativa)
-    destino.mkdir(parents=True, exist_ok=True)
+    destino.mkdir(parents=True, exist_ok=True, mode=0o700)
     resultado = {"ferramenta": ferramenta, "idioma": idioma, "caso": caso.name, "tentativa": tentativa,
                  "aciona": aciona, "comando_esperado": comando_esperado if aciona else None, "pasta": str(pasta),
                  "comando": comando, "falhas": []}
@@ -377,7 +427,8 @@ def main(argv=None):
         carimbo = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
         base = args.pasta.resolve() / ("avaliacoes-" + carimbo)
         saida = args.saida.resolve() / carimbo
-        saida.mkdir(parents=True)
+        saida.mkdir(parents=True, mode=0o700)
+        os.chmod(str(saida), 0o700)
     except (OSError, ValueError) as erro:
         print("falha ao preparar as avaliações: %s" % erro, file=sys.stderr)
         return 2

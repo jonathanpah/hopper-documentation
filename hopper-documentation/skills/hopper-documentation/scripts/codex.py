@@ -223,6 +223,9 @@ def contar(p, c):
                 c.texto(item.get("text"))
             elif item.get("type") == "input_image":
                 c.imagens += 1
+            else:
+                # Item de tipo desconhecido: os textos dele contam como texto, nunca como imagem (caso de borda de R09).
+                c.desconhecido(item)
     elif tipo == "reasoning":
         for item in lista(p.get("summary")) + lista(p.get("content")):
             if isinstance(item, dict):
@@ -313,14 +316,17 @@ def ler(ident, posicao, estado):
     """Parte nova do rollout depois da posição em bytes (C06). Um arquivo que não é JSONL simples, como o comprimido,
     é lido pelo app-server (C13)."""
     historico = ident.get("historico") or ""
+    # Depois da 1ª leitura do JSONL, bastam os 4 primeiros bytes para notar a troca para um arquivo comprimido.
+    ja_lido = estado.get("leitura_codex") == "jsonl" and isinstance(posicao, int) and posicao > 0
     try:
         with open(historico, "rb") as arquivo:
-            inicio = arquivo.read(1 << 20)
+            inicio = arquivo.read(4 if ja_lido else 1 << 20)
     except OSError:
         raise N.HistoricoNaoEncontrado()
     if not jsonl_simples(inicio):
         return ler_pelo_app_server(ident, posicao, estado)
-    leitor = N.LeitorJsonl(historico, posicao if estado.get("leitura_codex", "jsonl") == "jsonl" else 0)
+    leitor = N.LeitorJsonl(historico, posicao if estado.get("leitura_codex", "jsonl") == "jsonl" else 0,
+                           estado.get("impressao"))
     c = N.Contagem()
     pedidos, recusados = [], set()
     projeto = ""
@@ -339,7 +345,8 @@ def ler(ident, posicao, estado):
         raise N.FormatoNaoReconhecido()
     return {"posicao": leitor.posicao, "linhas": leitor.linhas, "caracteres": c.caracteres, "imagens": c.imagens,
             "pedidos": [codigo for chamada, codigo in pedidos if chamada is None or chamada not in recusados],
-            "projeto": projeto, "extra": {"leitura_codex": "jsonl"}}
+            "projeto": projeto, "motivo": leitor.aviso(),
+            "extra": {"leitura_codex": "jsonl", "impressao": leitor.impressao()}}
 
 
 def contar_item(item, c):
@@ -653,8 +660,21 @@ def tentativas_de_ferramenta(eventos):
     return len(vistos)
 
 
+def modelos_dos_eventos(eventos, modelo):
+    """Modelo e tokens de saída pelos eventos de `--json` (Anexo D). Os eventos conhecidos não trazem o modelo
+    (revisões de 2026-12-08 e 2026-12-12): um evento com o campo `model` vale; sem ele, fica o modelo pedido, não
+    informado. Os tokens de saída vêm do `usage` dos eventos `turn.completed`."""
+    informado = next((e["model"] for e in reversed(eventos) if isinstance(e.get("model"), str) and e["model"]), "")
+    if not informado:
+        return {modelo: N.T["nao_informado"]}
+    tokens = [e["usage"].get("output_tokens") for e in eventos
+              if e.get("type") == "turn.completed" and isinstance(e.get("usage"), dict)]
+    tokens = [t for t in tokens if isinstance(t, int) and not isinstance(t, bool)]
+    return {informado: sum(tokens) if tokens else None}
+
+
 def interpretar_saida(codigo, saida, erro, arquivos, modelo):
-    """A resposta vem do arquivo de `-o`. Os eventos de `--json` não trazem o modelo (revisão de 2026-12-08)."""
+    """A resposta vem do arquivo de `-o`, e o modelo, dos eventos de `--json`, quando algum o informa."""
     eventos = eventos_da_saida(saida)
     if codigo != 0 or any(e.get("type") == "turn.failed" for e in eventos):
         detalhes = [d for d in (mensagem_de_erro(eventos), erro.strip()[-300:]) if d]
@@ -670,4 +690,4 @@ def interpretar_saida(codigo, saida, erro, arquivos, modelo):
     if not isinstance(resposta, dict):
         raise N.Falha(N.T["motivo_esquema"])
     tentativas = tentativas_de_ferramenta(eventos) if any(e.get("type") == "turn.completed" for e in eventos) else ""
-    return resposta, {modelo: N.T["nao_informado"]}, tentativas
+    return resposta, modelos_dos_eventos(eventos, modelo), tentativas

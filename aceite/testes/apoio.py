@@ -569,7 +569,10 @@ class Ambiente:
 
     # --- execução ----------------------------------------------------------------------------------------------
     def ambiente(self, respostas=(), escala="0.01", extra=None):
+        # Sem a variável de bytecode, o Python do sistema grava caches na pasta pessoal do teste, e o inventário de R03
+        # os confundiria com gravações do plugin (C31).
         env = {"HOME": str(self.casa), "PATH": str(self.bin), "LANG": "C.UTF-8", "TZ": "UTC", "TMPDIR": str(self.tmp),
+               "PYTHONDONTWRITEBYTECODE": "1",
                "HOPPER_DOCUMENTATION_DADOS": str(self.dados), "HOPPER_DOCUMENTATION_PACOTE": str(self.pacote),
                "HOPPER_DOCUMENTATION_ESCALA_DE_TEMPO": str(escala),
                "HOPPER_DOCUMENTATION_SIMULADO": json.dumps([str(r) for r in respostas]),

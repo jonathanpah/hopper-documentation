@@ -128,7 +128,9 @@ class Gatilho(CasoDeAceite):
                             "R06: campos da linha de gatilho")
         self.assertTrue(espera(lambda: self.linhas("verificacao", conversa=CONVERSA_B5), 20),
                         "R06: a verificação em processo separado não gravou nenhuma linha")
-        espera(lambda: len(self.linhas("verificacao", conversa=CONVERSA_B5)) >= 20, 30)
+        self.assertTrue(espera(lambda: len(self.linhas("verificacao", conversa=CONVERSA_B5)) >= 20, 30),
+                        "R06: nem todas as 20 verificações em processo separado terminaram")
+        self.assertEqual(len(self.linhas("verificacao", conversa=CONVERSA_B5)), 20, "R06: 1 verificação por gatilho")
 
     def test_R06_gatilho_dentro_do_redator(self):
         """T06, casos de borda: com HOPPER_DOCUMENTATION_RUN=1, o gatilho sai com 0 sem gravar nada (N15). Sem a
@@ -219,7 +221,8 @@ class Gatilho(CasoDeAceite):
                 gatilhos = self.linhas("gatilho", amb)
                 self.assertEqual([(l.get("superficie"), l.get("conversa")) for l in gatilhos], [(superficie, conversa)],
                                  "R08: superfície e conversa na linha do gatilho")
-                espera(lambda: len(self.linhas("verificacao", amb)) >= 2, 10)
+                self.assertTrue(espera(lambda: len(self.linhas("verificacao", amb)) >= 2, 10),
+                                "R08: a verificação iniciada pelo gatilho não terminou")
 
     def test_R08_entrada_nao_reconhecida(self):
         """T08: uma entrada que não casa com nenhuma linha do Anexo I gera 1 linha `entrada não reconhecida` e nenhuma
@@ -317,6 +320,32 @@ class Gatilho(CasoDeAceite):
         self.assertGreater(medidas[1].get("caracteres") or 0, medidas[0].get("caracteres") or 0,
                            "R09: os caracteres do bloco desconhecido não contaram como texto")
         self.assertEqual(medidas[1].get("imagens"), medidas[0].get("imagens"), "R09: o bloco desconhecido contou como imagem")
+
+    def test_R09_lista_na_fila_e_tipo_desconhecido_calculados_a_mao(self):
+        """T09, casos de borda calculados à mão, sem o programa de referência (G04). No Claude Code, o `prompt` de um
+        comando na fila em lista de blocos conta o texto dos blocos ("Novo", 4 caracteres) e cada imagem, e um bloco de
+        tipo desconhecido conta os textos dele ("xxxxxxxxx", 9). No Codex, um item de mensagem de tipo desconhecido
+        conta os textos dele ("yyyyyyy", 7) e não como imagem."""
+        amb = self.novo_ambiente()
+        sessao = "aaaa0909-0000-4000-8000-0000000000f1"
+        fila = {"type": "attachment", "uuid": "f1", "timestamp": "2026-03-14T15:00:00.000Z",
+                "attachment": {"type": "queued_command", "prompt": [{"type": "text", "text": "Novo"},
+                                                                    {"type": "image", "source": {"data": "AAAA"}}]}}
+        desconhecido = usuario("f2", [{"type": "image_ref", "source": "xxxxxxxxx"}], "2026-03-14T15:00:01.000Z")
+        c = amb.conversa_claude(sessao, [fila, desconhecido])
+        self.sucesso(amb.verificar(c.entrada()), "R09")
+        linha = self.ultima("R09", amb)
+        self.assertEqual((linha.get("caracteres"), linha.get("imagens"), linha.get("tokens_estimados")),
+                         (13, 1, 5006), "R09: Claude Code, 13 caracteres e 1 imagem, 13 ÷ 2,2 = 6 mais 5.000")
+        amb = self.novo_ambiente()
+        conversa = "019c0000-0000-7000-8000-0000000000f2"
+        rollout = amb.grava_rollout(amb.rollout_codex(conversa), conversa, [
+            {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "Oi"},
+                                                            {"type": "input_audio_ref", "ref": "yyyyyyy"}]}])
+        self.sucesso(amb.verificar(entrada_b5("codex.json", amb, conversa=conversa, historico=rollout)), "R09")
+        linha = self.ultima("R09", amb)
+        self.assertEqual((linha.get("caracteres"), linha.get("imagens"), linha.get("tokens_estimados")),
+                         (9, 0, 3), "R09: Codex, 2 + 7 caracteres, 9 ÷ 3,5 = 3")
 
     def test_R09_historico_do_codex_comprimido(self):
         """T09, caso de borda: com o `transcript_path` do Codex comprimido, a verificação conta o volume pelos
@@ -502,19 +531,21 @@ class Gatilho(CasoDeAceite):
     def test_R15_nunca_sai_com_2_nem_pede_para_continuar(self):
         """T15: o gatilho e a verificação, com as entradas do caso B5, entrada vazia, JSON inválido, interrupção em
         cada etapa e erro interno, nunca saem com código 2 nem escrevem pedido à ferramenta. O gatilho só escreve
-        na saída padrão no Antigravity, com o `decision` do Stop que deixa o turno terminar (C04)."""
+        na saída padrão no Antigravity, com o `decision` do Stop que deixa o turno terminar, e no Codex, com o objeto
+        JSON vazio que o Stop pede (C03)."""
         b5 = json_de(CASOS / "b5" / "caso.json")
         nomes = b5["validas"] + list(b5["invalidas"])
         entradas = [entrada_b5(n, self.amb, conversa=CONVERSA_B5, historico=self.amb.raiz / "h.jsonl") for n in nomes]
-        saidas = [{"decision": "stop"} if n == "antigravity.json" else "" for n in nomes]
+        saidas = [{"decision": "stop"} if n == "antigravity.json" else {} if n == "codex.json" else "" for n in nomes]
         self.assertIn({"decision": "stop"}, saidas, "R15: caso B5 do Antigravity")
+        self.assertIn({}, saidas, "R15: caso B5 do Codex")
         entradas += ["", "{", "[]", "null"]
         saidas += ["", "", "", ""]
         for entrada, saida in zip(entradas, saidas):
             r = self.amb.gatilho(entrada)
             self.assertNotEqual(r.returncode, 2, "R15")
-            if saida:
-                self.assertEqual(json.loads(r.stdout), saida, "R15: saída do gatilho do Antigravity")
+            if saida != "":
+                self.assertEqual(json.loads(r.stdout), saida, "R15: saída do gatilho do Antigravity e do Codex")
             else:
                 self.assertEqual(r.stdout, "", "R15: saída do gatilho com a entrada %r" % (entrada,))
             r = self.amb.verificar(entrada)

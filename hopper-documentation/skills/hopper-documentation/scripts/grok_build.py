@@ -459,7 +459,7 @@ def pedidos_do_editor(registro):
 
 def ler_editor(ident, posicao, estado):
     jsonl, banco = posicoes(posicao)
-    leitor = N.LeitorJsonl(ident.get("historico") or "", jsonl)
+    leitor = N.LeitorJsonl(ident.get("historico") or "", jsonl, estado.get("impressao"))
     c = N.Contagem()
     pedidos, usuarios, primeiro = [], 0, True
     for registro in leitor.registros():
@@ -476,6 +476,10 @@ def ler_editor(ident, posicao, estado):
         raise N.FormatoNaoReconhecido()
     caminho = banco_do_editor(ident["conversa"])
     ocupado = False
+    if not os.path.isfile(caminho):
+        # Sem o banco, o volume vem do JSONL, e a posição do banco é esquecida: o banco que voltar começa do fim, para
+        # não somar de novo o que o JSONL já contou (R13).
+        banco = None
     if os.path.isfile(caminho):
         try:
             if banco is None and jsonl > 0:
@@ -492,9 +496,9 @@ def ler_editor(ident, posicao, estado):
                 c = N.Contagem()
     return {"posicao": {"jsonl": leitor.posicao, "banco": banco}, "linhas": leitor.linhas,
             "caracteres": c.caracteres, "imagens": c.imagens, "pedidos": pedidos, "projeto": "",
-            "hora_desde": leitor.inicio, "hora_ate": leitor.posicao,
+            "hora_desde": leitor.inicio, "hora_ate": leitor.posicao, "extra": {"impressao": leitor.impressao()},
             "motivo": N.juntar_motivos(leitura_tardia(usuarios, leitor.inicio != jsonl),
-                                       N.T["motivo_ocupado"] if ocupado else "")}
+                                       N.T["motivo_ocupado"] if ocupado else "", leitor.aviso())}
 
 
 def registros_do_editor(ctx):

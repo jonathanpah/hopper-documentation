@@ -734,7 +734,9 @@ class Redator(CasoDeAceite):
     # --- R31 -------------------------------------------------------------------------------------------------------
     def test_R31_redator_nao_grava_fora_da_pasta_de_dados(self):
         """T31: o redator simulado tenta gravar no projeto e na pasta pessoal; nada é gravado fora da pasta de dados,
-        e a pasta temporária é apagada. No Grok, o campo de tentativas de ferramenta do registro de rodadas fica
+        e a pasta temporária é apagada. O simulado decide não gravar pelos argumentos de isolamento que recebe: T31
+        confere esses argumentos, a pasta e a limpeza, e a contenção da ferramenta real fica provada no passo F-X do
+        roteiro (R31, marca `criterios-v3.0.0-11`). No Grok, o campo de tentativas de ferramenta do registro de rodadas fica
         vazio, porque a saída real do `grok` 2.0.17 não informa as tentativas (revisão de 2026-12-09)."""
         for nome in casos_com_resposta():
             with self.subTest(caso=nome):

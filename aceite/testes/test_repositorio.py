@@ -12,6 +12,11 @@ O próprio teste fica fora da busca: este arquivo e `ocultacao_de_referencia.py`
 fora, e o valor sintético `Pl4nt@d4#2026` é aceito em `aceite/casos/**` e `aceite/roteiro.json`. No `SPEC.md`, a busca
 cobre só e-mail, IP e caminhos.
 
+Desde a marca `criterios-v3.0.0-11`, T55 também procura no texto inteiro de cada arquivo, e não só linha a linha, os
+formatos de segredo que a ocultação do programa ganhou depois da 2.1.0 (chaves do GitLab, do Slack, do Stripe, do
+Hugging Face e do npm, webhook do Slack, endereço com senha sem usuário e chave privada em várias linhas), por padrões
+escritos aqui, sem importar o programa (G04). T54 também exige cada arquivo do inventário que não termina em `**`.
+
 Prova de G04 em U2: copiar o repositório para uma pasta temporária, acrescentar 1 arquivo versionado com cada padrão
 proibido e rodar este teste na cópia; T55 reprova com os 4 tipos.
 """
@@ -93,6 +98,15 @@ IPS_ACEITOS = ("127.0.0.1", "0.0.0.0")
 EMAIL = re.compile(r"(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@((?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,})(?![A-Za-z0-9-])")
 IPV4 = re.compile(r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])")
 CAMINHO = re.compile(r"(?<![A-Za-z0-9_.-])/(?:Users|home)/([A-Za-z0-9._-]+)")
+# Formatos de segredo procurados no texto inteiro (marca `criterios-v3.0.0-11`), com o tamanho mínimo de um valor real,
+# para que o nome de um prefixo citado na documentação não conte.
+SEGREDOS_NO_TEXTO_INTEIRO = [
+    re.compile(r"(?<![A-Za-z0-9])(?:glpat|rk_live|rk_test|xapp|xox[baprs]|ghp|github_pat|sk)[-_][A-Za-z0-9_-]{20,}"),
+    re.compile(r"(?<![A-Za-z0-9])(?:hf_[A-Za-z0-9]{30,}|npm_[A-Za-z0-9]{36,})"),
+    re.compile(r"hooks\.slack\.com/(?:services|workflows|triggers)/[A-Za-z0-9_-]{6,}/[A-Za-z0-9/_-]{6,}"),
+    re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----\s*[A-Za-z0-9+/=]{8,}"),
+    re.compile(r"(?<![a-z0-9+.-])[a-z][a-z0-9+.-]*://[^\s:/@]*:[A-Za-z0-9!#$%&*+=?^_~.-]{4,}@[A-Za-z0-9-]+"),
+]
 
 
 def arquivos_versionados(raiz=RAIZ):
@@ -144,11 +158,15 @@ def achados_de_padroes(texto):
 
 def achados_de_ocultacao(texto):
     """(linha, tipo) de cada linha que a ocultação de R23 trocaria. O marcador em inglês vale como o marcador em
-    português, porque os 2 marcam um valor já ocultado."""
+    português, porque os 2 marcam um valor já ocultado. Os formatos novos são procurados no texto inteiro, porque um
+    segredo pode ocupar várias linhas."""
     achados = []
     for numero, linha in enumerate(texto.replace("[hidden]", "[oculto]").splitlines(), 1):
         if ocultacao_de_referencia.ocultar(linha) != ocultacao_de_referencia.printable(linha):
             achados.append((numero, "valor que a ocultação trocaria"))
+    for padrao in SEGREDOS_NO_TEXTO_INTEIRO:
+        for m in padrao.finditer(texto):
+            achados.append((texto.count("\n", 0, m.start()) + 1, "valor que a ocultação trocaria"))
     return achados
 
 
@@ -206,9 +224,16 @@ class Repositorio(unittest.TestCase):
     def test_R54_inventario_da_main(self):
         """T54: os arquivos versionados são só os do inventário do Anexo C; `execucao/**` vale fora da `main`."""
         fora_da_main = branch_atual() != "main"
-        indevidos = [c for c in arquivos_versionados()
+        versionados = arquivos_versionados()
+        indevidos = [c for c in versionados
                      if not no_inventario(c) and not (fora_da_main and c.startswith("execucao/"))]
         self.assertEqual(indevidos, [], "R54: arquivos fora do inventário do Anexo C")
+        # O inventário também é completo: cada arquivo sem `**` existe, e as pastas de testes têm testes (C17).
+        faltam = [p for p in INVENTARIO if not p.endswith("/**") and p not in versionados]
+        self.assertEqual(faltam, [], "R54: arquivos do inventário do Anexo C ausentes")
+        for pasta in ("tests/test_", "aceite/testes/test_"):
+            self.assertTrue(any(c.startswith(pasta) and c.endswith(".py") for c in versionados),
+                            "R54: sem testes em " + pasta.rsplit("/", 1)[0])
 
     def test_R55_sem_dados_reais_nos_arquivos_versionados(self):
         """T55: nenhum arquivo versionado tem e-mail, IP, caminho com nome de usuário real ou valor que a ocultação de
