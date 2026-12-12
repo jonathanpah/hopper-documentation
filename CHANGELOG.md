@@ -1,5 +1,43 @@
 # Registro de mudanças / Changelog
 
+## 3.3.0
+
+### Português
+
+Corrige os 61 achados da revisão da 3.2.0 feita pelo GPT-6.3-Astra em 2026-12-12.
+
+- O pedido conta só quando a chamada roda o programa. Um `echo` ou uma busca que cita o comando e as chamadas de subagentes do Claude Code não disparam rodada.
+- Uma rodada a pedido não apaga mais o volume de uma mensagem que chegou durante ela, e a verificação seguinte não soma de novo o que a rodada já documentou.
+- O pedido lido fica guardado até a rodada dele terminar, e uma verificação que acha outra em andamento deixa uma marca para a releitura. Assim, um pedido não se perde com um processo interrompido nem durante a cópia do 1º turno.
+- A pasta de documentação, a subpasta de conversas e a pasta de cada conversa não podem ser links, e 2 caminhos da mesma pasta usam a mesma trava.
+- Um cabeçalho de mensagem citado na conversa não muda mais a âncora do documento 2, e o documento 2 com quebras CRLF mantém os bytes anteriores.
+- A resposta do redator passa pela ocultação antes de qualquer gravação, e a saída bruta é lida sem os escapes do JSON. A ocultação cobre também chaves `hf_` e `npm_` e o valor de um rótulo em negrito que é só o nome do campo.
+- A validação exige a forma inteira da situação e uma mensagem do trecho novo na origem de cada item novo, e confere os identificadores do assunto.
+- O diário de uma rodada fica até o índice ser reescrito, e a falha em uma parte seguinte diz até onde a rodada gravou.
+- No Codex, o gatilho responde `{}`, como o Stop pede, e o identificador da conversa vem da 1ª linha do histórico quando o nome do arquivo não o traz.
+- O comando `retomar` conta como cobertura o bloco "sem conteúdo novo relevante" do documento 3 e confere o código e a conversa do handoff.
+- A colisão do código de 12 caracteres usa o identificador inteiro, e a cópia confere a conversa do documento 2 antes de acrescentar.
+- Correções menores: volume de comandos na fila em lista e de tipos desconhecidos, troca de fonte do volume no editor do Grok Build, leitura do Codex sem reler o 1º MiB, linhas inválidas do histórico no motivo, fuso inválido, nome desconhecido em `executaveis`, busca sem resultado que criava a pasta de dados, saídas brutas em arquivo próprio com modo 0600, alvo de ferramenta em JSON e com retorno de carro, texto que cita uma notificação de tarefa, data do último gatilho preservada na rotação e pasta de dados em caminho relativo.
+- Os testes de aceite e a verificação do GitHub ficaram mais estritos: decisão invertida e conversa sem redator no roteiro, origem e situação inteiras no conferidor, marcas e modos dos critérios, testes do executor obrigatórios e procura de segredos no texto inteiro.
+
+### English
+
+Fixes the 61 findings of the 3.2.0 review made by GPT-6.3-Astra on 2026-12-12.
+
+- A request counts only when the call runs the program. An `echo` or a search that quotes the command and Claude Code subagent calls no longer start a run.
+- A run on request no longer erases the volume of a message that arrived during it, and the next check does not count again what the run already documented.
+- A request that was read stays saved until its run ends, and a check that finds another one in progress leaves a mark for a new read. A request is no longer lost to an interrupted process or during the first-turn copy.
+- The documentation folder, the conversations subfolder and each conversation folder cannot be links, and 2 paths to the same folder use the same lock.
+- A message header quoted in the conversation no longer changes the anchor of document 2, and a document 2 with CRLF line breaks keeps its earlier bytes.
+- The writer's answer goes through masking before any write, and the raw output is read without JSON escapes. Masking also covers `hf_` and `npm_` keys and the value of a bold label that is only the field name.
+- Validation requires the whole status form and a message from the new segment in the source of each new item, and checks the identifiers in the subject.
+- A run's journal stays until the index is rewritten, and a failure in a later part says how far the run got.
+- In Codex, the hook answers `{}`, as Stop asks, and the conversation identifier comes from the first line of the history when the file name does not carry it.
+- The `retomar` command counts the "no relevant new content" block of document 3 as coverage and checks the handoff's code and conversation.
+- A collision of the 12-character code uses the whole identifier, and the copy checks the conversation of document 2 before appending.
+- Minor fixes: volume of queued commands written as a list and of unknown block types, change of volume source in the Grok Build editor, Codex reads without rereading the first MiB, invalid history lines in the reason, invalid time zone, unknown name in `executaveis`, a search without a match that created the data folder, raw outputs in their own file with mode 0600, tool targets in JSON and with carriage return, text that quotes a task notification, last hook date kept across log rotation and a relative data folder path.
+- The acceptance tests and the GitHub check are stricter: inverted decision and conversation without a writer in the script, whole source and status in the checker, tags and modes of the criteria, required executor tests and secret search in the whole text.
+
 ## 3.2.0
 
 ### Português
