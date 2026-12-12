@@ -129,7 +129,7 @@ class Pedido(unittest.TestCase):
         with mock.patch.object(N, "decidir_e_rodar", side_effect=KeyboardInterrupt), \
                 self.assertRaises(KeyboardInterrupt):
             cena.verificar()
-        self.assertEqual(cena.estado()["pedidos_pendentes"], [["t-p1", ""]])
+        self.assertEqual(cena.estado()["pedidos_pendentes"], [[N.identificador_de_chamada("t-p1"), ""]])
         with redator():
             linha = cena.verificar()
         self.assertEqual((linha["pedido"], linha["rodada"]), (True, "pedido"))
@@ -141,13 +141,13 @@ class Pedido(unittest.TestCase):
         original = N.fazer_rodada
         concorrentes = []
 
-        def durante(estado, acionamento, config, so_copia=False):
+        def durante(estado, acionamento, config, so_copia=False, **kw):
             if acionamento == "inicio" and not concorrentes:
                 cena.acrescentar(pedido("p2"))
                 outra = N.nova_linha_de_verificacao()
                 N.verificar(str(cena.entrada()), outra)
                 concorrentes.append(outra["resultado"])
-            return original(estado, acionamento, config, so_copia)
+            return original(estado, acionamento, config, so_copia, **kw)
         with mock.patch.object(N, "fazer_rodada", side_effect=durante), redator():
             linha = cena.verificar()
         self.assertEqual(concorrentes, [N.V_ANDAMENTO])
@@ -161,8 +161,8 @@ class Pedido(unittest.TestCase):
         estado = N.gravar_estado(CONVERSA, {"pendente": 5000}, "claude-code")
         linha = dict(N.nova_linha_de_verificacao(), limite=1)
         with mock.patch.object(N, "rodada_do_pedido", return_value=None), redator():
-            feitas, locais = N.decidir_e_rodar(estado, ["00000000"], cena.config, linha)
-        self.assertEqual((feitas, locais, linha["rodada"]), (1, 1, "limite"))
+            feitas, locais, atendidos = N.decidir_e_rodar(estado, ["00000000"], cena.config, linha)
+        self.assertEqual((feitas, locais, linha["rodada"], atendidos), (1, 1, "limite", {"00000000"}))
 
 
 class Volume(unittest.TestCase):

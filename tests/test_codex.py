@@ -54,9 +54,13 @@ class Pedido(unittest.TestCase):
         self.assertEqual(pedidos(chamada, recusa), [])
 
     def test_codigo_fora_da_classe_vai_para_a_busca(self):
-        """R17: o valor de --conversa vai inteiro para a busca, e só o fim do código JavaScript fica de fora."""
-        for codigo in ("ççç12345", "<código>", "$CONVERSA", "abc123%"):
-            self.assertEqual(N.codigo_do_pedido('python3 "%s" pedido --conversa %s' % (PROGRAMA, codigo)), codigo)
+        """R17: o valor de --conversa vai inteiro para a busca, e só o fim do código JavaScript fica de fora. Desde a
+        3.3.2, o comando é lido como o shell lê: `<código>` sem aspas é um redirecionamento sem alvo, que o shell
+        recusa sem rodar nada, e entre aspas é o valor."""
+        for codigo in ("ççç12345", "'<código>'", "$CONVERSA", "abc123%"):
+            self.assertEqual(N.codigo_do_pedido('python3 "%s" pedido --conversa %s' % (PROGRAMA, codigo)),
+                             codigo.strip("'"))
+        self.assertIsNone(N.codigo_do_pedido('python3 "%s" pedido --conversa <código>' % PROGRAMA))
         self.assertEqual(N.codigo_do_pedido('{cmd:`python3 "%s" pedido --conversa abc12345`})' % PROGRAMA),
                          "abc12345")
 
