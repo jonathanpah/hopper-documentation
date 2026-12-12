@@ -42,7 +42,7 @@ To use another model or effort, use the `redatores` field in `config.json` (see 
 ## How it runs
 
 - **At the end of each turn.** The tool's end-of-turn hook starts a check in a separate process and exits right away, without delaying the tool. The check reads only the new part of the history and adds up the estimated volume in tokens. When the pending volume goes over the limit, 150 thousand tokens by default, it starts a run. The run copies the new messages to document 2 and calls the model for documents 3 to 7. In the 1st turn of a conversation, the check already copies it to document 2 and lists it in document 1, without the model.
-- **When a conversation stops.** When a conversation has no new line for 30 minutes and has pending volume, the check of another conversation in the same account, in any folder, runs 1 round of it. With 5 thousand estimated tokens or more, the round calls the model. Below that, it only completes documents 2 and 1. Closing the tool starts nothing by itself, so the round comes with the next turn of any conversation.
+- **When a conversation stops.** When a conversation has no new line for 30 minutes and has pending volume, the check of another conversation in the same account, in any folder, runs 1 round of it. With 5 thousand estimated tokens or more, the round calls the model. Below that, it only completes documents 2 and 1. Closing the tool starts nothing by itself, so the round comes with the next turn of another conversation.
 - **On request.** When you ask to document or record the conversation, save progress or write a handoff, the skill runs the `pedido` command. It answers with 1 line and does not wait. The run happens at the end of the response, without waiting for the limit.
 - **Another conversation, on request.** By the conversation code shown in the index, as in "document conversation b2b21be3". The code has 8 characters, 12 when the 8-character code repeats in the folder, or is the whole identifier, without separators, when the 12-character code also repeats. Copy the code whole, as the index shows it. The conversation must have run on the same machine and in the same account. The `pedido` command documents that conversation before it answers, and the AI reads the updated handoff. In a sandboxed tool, such as Codex, the command needs permission to write outside the project and to use the network. Without it, the run happens at the end of the response.
 - **Resuming earlier work.** When you ask to continue or resume the work of an earlier conversation or session, as in "let's continue" or "where did we stop?", the skill runs the `retomar` command. It shows the conversation in the folder with the newest last message, or the one you name by its code, with its subject, current state, next step and the path of its handoff, and lists the other conversations. It writes nothing and does not call a model. When the handoff does not cover the last messages yet, the command says so, and the skill runs `pedido` with the conversation code before it continues.
@@ -59,13 +59,13 @@ A failed run is recorded in document 1 and in the data folder. A failure to writ
 
 ## Installation
 
-Clone the version you want into a fixed folder. The example uses the `v3.3.1` tag.
+Clone the version you want into a fixed folder. The example uses the `v3.3.2` tag.
 
 ```sh
 BASE="$HOME/.local/share/hopper-documentation"
-DEST="$BASE/v3.3.1"
+DEST="$BASE/v3.3.2"
 git init -q "$DEST"
-git -C "$DEST" fetch -q --depth 1 https://github.com/jonathanpah/hopper-documentation.git v3.3.1
+git -C "$DEST" fetch -q --depth 1 https://github.com/jonathanpah/hopper-documentation.git v3.3.2
 git -C "$DEST" checkout -q FETCH_HEAD
 ln -sfn "$DEST" "$BASE/atual"
 PACKAGE="$BASE/atual/hopper-documentation"
@@ -86,7 +86,7 @@ If a session of the tool was already open, open a new session. Then run the `con
 python3 "$PACKAGE/skills/hopper-documentation/scripts/hopper_documentation.py" config
 ```
 
-**Update.** Clone the new version as above, switch the `atual` link and update in each tool. In Claude Code and Grok Build, `claude plugin marketplace update hopper-documentation` and `claude plugin update hopper-documentation@hopper-documentation`. If `update` answers that the version is already the latest, uninstall with `claude plugin uninstall hopper-documentation@hopper-documentation` and install again with the `install` in the table. In Codex, remove the plugin and the marketplace with `codex plugin remove hopper-documentation@hopper-documentation` and `codex plugin marketplace remove hopper-documentation`, then install again with the 2 commands in the table. Afterwards, open `/hooks` and approve the hook again if it shows as not approved. In Antigravity, run the 2 commands in the table again. The `install` replaces the previous installation.
+**Update.** Wait for any run in progress to finish, then clone the new version as above, switch the `atual` link and update in each tool. In Claude Code and Grok Build, `claude plugin marketplace update hopper-documentation` and `claude plugin update hopper-documentation@hopper-documentation`. If `update` answers that the version is already the latest, uninstall with `claude plugin uninstall hopper-documentation@hopper-documentation` and install again with the `install` in the table. In Codex, remove the plugin and the marketplace with `codex plugin remove hopper-documentation@hopper-documentation` and `codex plugin marketplace remove hopper-documentation`, then install again with the 2 commands in the table. Afterwards, open `/hooks` and approve the hook again if it shows as not approved. In Antigravity, run the 2 commands in the table again. The `install` replaces the previous installation.
 
 **Remove.** In Claude Code and Grok Build, `claude plugin uninstall hopper-documentation@hopper-documentation`. In Codex, `codex plugin remove hopper-documentation@hopper-documentation`. In Antigravity, `agy plugin uninstall` with the name that `agy plugin list` shows. The documents written in the projects and the data folder remain.
 
@@ -114,7 +114,7 @@ The data folder is `~/.local/state/hopper-documentation/`, or `$XDG_STATE_HOME/h
 
 A new value applies from the next check. An invalid field falls back to the default value, and the reason goes to the check log.
 
-The data folder also keeps the logs `verificacoes.jsonl` (1 line per check, with the volume and the result) and `rodadas.jsonl` (1 line per step of each run, with result and reason). The subfolders keep the hook inputs (`entradas`), the state of each conversation (`conversas`), the raw output of the 200 most recent runs, already redacted (`saidas`), the date of each tool's last hook (`gatilhos`), temporary files (`temporarios`), the locks (`travas`) and the validated answer of each run, which completes an interrupted write (`diarios`).
+The data folder also keeps the logs `verificacoes.jsonl` (1 line per check, with the volume and the result) and `rodadas.jsonl` (1 line per step of each run, with result and reason). The subfolders keep the hook inputs (`entradas`), the state of each conversation (`conversas`), the raw output of the 200 most recent runs, plus any written in the last 2 hours, already redacted (`saidas`), the date of each tool's last hook (`gatilhos`), temporary files (`temporarios`), the locks (`travas`) and the validated answer of each run, which completes an interrupted write (`diarios`).
 
 ## Privacy
 

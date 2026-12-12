@@ -43,7 +43,7 @@ ACHADOS = {
     "A35": ("aceite/testes/test_conferidor.py", "test_F4_origem_e_situacao_por_inteiro"),
     "A36": ("tests/test_revisao_331.py", "test_A36_copia_recusa_historico_de_outra_sessao"),
     "A43": ("aceite/testes/test_repositorio.py", "test_R55_formatos_do_texto_inteiro_em_casos_comuns"),
-    "A45": ("tests/test_revisao_331.py", "test_A45_B14_resumo_da_ci_guarda_o_metodo"),
+    "A45": ("tests/test_revisao_332.py", "test_C14_resumo_da_ci_roda_a_etapa_inteira"),
     "A46": ("aceite/testes/test_avaliacoes.py", "test_C27_so_a_chamada_da_ia_conta"),
     "A53": ("aceite/testes/test_avaliacoes.py", "test_C27_saida_fora_da_pasta_de_aceite"),
     "A54": ("tests/test_revisao_331.py", "test_A19_A54_valor_entre_aspas_e_corte_do_detalhe"),
@@ -61,7 +61,7 @@ ACHADOS = {
     "B11": ("tests/test_revisao_331.py", "test_B11_recuperacao_com_1_conclusao_e_os_modelos_das_partes"),
     "B12": ("aceite/testes/test_avaliacoes.py", "test_C09_formas_do_comando"),
     "B13": ("aceite/testes/test_conferidor.py", "test_F9_inversoes_do_roteiro_nos_2_idiomas"),
-    "B14": ("tests/test_revisao_331.py", "test_A45_B14_resumo_da_ci_guarda_o_metodo"),
+    "B14": ("tests/test_revisao_332.py", "test_C14_resumo_da_ci_roda_a_etapa_inteira"),
     "B15": ("tests/test_revisao_331.py", "test_B15_tokens_de_cada_turno_no_modelo_dele"),
     "B16": ("tests/test_revisao_331.py", "test_B16_falha_da_data_nao_tira_a_linha_do_gatilho"),
     "B17": ("tests/test_revisao_331.py", "test_B17_aviso_da_leitura_da_rodada_vai_ao_registro"),
@@ -156,7 +156,7 @@ class Pedidos(unittest.TestCase):
         with mock.patch.object(N, "decidir_e_rodar", side_effect=KeyboardInterrupt), \
                 self.assertRaises(KeyboardInterrupt):
             cena.verificar()
-        self.assertEqual(cena.estado()["pedidos_pendentes"], [["t-p1", ""]])
+        self.assertEqual(cena.estado()["pedidos_pendentes"], [[N.identificador_de_chamada("t-p1"), ""]])
         cena.acrescentar(recusa("t-p1"))
         with mock.patch.object(N, "chamar_redator", return_value=(neutra(), INFO)) as chamada:
             linha = cena.verificar()
@@ -173,7 +173,7 @@ class Pedidos(unittest.TestCase):
             resposta = N.documentar_conversa(CODIGO)
         N.usar_idioma(IDIOMA)
         self.assertIn("cópia de teste", resposta)
-        self.assertEqual(cena.estado()["pedidos_pendentes"], [["t-p1", CODIGO]])
+        self.assertEqual(cena.estado()["pedidos_pendentes"], [[N.identificador_de_chamada("t-p1"), CODIGO]])
         with redator(relevante(1)):
             linha = cena.verificar()
         self.assertEqual((linha["pedido"], linha["rodada"]), (True, "pedido"))
@@ -331,8 +331,9 @@ class Recuperacao(unittest.TestCase):
         return ctx, caminho
 
     def test_B02_B18_diario_de_outra_origem_nao_entra(self):
-        """C05 e R47: o diário de outra ferramenta, de outra pasta ou de outro idioma, e o diário da 3.3.0, que não
-        guarda a origem, não são aplicados e saem. O diário desta conversa é aplicado."""
+        """C05 e R47: o diário de outra ferramenta, de outra pasta ou de outro idioma não é aplicado e sai. O diário
+        desta conversa é aplicado. O diário da 3.3.0, que não guarda a origem, tem o teste dele em
+        `test_revisao_332.py` (C02)."""
         cena = Cena(self)
         cena.verificar()
         d3 = cena.pasta() / N.T["d3"]
@@ -343,11 +344,8 @@ class Recuperacao(unittest.TestCase):
                 self.assertEqual(N.reaplicar_diarios(ctx, cena.pasta()), [])
                 self.assertFalse(caminho.exists() or d3.exists())
         ctx, caminho = self.diario(cena)
-        antigo = caminho.with_name(caminho.name[len("claude-code-"):])
-        antigo.write_text(json.dumps({"resposta": relevante(1), "mapa": {}}), encoding="utf-8")
         self.assertEqual(N.reaplicar_diarios(ctx, cena.pasta()), [caminho])
         self.assertTrue(d3.is_file())
-        self.assertFalse(antigo.exists())
         # A pasta que já tem a subpasta de conversas em um idioma segue nele, mesmo sem o índice (R48).
         indice = cena.doc / N.T["d1"]
         if indice.exists():
@@ -451,18 +449,18 @@ class Seguranca(unittest.TestCase):
         cena = Cena(self)
         entradas = cena.dados / "entradas"
         entradas.mkdir(exist_ok=True)
-        antiga, alheio, nova = entradas / "111-222.json", entradas / "alheio.md", entradas / "333-444.json"
+        antiga, alheio, nova = entradas / "1700000000000000111-222.json", entradas / "alheio.md", entradas / "1700000000000000333-444.json"
         velho = time.time() - 2 * 60 * 60
         for arquivo in (antiga, alheio, nova):
             arquivo.write_text("{}", encoding="utf-8")
         for arquivo in (antiga, alheio):
             os.utime(str(arquivo), (velho, velho))
         N.apagar_entradas_antigas()
-        self.assertEqual(sorted(p.name for p in entradas.iterdir()), ["333-444.json", "alheio.md"])
+        self.assertEqual(sorted(p.name for p in entradas.iterdir()), ["1700000000000000333-444.json", "alheio.md"])
         shutil.rmtree(str(entradas))
         fora = cena.raiz / "fora"
         fora.mkdir()
-        alvo = fora / "555-666.json"
+        alvo = fora / "1700000000000000555-666.json"
         alvo.write_text("{}", encoding="utf-8")
         os.utime(str(alvo), (velho, velho))
         entradas.symlink_to(fora, target_is_directory=True)
@@ -668,20 +666,6 @@ class Documentos(unittest.TestCase):
         for linha in ("[]", "null", '"texto"', "7", "{quebrado"):
             rollout.write_text(linha + "\n", encoding="utf-8")
             self.assertEqual(N.conversa_do_rollout(str(rollout)), "", linha)
-
-    def test_A45_B14_resumo_da_ci_guarda_o_metodo(self):
-        """C17: a linha de resumo da verificação do GitHub guarda o método, com o ID do requisito, e a classe, nas 2
-        formas em que o unittest escreve a reprovação (Python 3.9 e 3.11 em diante)."""
-        fluxo = (RAIZ / ".github" / "workflows" / "verificar.yml").read_text(encoding="utf-8")
-        expressao = re.search(r"sed -E '(s/[^']+)'", fluxo).group(1)
-        entrada = ("FAIL: test_R11_volume (test_local.Prova)\n"
-                   "ERROR: test_R12_trava (test_local.Prova.test_R12_trava)\n")
-        saida = subprocess.run(["sed", "-E", expressao], input=entrada, capture_output=True, text=True).stdout
-        linhas = saida.splitlines()
-        self.assertEqual(len(linhas), 2)
-        for linha, metodo in zip(linhas, ("test_R11_volume", "test_R12_trava")):
-            self.assertIn(metodo, linha)
-            self.assertIn("test_local.Prova", linha)
 
     def test_B20_guias_citam_os_3_tamanhos_do_codigo(self):
         """C05: os guias dizem que o código tem 8 ou 12 caracteres ou é o identificador inteiro, e mandam copiar o

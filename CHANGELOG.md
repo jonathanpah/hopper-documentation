@@ -1,5 +1,43 @@
 # Registro de mudanças / Changelog
 
+## 3.3.2
+
+### Português
+
+Corrige o que a revisão da 3.3.1, feita pelo GPT-6.3-Astra em 2026-12-12, apontou: 28 itens que seguiam abertos por uma variante da falha e 18 pioras da própria 3.3.1 (C01 a C18).
+
+- O comando do pedido passa a ser lido por um leitor próprio, conferido contra a execução real no bash em 112 casos. O comentário depois do pedido não leva mais a opção da linha seguinte para o pedido, e voltam a valer o comando depois de um comentário, com redirecionamento colado, com a linha continuada por barra e dentro de `env bash -c`. As aspas `$'...'` e a conta aritmética são lidas como no shell.
+- A rodada dá baixa só nos pedidos que ela mesma achou na fila. O pedido que chega durante a rodada fica para a verificação seguinte, a rodada que falha não conta como pedido atendido, e a recusa lida pela própria rodada cancela a rodada.
+- A leitura que perde a vez para outra deixa uma marca, e a verificação lê de novo o que faltou. A mesma reescrita do histórico lida 2 vezes soma 1 vez só.
+- O estado guarda a impressão do identificador de cada chamada, e não o identificador.
+- O diário que a 3.3.0 deixou volta a ser aplicado depois da atualização. O diário guarda os registros da 1ª e da última mensagem do intervalo e a situação anterior de cada item mudado: a recuperação não aplica o diário de outra conversa no mesmo caminho, não repete a mudança já feita e não grava 2 conclusões.
+- As travas prendem também o nome que tinham até a 3.3.0, para a versão anterior e a nova não rodarem juntas durante a atualização.
+- A limpeza das entradas do gatilho usa o descritor da pasta, e a cópia confere de novo a pasta da conversa depois de esperar a trava.
+- A saída bruta lê a barra escapada e o caractere em 2 escapes do JSON, o valor colado na marca de negrito, o valor entre aspas curvas ou crases e o valor depois do rótulo com a marca fechada antes dos dois-pontos ou com sublinhado duplo saem inteiros, e o nome de uma saída não volta para outra rodada no mesmo processo.
+- O comando `retomar` só estende a cobertura do handoff pelo bloco que é inteiro o texto da rodada sem conteúdo novo, e o documento 2 com outro código conta como atrasado.
+- O motivo de um encerramento pode citar a própria pendência, e 2 decisões novas de mesmo texto não se substituem.
+- No editor do Grok Build, o banco travado na 1ª leitura que some antes de contar não perde o volume. No Codex lido pelo app-server, a cópia para no último item medido, e o turno sem modelo fica como não informado.
+- No aceite, o conferidor lê a decisão por orações e acerta as 2 direções da negação, o avaliador conta só o evento de chamada e usa o mesmo leitor de comandos, o contador de referência conta os tipos desconhecidos do Grok Build e do Antigravity, e o passo F-X ganhou a prova positiva da contenção do redator.
+- Os guias corrigem a regra da conversa parada, a retenção das saídas e o código de 8 ou 12 caracteres ou o identificador inteiro.
+
+### English
+
+Fixes what the 3.3.1 review, made by GPT-6.3-Astra on 2026-12-12, pointed out: 28 items still open through a variant of the failure and 18 regressions of 3.3.1 itself (C01 to C18).
+
+- The request command is now read by a dedicated reader, checked against real execution in bash in 112 cases. A comment after the request no longer pulls the option of the next line into the request, and the command after a comment, with a glued redirection, with a line continued by a backslash and inside `env bash -c` counts again. `$'...'` quotes and arithmetic are read as the shell reads them.
+- A run only clears the requests it found in the queue itself. A request that arrives during the run stays for the next check, a failed run does not count as a served request, and a refusal read by the run itself cancels the run.
+- A read that loses its turn to another one leaves a mark, and the check reads again what was missing. The same rewrite of the history read twice is counted once.
+- The state keeps the fingerprint of each call identifier, not the identifier.
+- A journal left by 3.3.0 is applied again after the update. The journal keeps the records of the first and last message of the range and the previous status of each changed item: recovery does not apply the journal of another conversation at the same path, does not repeat a change already made and does not record 2 conclusions.
+- Locks also hold the name they had up to 3.3.0, so the earlier version and the new one do not run together during the update.
+- The cleanup of hook inputs uses the folder descriptor, and the copy checks the conversation folder again after waiting for the lock.
+- The raw output reads the escaped slash and a character in 2 JSON escapes, a value glued to the bold marker, a value in curly quotes or backticks and a value after a label whose marker closes before the colon or that uses double underscores are masked whole, and an output name does not return to another run in the same process.
+- The `retomar` command only extends the handoff coverage through a block that is entirely the text of a run without new content, and a document 2 with another code counts as behind.
+- The reason of a closing can cite the pending item itself, and 2 new decisions with the same text do not replace each other.
+- In the Grok Build editor, a database locked on the first read that disappears before counting no longer loses the volume. In Codex read through the app-server, the copy stops at the last measured item, and a turn without a model stays as not reported.
+- In acceptance, the checker reads the decision by clauses and gets both directions of the negation right, the evaluator counts only the call event and uses the same command reader, the reference counter counts the unknown types of Grok Build and Antigravity, and step F-X gained the positive proof of the writer's containment.
+- The guides fix the rule for a stopped conversation, the retention of outputs and the code of 8 or 12 characters or the whole identifier.
+
 ## 3.3.1
 
 ### Português

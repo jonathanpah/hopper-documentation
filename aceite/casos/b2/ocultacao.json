@@ -545,6 +545,59 @@
     "hf_model_name",
     "npm_install"
    ]
+  },
+  {
+   "texto": "**senha**: \"Amostrafic Outrafic\" pronto",
+   "ocultos": [
+    "Amostrafic",
+    "Outrafic"
+   ],
+   "mantidos": [
+    "**senha**:",
+    "pronto"
+   ]
+  },
+  {
+   "texto": "__senha:__ \"Amostrafic Outrafic\" pronto",
+   "ocultos": [
+    "Amostrafic",
+    "Outrafic"
+   ],
+   "mantidos": [
+    "__senha:__",
+    "pronto"
+   ]
+  },
+  {
+   "texto": "senha: `Amostrafic Outrafic` pronto",
+   "ocultos": [
+    "Amostrafic",
+    "Outrafic"
+   ],
+   "mantidos": [
+    "senha:",
+    "pronto"
+   ]
+  },
+  {
+   "texto": "**senha:** `Amostrafic Outrafic` pronto",
+   "ocultos": [
+    "Amostrafic",
+    "Outrafic"
+   ],
+   "mantidos": [
+    "**senha:**",
+    "pronto"
+   ]
+  },
+  {
+   "texto": "**Troca de senha**: feita ontem",
+   "ocultos": [],
+   "mantidos": [
+    "**Troca de senha**:",
+    "feita",
+    "ontem"
+   ]
   }
  ],
  "tokens_inteiros": [

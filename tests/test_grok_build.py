@@ -270,6 +270,25 @@ class Editor(unittest.TestCase):
         self.assertEqual([l["caracteres"] for l in leituras], [1, 4, 0, 5])
         self.assertEqual(leituras[-1]["posicao"]["fonte"], "jsonl")
 
+    def test_banco_travado_e_depois_ausente_conta_o_jsonl_inteiro(self):
+        """C13 (piora C10 da revisão da 3.3.1): o banco fica travado na 1ª leitura e some antes de contar. O volume do
+        que o JSONL já tinha entra na leitura em que o banco faltou, 4 + 4 + 4 = 12, e a conversa segue pelo JSONL."""
+        self.grava(*[{"role": "user", "message": {"content": [{"type": "text", "text": "abcd"}]}} for _ in range(3)])
+        self.banco.parent.mkdir(parents=True)
+        banco(self.banco, usuario("abcd"), usuario("abcd"), usuario("abcd"))
+        trava = sqlite3.connect(str(self.banco), isolation_level=None)
+        trava.execute("PRAGMA locking_mode=EXCLUSIVE")
+        trava.execute("BEGIN EXCLUSIVE")
+        leituras = [GROK.ler(self.ident(), 0, {})]
+        trava.close()
+        self.banco.unlink()
+        leituras.append(GROK.ler(self.ident(), leituras[-1]["posicao"], {}))
+        banco(self.banco, usuario("abcd"), usuario("abcd"), usuario("abcd"))
+        for _ in range(2):
+            leituras.append(GROK.ler(self.ident(), leituras[-1]["posicao"], {}))
+        self.assertEqual([l["caracteres"] for l in leituras], [0, 12, 0, 0])
+        self.assertEqual(leituras[-1]["posicao"]["fonte"], "jsonl")
+
     def test_banco_travado_na_1a_leitura_conta_na_seguinte(self):
         """C13: o banco travado na 1ª leitura continua a fonte do volume. O volume dele fica para a leitura seguinte,
         desde o início do banco, sem contar o JSONL no lugar."""
