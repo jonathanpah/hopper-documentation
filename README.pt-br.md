@@ -2,7 +2,7 @@
 
 [English](README.md) | **Português (Brasil)**
 
-Plugin que documenta cada conversa de IA em 7 documentos Markdown, no Claude Code, no Codex, no Grok Build (terminal e editor) e no Antigravity, em macOS e Linux. Com eles, outra pessoa ou outra sessão continua o trabalho sem reler a conversa. Os documentos ficam em inglês ou em português do Brasil.
+Plugin que documenta conversas de IA em 7 documentos Markdown, no Claude Code, no Codex, no Grok Build (terminal e editor) e no Antigravity, em macOS e Linux. Cada conversa tem os documentos 2, 3 e 7 dela, e a pasta do projeto tem 1 cópia dos documentos 1, 4, 5 e 6 para todas as conversas. A conversa tem só o documento 2 até a 1ª rodada dela com o modelo. Com os documentos, outra pessoa ou outra sessão continua o trabalho sem reler a conversa. Os documentos ficam em inglês ou em português do Brasil.
 
 Leia a [skill](hopper-documentation/skills/hopper-documentation/SKILL.md), as [regras de escrita](hopper-documentation/skills/hopper-documentation/regras-de-escrita.md), os [modelos dos documentos](hopper-documentation/skills/hopper-documentation/modelos.md) ou o [índice dos documentos](index.md). A versão 3.0.0 substitui o `hopper-documentation-anth` e o `hopper-documentation-openai` 2.1.0. Veja o [registro de mudanças](CHANGELOG.md).
 
@@ -40,9 +40,9 @@ Para usar outro modelo ou outro esforço, use o campo `redatores` de `config.jso
 ## Como roda
 
 - **No fim de cada turno.** O gatilho de fim de turno da ferramenta inicia uma verificação em processo separado e sai em seguida, sem atrasar a ferramenta. A verificação lê só a parte nova do histórico e soma o volume estimado em tokens. Quando o volume pendente passa do limite, 150 mil tokens por padrão, ela faz a rodada. A rodada copia as mensagens novas para o documento 2 e chama o modelo para os documentos 3 a 7. No 1º turno de uma conversa, a verificação já a copia para o documento 2 e a põe no documento 1, sem o modelo.
-- **Quando a conversa para.** Quando uma conversa fica 30 minutos sem linha nova e tem volume pendente, a verificação de qualquer conversa da mesma conta, em qualquer pasta, faz 1 rodada dela. Com 5 mil tokens estimados ou mais, a rodada chama o modelo. Abaixo disso, ela só completa os documentos 2 e 1. Fechar a ferramenta não dispara nada, então a rodada vem com o próximo turno de qualquer conversa.
+- **Quando a conversa para.** Quando uma conversa fica 30 minutos sem linha nova e tem volume pendente, a verificação de outra conversa da mesma conta, em qualquer pasta, faz 1 rodada dela. Com 5 mil tokens estimados ou mais, a rodada chama o modelo. Abaixo disso, ela só completa os documentos 2 e 1. Fechar a ferramenta não dispara nada, então a rodada vem com o próximo turno de qualquer conversa.
 - **A pedido.** Quando você pede para documentar ou registrar a conversa, salvar o progresso ou fazer um handoff, a skill roda o comando `pedido`. Ele responde com 1 linha e não espera. A rodada roda no fim da resposta, sem esperar o limite.
-- **Outra conversa, a pedido.** Pelo código da conversa que aparece no índice, com 8 caracteres (12 quando o código de 8 se repete na pasta), como em "documente a conversa b2b21be3". A conversa precisa ter rodado na mesma máquina e na mesma conta. O comando `pedido` documenta essa conversa antes de responder, e a IA lê o handoff atualizado. Em uma ferramenta isolada, como o Codex, o comando precisa de permissão para gravar fora do projeto e usar a rede. Sem ela, a rodada roda no fim da resposta.
+- **Outra conversa, a pedido.** Pelo código da conversa que aparece no índice, como em "documente a conversa b2b21be3". O código tem 8 caracteres, 12 quando o código de 8 se repete na pasta, ou é o identificador inteiro, sem separadores, quando o de 12 também se repete. Copie o código inteiro, como o índice o mostra. A conversa precisa ter rodado na mesma máquina e na mesma conta. O comando `pedido` documenta essa conversa antes de responder, e a IA lê o handoff atualizado. Em uma ferramenta isolada, como o Codex, o comando precisa de permissão para gravar fora do projeto e usar a rede. Sem ela, a rodada roda no fim da resposta.
 - **Retomada de trabalho anterior.** Quando você pede para continuar ou retomar o trabalho de outra conversa ou sessão, como em "vamos continuar" ou "onde paramos?", a skill roda o comando `retomar`. Ele mostra a conversa da pasta com a última mensagem mais nova, ou a que você indicar pelo código, com o assunto, o estado atual, o próximo passo e o caminho do handoff, e lista as outras conversas. Ele não grava nada e não chama modelo. Quando o handoff ainda não cobre as últimas mensagens, o comando avisa, e a skill roda o `pedido` com o código da conversa antes de seguir.
 - **Pastas da versão 2.x.** Em uma pasta criada pelo `hopper-documentation-anth` ou pelo `hopper-documentation-openai` 2.x, o programa mantém os arquivos, continua a numeração e continua o documento 2 das conversas do Claude Code. A pasta `docs-by-hopper-documentation-openai/` fica como está. Uma conversa do Codex já documentada nela ganha uma pasta nova em `docs-by-hopper-documentation/`, copiada desde a 1ª mensagem.
 
@@ -57,13 +57,13 @@ Uma rodada que falha fica registrada no documento 1 e na pasta de dados. A falha
 
 ## Instalação
 
-Clone a versão desejada em uma pasta fixa. O exemplo usa a marca `v3.3.0`.
+Clone a versão desejada em uma pasta fixa. O exemplo usa a marca `v3.3.1`.
 
 ```sh
 BASE="$HOME/.local/share/hopper-documentation"
-DEST="$BASE/v3.3.0"
+DEST="$BASE/v3.3.1"
 git init -q "$DEST"
-git -C "$DEST" fetch -q --depth 1 https://github.com/jonathanpah/hopper-documentation.git v3.3.0
+git -C "$DEST" fetch -q --depth 1 https://github.com/jonathanpah/hopper-documentation.git v3.3.1
 git -C "$DEST" checkout -q FETCH_HEAD
 ln -sfn "$DEST" "$BASE/atual"
 PACOTE="$BASE/atual/hopper-documentation"
@@ -122,7 +122,7 @@ A pasta de dados guarda também os registros `verificacoes.jsonl` (1 linha por v
 
 ## Limites e custos
 
-- Cada rodada com conteúdo novo faz pelo menos 1 chamada ao modelo pela sua conta e consome a cota do seu plano. Na operação, cada conversa gera cerca de 1 chamada a cada 150 mil tokens estimados, mais os pedidos e 1 chamada quando uma conversa com 5 mil tokens pendentes ou mais fica parada por 30 minutos. Uma resposta fora do esquema ganha mais 1 chamada. O redator do Grok gasta mais. Para fazer menos chamadas, suba `limite_tokens`.
+- Cada rodada com conteúdo novo faz pelo menos 1 chamada ao modelo pela sua conta e consome a cota do seu plano. Na operação, cada conversa gera cerca de 1 chamada a cada 150 mil tokens estimados, mais os pedidos e 1 chamada quando uma conversa com 5 mil tokens pendentes ou mais fica parada por 30 minutos. Uma resposta com um problema que o modelo consegue corrigir, como um parágrafo sem a origem, ganha mais 1 chamada. Uma resposta fora do esquema faz a rodada falhar, sem outra chamada. O redator do Grok gasta mais. Para fazer menos chamadas, suba `limite_tokens`.
 - Um trecho novo com mais de 300 mil caracteres é dividido em partes, com pelo menos 1 chamada por parte. A entrada de cada chamada tem um teto por ferramenta, e uma mensagem maior que o teto vai cortada ao modelo, com aviso. O documento 2 guarda a mensagem inteira.
 - As ferramentas apagam históricos antigos. O Claude Code apaga as sessões do terminal com mais de 30 dias, por padrão. Uma rodada a pedido em uma conversa apagada falha com o motivo `histórico não encontrado`.
 - O formato dos históricos é interno de cada ferramenta e pode mudar. Nesse caso, a verificação grava `formato do histórico não reconhecido` e não grava nos documentos.
