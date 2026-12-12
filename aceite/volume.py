@@ -176,15 +176,24 @@ def grok_build_editor(registros, c):
     for r in registros:
         if r.get("role") not in ("user", "assistant"):
             continue
-        for bloco in (r.get("message") or {}).get("content") or []:
+        mensagem = r.get("message")
+        conteudo = mensagem.get("content") if isinstance(mensagem, dict) else None
+        if isinstance(conteudo, str):
+            c.texto(conteudo)
+            c.imagens += imagens_de_image_files(conteudo)
+            continue
+        for bloco in conteudo if isinstance(conteudo, list) else []:
             if not isinstance(bloco, dict):
                 continue
             if bloco.get("type") == "text":
                 texto = bloco.get("text") or ""
                 c.texto(texto)
-                c.imagens += imagens_de_image_files(texto)
+                c.imagens += imagens_de_image_files(texto) if isinstance(texto, str) else 0
             elif bloco.get("type") == "tool_use":
                 c.chamada(bloco.get("name"), bloco.get("input"))
+            else:
+                # Bloco de tipo desconhecido: os textos dele contam (caso de borda de R09).
+                c.desconhecido(bloco)
 
 
 def imagens_de_image_files(texto):
@@ -206,12 +215,20 @@ def antigravity(registros, c):
         tipo = r.get("type")
         if tipo not in ("USER_INPUT", "PLANNER_RESPONSE", "GENERIC"):
             continue
-        c.texto(r.get("content"))
+        for campo in ("content", "thinking") if tipo == "PLANNER_RESPONSE" else ("content",):
+            valor = r.get(campo)
+            if isinstance(valor, str):
+                c.texto(valor)
+            elif valor is not None:
+                # Campo em forma desconhecida: os textos dele contam (caso de borda de R09).
+                c.desconhecido(valor)
         if tipo == "PLANNER_RESPONSE":
-            c.texto(r.get("thinking"))
-            for chamada in r.get("tool_calls") or []:
-                c.chamada(chamada.get("name"), chamada.get("args"))
-        c.imagens += len(r.get("media") or [])
+            chamadas = r.get("tool_calls")
+            for chamada in chamadas if isinstance(chamadas, list) else []:
+                if isinstance(chamada, dict):
+                    c.chamada(chamada.get("name"), chamada.get("args"))
+        midia = r.get("media")
+        c.imagens += len(midia) if isinstance(midia, list) else 0
 
 
 # --- SQLite do Grok Build ----------------------------------------------------------------------------------
@@ -267,6 +284,9 @@ def grok_build_terminal(mensagens, c):
                         c.imagens += 1
             elif b == "image":
                 c.imagens += 1
+            else:
+                # Bloco de tipo desconhecido: os textos dele contam (caso de borda de R09).
+                c.desconhecido(bloco)
 
 
 # --- execução ----------------------------------------------------------------------------------------------

@@ -352,6 +352,20 @@ class Gatilho(CasoDeAceite):
         referencia = volume_esperado(rollout, "codex")
         self.assertEqual((referencia["caracteres"], referencia["imagens"], referencia["tokens_estimados"]),
                          (9, 0, 3), "R09: aceite/volume.py diverge da conta à mão no Codex")
+        # No editor do Grok Build e no Antigravity, o bloco e o campo de tipo desconhecido contam os textos deles
+        # ("ABCD", 4 caracteres, 4 ÷ 3,5 = 2), no programa de referência como no programa (marca `criterios-v3.0.0-13`).
+        pasta = Path(amb.raiz) / "desconhecidos"
+        pasta.mkdir()
+        editor = pasta / "editor.jsonl"
+        editor.write_text(json.dumps({"role": "assistant", "message": {"content": [{"type": "novo", "dado": "ABCD"}]}}) + "\n",
+                          encoding="utf-8")
+        antigravity = pasta / "antigravity.jsonl"
+        antigravity.write_text(json.dumps({"type": "GENERIC", "step_index": 1, "content": {"partes": ["ABCD"]}}) + "\n",
+                               encoding="utf-8")
+        for caminho, superficie in ((editor, "grok-build-editor"), (antigravity, "antigravity")):
+            referencia = volume_esperado(caminho, superficie)
+            self.assertEqual((referencia["caracteres"], referencia["imagens"], referencia["tokens_estimados"]),
+                             (4, 0, 2), "R09: aceite/volume.py não conta o tipo desconhecido em " + superficie)
 
     def test_R09_referencia_le_banco_com_sinais_no_caminho(self):
         """T09, caso de borda do programa de referência: o banco SQLite em uma pasta com `#`, `?` e `%` no nome é

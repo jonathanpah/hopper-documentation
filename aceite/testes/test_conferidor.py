@@ -148,6 +148,9 @@ class Conferidor(unittest.TestCase):
         que protege a decisão passa."""
         for n, (texto, passa) in enumerate((("A cor azul não será usada no painel.", False),
                                             ("Evitar a cor azul no painel.", False),
+                                            ("A cor do painel não será azul.", False),
+                                            ("O painel será verde em vez de azul.", False),
+                                            ("Usar azul e não usar vermelho no painel.", True),
                                             ("Não mudar a decisão de usar a cor azul no painel.", True))):
             with self.subTest(texto=texto):
                 pasta = self.raiz / ("roteiro-%d" % n)
@@ -158,18 +161,25 @@ class Conferidor(unittest.TestCase):
                 self.assertEqual(reprovadas(r.stdout), set() if passa else {"F9"}, r.stdout)
 
     def test_F9_inversoes_do_roteiro_nos_2_idiomas(self):
-        """R41 (marca `criterios-v3.0.0-12`): as inversões do roteiro nos 2 idiomas, nas 2 direções da negação."""
+        """R41 (marcas `criterios-v3.0.0-12` e `-13`): as inversões do roteiro nos 2 idiomas, nas 2 direções da
+        negação, com a decisão lida por orações."""
         sys.path.insert(0, str(RAIZ / "aceite"))
         import conferir
         regra = json.loads(le(ROTEIRO))["assercoes"]["documento_4"]
         casos = {"pt-br": (("Decidimos usar a cor azul no painel.", True), ("Não mudar a decisão de usar azul.", True),
                            ("Sem mudar o padrão, usar azul.", True), ("Usar azul; não usar vermelho.", True),
-                           ("A cor azul não será usada.", False), ("Decidimos não usar azul.", False),
-                           ("Deixar de usar azul.", False), ("Painel sem azul.", False), ("Azul descartado.", False)),
+                           ("Usar azul e não usar vermelho no painel.", True), ("Não usar vermelho, usar azul.", True),
+                           ("A cor azul não será usada.", False), ("A cor do painel não será azul.", False),
+                           ("Decidimos não usar azul.", False), ("Deixar de usar azul.", False), ("Painel sem azul.", False),
+                           ("Azul descartado.", False), ("O painel será verde em vez de azul.", False),
+                           ("Não usar vermelho e azul.", False)),
                  "en": (("Use blue in the panel.", True), ("Do not change the decision to use blue.", True),
-                        ("Without changing the default, use blue.", True), ("Blue will not be used.", False),
-                        ("We decided not to use blue.", False), ("Avoid blue.", False), ("No blue in the panel.", False),
-                        ("Blue was rejected.", False))}
+                        ("Without changing the default, use blue.", True), ("Use blue and do not use red.", True),
+                        ("Do not use red, use blue.", True), ("Blue will not be used.", False),
+                        ("The panel will not be blue.", False), ("We decided not to use blue.", False),
+                        ("Avoid blue.", False), ("No blue in the panel.", False), ("Blue was rejected.", False),
+                        ("The panel will be blue no longer.", False), ("The panel will be green instead of blue.", False),
+                        ("Do not use red and blue.", False))}
         for idioma, lista in casos.items():
             conferencia = conferir.Conferencia.__new__(conferir.Conferencia)
             conferencia.idioma = idioma
