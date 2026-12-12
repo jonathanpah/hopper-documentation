@@ -142,5 +142,15 @@
  {"nome": "argumento-desconhecido", "comando": "python3 {P} pedido extra", "pedido": null},
  {"nome": "opcao-sem-valor", "comando": "python3 {P} pedido --conversa", "pedido": null},
  {"nome": "opcao-de-ajuda", "comando": "python3 {P} pedido -h", "pedido": null},
- {"nome": "opcao-desconhecida-depois-do-codigo", "comando": "python3 {P} pedido --conversa abc12345 --forca", "pedido": null}
+ {"nome": "opcao-desconhecida-depois-do-codigo", "comando": "python3 {P} pedido --conversa abc12345 --forca", "pedido": null},
+ {"nome": "cerquilha-depois-de-separador-escapado", "comando": "texto=$(printf %s parte\\;#2); python3 {P} pedido --conversa deadbeef", "pedido": "deadbeef"},
+ {"nome": "pedido-antes-de-separador-escapado", "comando": "python3 {P} pedido --conversa deadbeef; nota=$(echo abc\\;#dois)", "pedido": "deadbeef"},
+ {"nome": "crases-com-aspas-escapadas-citam", "comando": "texto=`echo \\\\\\\"exemplo; python3 {P} pedido --conversa deadbeef\\\\\\\"`", "pedido": null},
+ {"nome": "crases-dentro-de-crases", "comando": "texto=`echo \\`echo \\\"exemplo; python3 {P} pedido --conversa deadbeef\\\"\\``", "pedido": "deadbeef\""},
+ {"nome": "duas-opcoes-com-valor-no-grupo", "comando": "bash -eoO pipefail extglob -c 'python3 {P} pedido'", "pedido": ""},
+ {"nome": "opcao-o-repetida-no-grupo", "comando": "bash -oo pipefail nounset -c 'python3 {P} pedido'", "pedido": ""},
+ {"nome": "codigo-calculado-antes-do-ultimo", "comando": "python3 {P} pedido --conversa $(printf abcdefab) --conversa deadbeef", "pedido": "deadbeef"},
+ {"nome": "nome-partido-por-aspas-ansi", "comando": "python3 ../hopper_$'docu'mentation.py pedido", "pedido": ""},
+ {"nome": "dois-comentarios-na-substituicao", "comando": "x=$(echo a # c1\n# c2 )\necho b); python3 {P} pedido", "pedido": ""},
+ {"nome": "comentarios-seguidos-antes-do-pedido-na-substituicao", "comando": "echo \"$(echo a # )\n# )\npython3 {P} pedido)\"", "pedido": ""}
 ]

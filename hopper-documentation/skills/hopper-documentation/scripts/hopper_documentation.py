@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""hopper-documentation 3.3.3.
+"""hopper-documentation 3.3.4.
 
 Documenta conversas do Claude Code, do Codex, do Grok Build (terminal e editor) e do Antigravity em 7 documentos
 Markdown na pasta docs-by-hopper-documentation do projeto: índice, conversa integral, conversa simplificada,
@@ -40,7 +40,7 @@ from pathlib import Path  # noqa: E402
 # Os adaptadores importam o núcleo por este nome. Rodando como programa, o módulo se chama __main__.
 sys.modules.setdefault("hopper_documentation", sys.modules[__name__])
 
-VERSAO = "3.3.3"
+VERSAO = "3.3.4"
 PASTA_DOC = "docs-by-hopper-documentation"
 LIMITE_PADRAO = 150000
 TOKENS_POR_IMAGEM = 5000
@@ -1143,13 +1143,15 @@ def comandos_simples(texto):
                 elif texto.startswith("$((", j) and fim_da_aritmetica(texto, j + 1):
                     fim = fim_da_aritmetica(texto, j + 1)
                     comandos.extend(comandos_simples('"' + texto[j + 3:fim - 2].replace('"', "") + '"')[:-1])
+                    partes.append(RESULTADO_DESCONHECIDO)
                     j = fim
                 elif texto.startswith("$(", j) or texto[j] == "`":
                     # A substituição de comando roda também dentro das aspas duplas.
                     fim = fim_da_substituicao(texto, j)
                     if fim is None:
                         return comandos[:linha]
-                    comandos.extend(comandos_simples(texto[j + (2 if texto[j] == "$" else 1):fim]))
+                    comandos.extend(comandos_simples(dentro_da_substituicao(texto, j, fim)))
+                    partes.append(RESULTADO_DESCONHECIDO)
                     j = fim + 1
                 else:
                     partes.append(texto[j])
@@ -1193,7 +1195,7 @@ def comandos_simples(texto):
             if conta:
                 comandos.extend(comandos_simples('"' + texto[i + 3:fim - 2].replace('"', "") + '"')[:-1])
             else:
-                comandos.extend(comandos_simples(texto[i + (1 if c == "`" else 2):fim]))
+                comandos.extend(comandos_simples(dentro_da_substituicao(texto, i, fim)))
             palavra, crua = (palavra or "") + RESULTADO_DESCONHECIDO, False
             i = fim if conta else fim + 1
         elif c in "<>":
@@ -1253,6 +1255,14 @@ def aspas_ansi(corpo):
     return ESCAPE_ANSI.sub(caractere, corpo)
 
 
+def dentro_da_substituicao(texto, inicio, fim):
+    """O texto de comando de uma substituição que vai de `inicio` a `fim`. Entre crases, a barra antes de outra barra,
+    de uma crase ou de um cifrão sai antes de o texto ser lido, como o shell faz."""
+    if texto[inicio] == "`":
+        return re.sub(r"\\([\\`$])", r"\1", texto[inicio + 1:fim])
+    return texto[inicio + 2:fim]
+
+
 def fim_da_aritmetica(texto, inicio):
     """A posição depois do `))` que fecha a conta aritmética aberta pelo `((` de `inicio`, ou None quando o texto não é
     uma conta. Como no bash, é conta quando o `)` que fecha o 2º parêntese vem seguido de outro `)`; senão, são 2
@@ -1269,9 +1279,11 @@ def fim_da_substituicao(texto, inicio):
         while i < len(texto) and texto[i] != "`":
             i += 2 if texto[i] == "\\" else 1
         return i if i < len(texto) else None
-    aberto, i = 0, inicio + 1
+    aberto, i, comeco = 0, inicio + 1, False
     while i < len(texto):
         c = texto[i]
+        # `comeco`: o caractere anterior, sem escape, deixa começar uma palavra aqui.
+        antes, comeco = comeco, c in " \t\n;(|&"
         if c == "\\":
             i += 1
         elif c == '"' or (c == "'" and texto[i - 1] == "$"):
@@ -1294,11 +1306,12 @@ def fim_da_substituicao(texto, inicio):
             i = texto.find("'", i + 1)
             if i < 0:
                 return None
-        elif c == "#" and texto[i - 1] in " \t\n;(":
-            # Comentário dentro da substituição: vai até o fim da linha.
+        elif c == "#" and antes:
+            # Comentário dentro da substituição: vai até o fim da linha, e a linha seguinte começa outra palavra.
             i = texto.find("\n", i)
             if i < 0:
                 return None
+            comeco = True
         elif c == "(":
             aberto += 1
         elif c == ")":
@@ -1347,10 +1360,9 @@ def pedido_das_palavras(palavras, profundidade=0):
             if j >= len(resto) or resto[j].startswith("-"):
                 return None
             valor = resto[j]
-        if RESULTADO_DESCONHECIDO in valor:
-            return None  # O código vem de uma substituição de comando, que o leitor não executa.
         codigo, j = valor, j + 1
-    return codigo
+    # O código que vem de uma substituição de comando, que o leitor não executa, não é conhecido.
+    return None if RESULTADO_DESCONHECIDO in codigo else codigo
 
 
 def pedido_do_shell(argumentos, profundidade):
@@ -1365,8 +1377,8 @@ def pedido_do_shell(argumentos, profundidade):
         curta = not opcao.startswith("--")
         if curta and opcao[0] == "-" and "c" in opcao:
             tem_c = True
-        # Em um grupo de opções curtas, como `-eo pipefail`, o `o` leva o argumento seguinte.
-        i += 2 if opcao in OPCOES_LONGAS_COM_VALOR or (curta and ("o" in opcao[1:] or "O" in opcao[1:])) else 1
+        # Em um grupo de opções curtas, como `-eo pipefail`, cada `o` leva 1 dos argumentos seguintes.
+        i += 2 if opcao in OPCOES_LONGAS_COM_VALOR else 1 + (sum(letra in "oO" for letra in opcao[1:]) if curta else 0)
     if not tem_c or i >= len(argumentos) or profundidade >= 3:
         return None
     return pedido_do_texto(argumentos[i], profundidade + 1)
@@ -1375,7 +1387,7 @@ def pedido_do_shell(argumentos, profundidade):
 def pedido_do_texto(texto, profundidade=0):
     """O código do 1º pedido de um texto de shell, ou None."""
     # O nome do programa pode vir partido por aspas ou barras, como em `hopper_"documentation".py`.
-    if PROGRAMA not in re.sub(r"[\\\"'\n]", "", texto):
+    if PROGRAMA not in re.sub(r"[\\\"'$\n]", "", texto):
         return None
     for palavras in comandos_simples(texto):
         codigo = pedido_das_palavras(palavras, profundidade)
@@ -2430,14 +2442,18 @@ def aplicar_mudancas(pasta_doc, resposta, mapa, antes=None):
         fim = len(texto) if fim < 0 else fim
         if isinstance(antes, dict) and alvo in antes:
             if alvo not in segue_igual:
-                agora_ = impressao_do_bloco(texto[inicio:fim]) if str(antes[alvo]).startswith("b:") \
-                    else situacao_do_bloco(texto[inicio:fim])
-                segue_igual[alvo] = agora_ == antes[alvo]
+                bloco = texto[inicio:fim]
+                if str(antes[alvo]).startswith("b:"):
+                    segue_igual[alvo] = impressao_do_bloco(bloco) == antes[alvo]
+                else:
+                    # O diário da 3.3.2 guarda só a situação: a mudança cujas origens já estão no bloco já foi feita.
+                    feita = all(cita(bloco, substituir_refs(o, mapa).strip()) for o in mudanca["origem"])
+                    segue_igual[alvo] = situacao_do_bloco(bloco) == antes[alvo] and not (mudanca["origem"] and feita)
             if not segue_igual[alvo]:
                 continue
         if not situacao_permitida(tipo.group(1), situacao):
             raise Falha(T["motivo_situacao"].format(situacao=situacao))
-        origens = [substituir_refs(o, mapa).strip() for o in mudanca["origem"]]
+        origens = [o for o in (substituir_refs(o, mapa).strip() for o in mudanca["origem"]) if not cita(o, alvo)]
         novo = re.sub(rf"^- {re.escape(T['situacao'])}: .*$", lambda _: f"- {T['situacao']}: {situacao}",
                       texto[inicio:fim], count=1, flags=re.M)
 
@@ -2629,25 +2645,23 @@ def chamar_redator(ctx, entrada):
 
 # Escapes do JSON que escondem um valor da ocultação: `\\uXXXX`, o par de `\\uXXXX` de um caractere fora do plano básico e
 # a barra escapada (`\\/`), também com mais barras antes, como no JSON dentro de outro JSON.
-ESCAPE_DO_JSON = re.compile(r"\\+u([dD][89abAB][0-9a-fA-F]{2})\\+u([dD][c-fC-F][0-9a-fA-F]{2})|\\+u([0-9a-fA-F]{4})")
-# Um endereço escrito com as barras escapadas, de `:\/\/` até o fim dele.
-ENDERECO_ESCAPADO = re.compile(r"(?<=:)\\+/\\+/[^\s\"']*")
+ESCAPE_DO_JSON = re.compile(r"\\+u([dD][89abAB][0-9a-fA-F]{2})\\+u([dD][c-fC-F][0-9a-fA-F]{2})|\\+u([0-9a-fA-F]{4})|\\+/")
 
 
 def json_legivel(texto):
     """O texto com os escapes do JSON que escondem um valor trocados pelo caractere, também em JSON de várias linhas ou
-    aninhado, para a ocultação ver o valor como ele é (R23). A metade solta de um par fica como veio, e também o
-    escape das aspas e dos caracteres de controle, que mudariam o fim do valor. Das barras escapadas, só as de um
-    endereço (de `:\\/\\/` até o fim dele) são trocadas, porque a ocultação procura a credencial dentro do endereço; a
-    barra literal antes de `/` em outro texto fica."""
+    aninhado, para a ocultação ver o valor como ele é (R23). A metade solta de um par fica como veio. O escape das
+    aspas vira aspas escapadas, para não fechar antes da hora o valor em que aparece. A saída bruta é uma cópia de
+    diagnóstico: uma barra literal antes de `/` ou de `u` pode sair diferente do original."""
     def caractere(m):
         if m.group(1):
             return chr(0x10000 + ((int(m.group(1), 16) - 0xD800) << 10) + int(m.group(2), 16) - 0xDC00)
         if m.group(3):
             codigo = int(m.group(3), 16)
-            return m.group(0) if 0xD800 <= codigo <= 0xDFFF or codigo < 0x20 or codigo == 0x22 else chr(codigo)
-        return m.group(0)
-    texto = ENDERECO_ESCAPADO.sub(lambda m: re.sub(r"\\+/", "/", m.group(0)), texto)
+            if 0xD800 <= codigo <= 0xDFFF:
+                return m.group(0)
+            return '\\"' if codigo == 0x22 else chr(codigo)
+        return "/"
     return ESCAPE_DO_JSON.sub(caractere, texto)
 
 
@@ -2834,11 +2848,12 @@ def diarios_da_conversa(ctx):
 def diario_desta_conversa(ctx, pasta, valor, a, b):
     """O diário vem desta conversa: a mesma superfície, a mesma pasta física, o mesmo idioma e os mesmos registros na
     1ª e na última mensagem do intervalo no documento 2 (C05, R47). O diário gravado até a 3.3.0 não guarda a origem:
-    ele só se aplica quando o documento 2 desta pasta tem as 2 mensagens do intervalo e, sem isso, fica onde está, e
-    a função devolve None, porque a conversa dele pode ser a de outro projeto com o mesmo identificador."""
+    ele só se aplica na pasta em que o documento 3 já tem o bloco do intervalo dele, que é a prova de que a rodada
+    gravava ali. Sem isso ele fica onde está, e a função devolve None, porque a conversa dele pode ser a de outro
+    projeto com o mesmo identificador."""
     if "superficie" not in valor:
-        numeros = {m["n"] for m in Documento2(pasta / T["d2"]).mensagens()}
-        return True if a in numeros and b in numeros else None
+        blocos = RE_BLOCO.finditer(ler_se_der(pasta / T["d3"]))
+        return True if any((int(m.group(1)), int(m.group(3))) == (a, b) for m in blocos) else None
     if valor.get("superficie") != ctx.superficie or valor.get("idioma") != idioma_atual() \
             or not mesma_pasta(valor.get("projeto") or "", ctx.pasta_doc):
         return False
@@ -3155,13 +3170,14 @@ def volume_antes_da_rodada(ctx):
     if leitura.get("motivo"):
         # O aviso da leitura, como linhas que não são JSON, vai para o registro desta rodada (C13).
         ctx.observacoes.append(leitura["motivo"])
-    # O que a leitura desta rodada informou além da posição, como o último item medido no Codex.
-    ctx.extra_da_leitura = dict(leitura.get("extra") or {})
     tokens = tokens_da_leitura(leitura, ctx.superficie)
+
+    aplicada = []
 
     def mudar(atual):
         if not mesma_posicao(atual, estado):
             return {"releitura": True}
+        aplicada.append(True)
         mudancas = mudancas_da_leitura(atual, leitura, iso(agora()))
         mudancas.update({"posicao": leitura["posicao"], "pendente": (atual.get("pendente") or 0) + tokens,
                          "pedidos_pendentes": juntar_pedidos(atual, leitura)})
@@ -3171,6 +3187,11 @@ def volume_antes_da_rodada(ctx):
             mudancas["releitura"] = True
         return mudancas
     novo = gravar_estado(ctx.conversa, mudar, ctx.superficie)
+    # O que a leitura informou além da posição, como o último item medido no Codex. Quando outra leitura avançou no
+    # meio e o estado ficou com a dela, a cópia segue o que o estado guarda, que é o que a baixa do volume e dos
+    # pedidos cobre (C06).
+    extra = leitura.get("extra") or {}
+    ctx.extra_da_leitura = dict(extra) if aplicada else {chave: novo.get(chave) for chave in extra}
     return novo.get("pendente") or 0, novo.get("posicao"), proprios_de(novo)
 
 
