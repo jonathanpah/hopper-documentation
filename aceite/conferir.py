@@ -81,12 +81,26 @@ RE_ORIGEM_MENSAGEM = re.compile(rf"{ID_MENSAGEM}(?: a {ID_MENSAGEM})?")
 RE_ORIGEM_ITEM = re.compile(ID_ITEM)
 
 
-def origem_valida(texto):
-    """R35: a origem é uma lista separada por vírgula de mensagens, faixas `M<a> a M<b>` e itens, com ao menos 1
-    mensagem."""
+RE_FAIXA = re.compile(r"M(\d+)-([A-Za-z0-9]+(?:-[A-Za-z0-9]+)*) a M(\d+)-([A-Za-z0-9]+(?:-[A-Za-z0-9]+)*)")
+
+
+def faixa_valida(texto):
+    """Faixa `M<a>-<código> a M<b>-<código>`, com o mesmo código nas 2 pontas e a <= b (R35, R40)."""
+    m = RE_FAIXA.fullmatch(texto)
+    return bool(m) and m.group(2) == m.group(4) and int(m.group(1)) <= int(m.group(3))
+
+
+def origem_valida(texto, proprio=None):
+    """R35: a origem é uma lista separada por vírgula de mensagens, faixas `M<a> a M<b>` em ordem e com o mesmo
+    código, e itens, com ao menos 1 mensagem e sem o próprio item."""
     partes = [p.strip() for p in texto.split(",")]
-    return all(RE_ORIGEM_MENSAGEM.fullmatch(p) or RE_ORIGEM_ITEM.fullmatch(p) for p in partes) and \
-        any(RE_ORIGEM_MENSAGEM.fullmatch(p) for p in partes)
+    for parte in partes:
+        if " a " in parte:
+            if not faixa_valida(parte):
+                return False
+        elif not (RE_ORIGEM_MENSAGEM.fullmatch(parte) or RE_ORIGEM_ITEM.fullmatch(parte)):
+            return False
+    return any(RE_ORIGEM_MENSAGEM.fullmatch(p) for p in partes) and (proprio is None or proprio not in partes)
 
 
 def situacao_valida(permitidas, situacao):
@@ -304,15 +318,19 @@ class Conferencia:
                 if not situacao_valida(self.t["situacoes"][nome], situacao):
                     self.falha("F4", f"{item['id']} com situação não permitida: {situacao}")
                 origem = item["campos"].get(self.t["origem"], "")
-                if origem and not origem_valida(origem):
-                    self.falha("F4", f"{item['id']} com origem fora do formato ou sem mensagem: {origem}")
+                if origem and not origem_valida(origem, item["id"]):
+                    self.falha("F4", f"{item['id']} com origem fora do formato, sem mensagem ou com o próprio item: "
+                                     f"{origem}")
+                intervalo = item["campos"].get(self.t["intervalo"], "")
+                if intervalo and not faixa_valida(intervalo):
+                    self.falha("F4", f"{item['id']} com intervalo fora da forma M<a> a M<b> do mesmo código: {intervalo}")
         for nome in ("d4", "d5", "d6"):
             for item in self.itens(nome):
                 situacao = item["campos"].get(self.t["situacao"], "")
                 if situacao.startswith(self.t["substituida"]):
                     alvo = situacao[len(self.t["substituida"]):].strip()
-                    if alvo not in ids:
-                        self.falha("F4", f"{item['id']} substituído por item inexistente: {alvo}")
+                    if alvo not in ids or alvo == item["id"]:
+                        self.falha("F4", f"{item['id']} substituído por item inexistente ou por ele mesmo: {alvo}")
 
     def f5(self):
         objeto = False
@@ -498,18 +516,20 @@ class Conferencia:
                 self.falha("F9", f"{self.t[nome]} sem item {regra['tipo']} com origem em {sorted(origens)}")
             elif regra.get("texto_contem") and not any(self.sentido_esperado(i["texto"], regra) for i in candidatos):
                 # R41 e A33: o item precisa registrar a decisão da mensagem, e não a decisão contrária.
-                self.falha("F9", f"{self.t[nome]} sem item {regra['tipo']} com a decisão do roteiro, sem negação")
+                self.falha("F9", f"{self.t[nome]} sem item {regra['tipo']} com a decisão do roteiro, sem inversão")
 
     def sentido_esperado(self, texto, regra):
-        """O texto tem 1 das palavras esperadas, e nenhuma negação vem antes dela na mesma frase."""
-        texto = texto.lower()
+        """O texto tem 1 das palavras esperadas em uma frase sem nenhuma das inversões do roteiro, antes ou depois da
+        palavra. As inversões negam o verbo da decisão ("não será usada", "deixar de usar") ou a própria cor ("sem
+        azul", "azul descartado"), e uma negação que protege a decisão ("não mudar a decisão de usar azul") não conta.
+        """
+        texto = " ".join(texto.lower().split())
         esperadas = regra["texto_contem"][self.idioma]
-        negacoes = "|".join(re.escape(n) for n in regra.get("negacoes", {}).get(self.idioma, []))
-        for palavra in esperadas:
-            for m in re.finditer(r"\b%s\b" % re.escape(palavra), texto):
-                frase = re.split(r"[.!?;]", texto[:m.start()])[-1]
-                if not negacoes or not re.search(r"(?<![\w'])(?:%s)(?![\w'])" % negacoes, frase):
-                    return True
+        inversoes = [re.compile(x) for x in regra.get("inversoes", {}).get(self.idioma, [])]
+        for frase in re.split(r"[.!?;]", texto):
+            if any(re.search(r"\b%s\b" % re.escape(p), frase) for p in esperadas) and \
+                    not any(x.search(frase) for x in inversoes):
+                return True
         return False
 
     def f10(self):

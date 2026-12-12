@@ -4,8 +4,8 @@ arquivo carrega o programa como módulo, troca as constantes e chama `main`, com
 - `HOPPER_DOCUMENTATION_PACOTE`: pasta do pacote em teste, com padrão `hopper-documentation`.
 - `HOPPER_DOCUMENTATION_ESCALA_DE_TEMPO`: número, padrão 1, que multiplica todas as esperas e tempos-limite.
 - `HOPPER_DOCUMENTATION_LIMITE_DA_PARTE` e `HOPPER_DOCUMENTATION_ORCAMENTO`: caracteres, para os limites de R43.
-- `HOPPER_DOCUMENTATION_INTERROMPER_EM`: `meio-da-copia`, `depois-da-copia`, `depois-do-diario` ou `meio-da-gravacao`.
-  O programa sai com código 1 nessa etapa, como se o processo tivesse sido encerrado ali.
+- `HOPPER_DOCUMENTATION_INTERROMPER_EM`: `meio-da-copia`, `depois-da-copia`, `depois-do-diario`, `meio-da-gravacao` ou
+  `antes-do-indice`. O programa sai com código 1 nessa etapa, como se o processo tivesse sido encerrado ali.
 
 A verificação que o gatilho inicia passa de novo por este arquivo, porque o gatilho chama o mesmo caminho com que foi
 chamado.
@@ -61,6 +61,9 @@ def interromper(nucleo, etapa):
         depois(nucleo, "gravar_atomico", lambda caminho, _: Path(caminho).parent.name == "diarios")
     elif etapa == "meio-da-gravacao":
         depois(nucleo, "gravar_documento_3")
+    elif etapa == "antes-do-indice":
+        # A rodada para com os documentos 3 a 7 e a linha final gravados, antes de reescrever o documento 1.
+        nucleo.gravar_documento_1 = lambda *args, **kw: sair(etapa)
     elif etapa == "meio-da-copia":
         # O documento 2 fica gravado só com a 1ª mensagem nova da cópia.
         documento2, acrescentar = nucleo.Documento2, nucleo.acrescentar_bloco

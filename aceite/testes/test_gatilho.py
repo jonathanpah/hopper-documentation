@@ -337,6 +337,9 @@ class Gatilho(CasoDeAceite):
         linha = self.ultima("R09", amb)
         self.assertEqual((linha.get("caracteres"), linha.get("imagens"), linha.get("tokens_estimados")),
                          (13, 1, 5006), "R09: Claude Code, 13 caracteres e 1 imagem, 13 ÷ 2,2 = 6 mais 5.000")
+        referencia = volume_esperado(c.historico, "claude-code")
+        self.assertEqual((referencia["caracteres"], referencia["imagens"], referencia["tokens_estimados"]),
+                         (13, 1, 5006), "R09: aceite/volume.py diverge da conta à mão no Claude Code")
         amb = self.novo_ambiente()
         conversa = "019c0000-0000-7000-8000-0000000000f2"
         rollout = amb.grava_rollout(amb.rollout_codex(conversa), conversa, [
@@ -346,6 +349,23 @@ class Gatilho(CasoDeAceite):
         linha = self.ultima("R09", amb)
         self.assertEqual((linha.get("caracteres"), linha.get("imagens"), linha.get("tokens_estimados")),
                          (9, 0, 3), "R09: Codex, 2 + 7 caracteres, 9 ÷ 3,5 = 3")
+        referencia = volume_esperado(rollout, "codex")
+        self.assertEqual((referencia["caracteres"], referencia["imagens"], referencia["tokens_estimados"]),
+                         (9, 0, 3), "R09: aceite/volume.py diverge da conta à mão no Codex")
+
+    def test_R09_referencia_le_banco_com_sinais_no_caminho(self):
+        """T09, caso de borda do programa de referência: o banco SQLite em uma pasta com `#`, `?` e `%` no nome é
+        lido pelo caminho inteiro, com a conta à mão ("Oi", 2 caracteres, 2 ÷ 3,5 = 1)."""
+        pasta = Path(self.amb.raiz) / "a#b?c%d"
+        pasta.mkdir()
+        banco = pasta / "session.sqlite"
+        con = sqlite3.connect(str(banco))
+        con.execute("CREATE TABLE cursorDiskKV (key TEXT, value BLOB)")
+        con.execute("INSERT INTO cursorDiskKV VALUES (?, ?)", ("m1", json.dumps({"role": "user", "content": "Oi"})))
+        con.commit()
+        con.close()
+        referencia = volume_esperado(banco, "grok-build-terminal")
+        self.assertEqual((referencia["caracteres"], referencia["tokens_estimados"]), (2, 1), "R09: banco com sinais")
 
     def test_R09_historico_do_codex_comprimido(self):
         """T09, caso de borda: com o `transcript_path` do Codex comprimido, a verificação conta o volume pelos

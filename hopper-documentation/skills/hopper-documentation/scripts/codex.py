@@ -244,10 +244,31 @@ def texto_do_comando(valor):
     return valor if isinstance(valor, str) else ""
 
 
+def comando_para_o_pedido(valor):
+    """O comando como o pedido o lê (C09): a lista de argumentos fica lista; o texto fica texto."""
+    return valor if isinstance(valor, list) else texto_do_comando(valor)
+
+
+# Valor de `cmd` ou `command` no código JavaScript do `exec`: template literal, aspas duplas ou aspas simples.
+LITERAL_DO_COMANDO = re.compile(r"""\b(?:cmd|command)\s*:\s*(`(?:\\.|[^`\\])*`|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')""", re.S)
+
+
 def texto_do_codigo(codigo):
-    """Código JavaScript do `exec` sem as barras de escape, para que o comando entre aspas duplas escapadas case com
-    a expressão de C09, como o pedido com template literal."""
-    return ESCAPE.sub(r"\1", codigo) if isinstance(codigo, str) else ""
+    """Os comandos do código JavaScript do `exec`: o valor de cada `cmd` ou `command`, sem os escapes do JavaScript,
+    1 por linha (C09). Outro texto do código, como um comentário ou uma cadeia que cita o comando, não conta."""
+    if not isinstance(codigo, str):
+        return ""
+    comandos = []
+    for m in LITERAL_DO_COMANDO.finditer(codigo):
+        literal = m.group(1)
+        if literal[0] == '"':
+            try:
+                comandos.append(json.loads(literal))
+                continue
+            except ValueError:
+                pass
+        comandos.append(ESCAPE.sub(r"\1", literal[1:-1]))
+    return "\n".join(comandos)
 
 
 def comando_dos_argumentos(nome, argumentos):
@@ -263,7 +284,7 @@ def comando_dos_argumentos(nome, argumentos):
         return ""
     for chave in ("cmd", "command"):
         if chave in valor:
-            return texto_do_comando(valor[chave])
+            return comando_para_o_pedido(valor[chave])
     return texto_do_codigo(valor.get("code")) if nome in FERRAMENTAS_DE_CODIGO else ""
 
 
@@ -282,7 +303,7 @@ def pedidos_do_item(p, pedidos, recusados):
     if tipo in ("function_call_output", "custom_tool_call_output"):
         saida = texto_da_saida(p.get("output")).lower()
         if any(recusa in saida for recusa in RECUSAS):
-            recusados.add(p.get("call_id"))
+            recusados.add(N.identificador_de_chamada(p.get("call_id")))
         return
     if tipo == "function_call":
         comando = comando_dos_argumentos(p.get("name"), p.get("arguments"))
@@ -290,12 +311,12 @@ def pedidos_do_item(p, pedidos, recusados):
         comando = texto_do_codigo(p.get("input"))
     elif tipo == "local_shell_call":
         acao = p.get("action") if isinstance(p.get("action"), dict) else {}
-        comando = texto_do_comando(acao.get("command"))
+        comando = comando_para_o_pedido(acao.get("command"))
     else:
         return
     codigo = N.codigo_do_pedido(comando)
     if codigo is not None:
-        pedidos.append((p.get("call_id"), codigo))
+        pedidos.append((N.identificador_de_chamada(p.get("call_id")), codigo))
 
 
 def jsonl_simples(inicio):
@@ -345,7 +366,8 @@ def ler(ident, posicao, estado):
         raise N.FormatoNaoReconhecido()
     return {"posicao": leitor.posicao, "linhas": leitor.linhas, "caracteres": c.caracteres, "imagens": c.imagens,
             "pedidos": [codigo for chamada, codigo in pedidos if chamada is None or chamada not in recusados],
-            "projeto": projeto, "motivo": leitor.aviso(),
+            "chamadas": [[chamada, codigo] for chamada, codigo in pedidos if chamada is None or chamada not in recusados],
+            "recusados": sorted(r for r in recusados if r), "projeto": projeto, "motivo": leitor.aviso(),
             "extra": {"leitura_codex": "jsonl", "impressao": leitor.impressao()}}
 
 
@@ -377,16 +399,21 @@ def ler_pelo_app_server(ident, posicao, estado):
     inicio = posicao if (estado.get("leitura_codex") == "app-server" and isinstance(posicao, int)
                          and 0 <= posicao <= len(itens)) else 0
     c = N.Contagem()
-    pedidos = []
+    pedidos, recusados = [], []
     for item in itens[inicio:]:
         contar_item(item, c)
-        if item.get("type") == "commandExecution" and item.get("status") != "declined":
-            codigo = N.codigo_do_pedido(texto_do_comando(item.get("command")))
+        if item.get("type") == "commandExecution":
+            chamada = N.identificador_de_chamada(item.get("id"))
+            if item.get("status") == "declined":
+                recusados.append(chamada)
+                continue
+            codigo = N.codigo_do_pedido(comando_para_o_pedido(item.get("command")))
             if codigo is not None:
-                pedidos.append(codigo)
+                pedidos.append([chamada, codigo])
     projeto = thread.get("cwd") if isinstance(thread.get("cwd"), str) else ""
     return {"posicao": len(itens), "linhas": len(itens) - inicio, "caracteres": c.caracteres, "imagens": c.imagens,
-            "pedidos": pedidos, "projeto": projeto, "extra": {"leitura_codex": "app-server"}}
+            "pedidos": [codigo for _, codigo in pedidos], "chamadas": pedidos, "recusados": [r for r in recusados if r],
+            "projeto": projeto, "extra": {"leitura_codex": "app-server"}}
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -664,20 +691,31 @@ def modelos_dos_eventos(eventos, modelo):
     """Modelo e tokens de saída pelos eventos de `--json` (Anexo D). Os eventos conhecidos não trazem o modelo
     (revisões de 2026-12-08 e 2026-12-12): um evento com o campo `model` vale; sem ele, fica o modelo pedido, não
     informado. Os tokens de saída vêm do `usage` dos eventos `turn.completed`."""
-    informado = next((e["model"] for e in reversed(eventos) if isinstance(e.get("model"), str) and e["model"]), "")
-    if not informado:
+    if not any(isinstance(e.get("model"), str) and e["model"] for e in eventos):
         return {modelo: N.T["nao_informado"]}
-    tokens = [e["usage"].get("output_tokens") for e in eventos
-              if e.get("type") == "turn.completed" and isinstance(e.get("usage"), dict)]
-    tokens = [t for t in tokens if isinstance(t, int) and not isinstance(t, bool)]
-    return {informado: sum(tokens) if tokens else None}
+    # Os tokens de cada turno vão para o modelo informado antes do fim desse turno; o turno sem modelo informado fica
+    # com o modelo pedido, não informado.
+    modelos, atual = {}, ""
+    for evento in eventos:
+        if isinstance(evento.get("model"), str) and evento["model"]:
+            atual = evento["model"]
+        if evento.get("type") != "turn.completed":
+            continue
+        uso = evento.get("usage") if isinstance(evento.get("usage"), dict) else {}
+        tokens = uso.get("output_tokens")
+        tokens = tokens if isinstance(tokens, int) and not isinstance(tokens, bool) else None
+        if atual:
+            N.somar_modelos(modelos, {atual: tokens})
+        else:
+            N.somar_modelos(modelos, {modelo: N.T["nao_informado"]})
+    return modelos or {atual: None}
 
 
 def interpretar_saida(codigo, saida, erro, arquivos, modelo):
     """A resposta vem do arquivo de `-o`, e o modelo, dos eventos de `--json`, quando algum o informa."""
     eventos = eventos_da_saida(saida)
     if codigo != 0 or any(e.get("type") == "turn.failed" for e in eventos):
-        detalhes = [d for d in (mensagem_de_erro(eventos), erro.strip()[-300:]) if d]
+        detalhes = [d for d in (mensagem_de_erro(eventos), N.cauda(erro)) if d]
         motivo = N.T["motivo_erro_redator"].format(codigo=codigo)
         if detalhes:
             motivo += ": " + N.detalhe_da_falha(" · ".join(detalhes))

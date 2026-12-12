@@ -6,6 +6,7 @@ na verificação F<n>; as demais verificações só podem reprovar por falta do 
 `MESMO_OBJETO`, com o motivo. `valida-roteiro` passa em F1 a F10 com o roteiro e a conversa indicada, e a outra conversa
 da pasta, que repete as mensagens do roteiro sem os itens, reprova em F9.
 """
+import json
 import re
 import shutil
 import subprocess
@@ -142,11 +143,52 @@ class Conferidor(unittest.TestCase):
         self.assertIn("F9: reprovada", r.stdout)
         self.assertIn("7-handoff.md", r.stdout)
 
+    def test_F9_inversao_antes_e_depois_da_cor(self):
+        """R41 (marca `criterios-v3.0.0-12`): a inversão da decisão reprova em F9 antes ou depois da cor, e a negação
+        que protege a decisão passa."""
+        for n, (texto, passa) in enumerate((("A cor azul não será usada no painel.", False),
+                                            ("Evitar a cor azul no painel.", False),
+                                            ("Não mudar a decisão de usar a cor azul no painel.", True))):
+            with self.subTest(texto=texto):
+                pasta = self.raiz / ("roteiro-%d" % n)
+                shutil.copytree(str(CASOS / "conferidor" / "valida-roteiro"), str(pasta))
+                d4 = pasta / "4-decisoes.md"
+                d4.write_text(le(d4).replace("Usar a cor azul no painel.", texto, 1), encoding="utf-8")
+                r = self.confere(pasta, conversa=CONVERSA_DO_ROTEIRO)
+                self.assertEqual(reprovadas(r.stdout), set() if passa else {"F9"}, r.stdout)
+
+    def test_F9_inversoes_do_roteiro_nos_2_idiomas(self):
+        """R41 (marca `criterios-v3.0.0-12`): as inversões do roteiro nos 2 idiomas, nas 2 direções da negação."""
+        sys.path.insert(0, str(RAIZ / "aceite"))
+        import conferir
+        regra = json.loads(le(ROTEIRO))["assercoes"]["documento_4"]
+        casos = {"pt-br": (("Decidimos usar a cor azul no painel.", True), ("Não mudar a decisão de usar azul.", True),
+                           ("Sem mudar o padrão, usar azul.", True), ("Usar azul; não usar vermelho.", True),
+                           ("A cor azul não será usada.", False), ("Decidimos não usar azul.", False),
+                           ("Deixar de usar azul.", False), ("Painel sem azul.", False), ("Azul descartado.", False)),
+                 "en": (("Use blue in the panel.", True), ("Do not change the decision to use blue.", True),
+                        ("Without changing the default, use blue.", True), ("Blue will not be used.", False),
+                        ("We decided not to use blue.", False), ("Avoid blue.", False), ("No blue in the panel.", False),
+                        ("Blue was rejected.", False))}
+        for idioma, lista in casos.items():
+            conferencia = conferir.Conferencia.__new__(conferir.Conferencia)
+            conferencia.idioma = idioma
+            for texto, passa in lista:
+                with self.subTest(idioma=idioma, texto=texto):
+                    self.assertIs(conferencia.sentido_esperado(texto, regra), passa)
+
     def test_F4_origem_e_situacao_por_inteiro(self):
-        """R35 e Anexo E (marca `criterios-v3.0.0-11`): uma origem sem mensagem e uma situação sem o identificador que
-        o prefixo pede reprovam em F4."""
+        """R35, R40 e Anexo E (marcas `criterios-v3.0.0-11` e `-12`): uma origem sem mensagem, com faixa invertida, com
+        2 códigos ou com o próprio item, um intervalo fora da forma, uma situação sem o identificador que o prefixo pede
+        e a substituição pelo próprio item reprovam em F4."""
         for n, troca in enumerate((("vigente", "revogada em ontem"), ("Origem: M1-3f9c2a71", "Origem: xyz"),
-                                   ("Origem: M1-3f9c2a71", "Origem: D1-3f9c2a71"))):
+                                   ("Origem: M1-3f9c2a71", "Origem: D1-3f9c2a71"),
+                                   ("Origem: M1-3f9c2a71", "Origem: M6-3f9c2a71 a M1-3f9c2a71"),
+                                   ("Origem: M1-3f9c2a71", "Origem: M1-3f9c2a71 a M2-00000000"),
+                                   ("Origem: M1-3f9c2a71", "Origem: M1-3f9c2a71, D1-3f9c2a71"),
+                                   ("rodada: M1-3f9c2a71 a M6-3f9c2a71", "rodada: ontem"),
+                                   ("rodada: M1-3f9c2a71 a M6-3f9c2a71", "rodada: M6-3f9c2a71 a M1-3f9c2a71"),
+                                   ("vigente", "substituída por D1-3f9c2a71"))):
             with self.subTest(troca=troca):
                 pasta = self.raiz / ("valida-%d" % n)
                 shutil.copytree(str(CASOS / "conferidor" / "valida"), str(pasta))

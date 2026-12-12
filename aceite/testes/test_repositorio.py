@@ -98,14 +98,15 @@ IPS_ACEITOS = ("127.0.0.1", "0.0.0.0")
 EMAIL = re.compile(r"(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@((?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,})(?![A-Za-z0-9-])")
 IPV4 = re.compile(r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])")
 CAMINHO = re.compile(r"(?<![A-Za-z0-9_.-])/(?:Users|home)/([A-Za-z0-9._-]+)")
-# Formatos de segredo procurados no texto inteiro (marca `criterios-v3.0.0-11`), com o tamanho mínimo de um valor real,
-# para que o nome de um prefixo citado na documentação não conte.
+# Formatos de segredo procurados no texto inteiro (marcas `criterios-v3.0.0-11` e `-12`), com os mesmos tamanhos mínimos
+# que a ocultação de R23 usa: 8 caracteres depois do prefixo, 30 no Hugging Face e 36 no npm, qualquer corpo depois do
+# início de uma chave privada e 1 caractere de senha em um endereço.
 SEGREDOS_NO_TEXTO_INTEIRO = [
-    re.compile(r"(?<![A-Za-z0-9])(?:glpat|rk_live|rk_test|xapp|xox[baprs]|ghp|github_pat|sk)[-_][A-Za-z0-9_-]{20,}"),
-    re.compile(r"(?<![A-Za-z0-9])(?:hf_[A-Za-z0-9]{30,}|npm_[A-Za-z0-9]{36,})"),
-    re.compile(r"hooks\.slack\.com/(?:services|workflows|triggers)/[A-Za-z0-9_-]{6,}/[A-Za-z0-9/_-]{6,}"),
-    re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----\s*[A-Za-z0-9+/=]{8,}"),
-    re.compile(r"(?<![a-z0-9+.-])[a-z][a-z0-9+.-]*://[^\s:/@]*:[A-Za-z0-9!#$%&*+=?^_~.-]{4,}@[A-Za-z0-9-]+"),
+    re.compile(r"(?i)(?<![A-Za-z0-9])(?:glpat|rk_live|rk_test|xapp|xox[baprs]|ghp|github_pat|sk)[-_][A-Za-z0-9_-]{8,}"),
+    re.compile(r"(?i)(?<![A-Za-z0-9])(?:hf_[A-Za-z0-9]{30,}|npm_[A-Za-z0-9]{36,})"),
+    re.compile(r"(?i)hooks\.slack\.com/(?:services|workflows|triggers)/[A-Za-z0-9_-]+"),
+    re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----\s*[A-Za-z0-9+/=]"),
+    re.compile(r"(?i)(?<![a-z0-9+.-])[a-z][a-z0-9+.-]*://[^\s:/@]*:[^\s@/]+@"),
 ]
 
 
@@ -234,6 +235,31 @@ class Repositorio(unittest.TestCase):
         for pasta in ("tests/test_", "aceite/testes/test_"):
             self.assertTrue(any(c.startswith(pasta) and c.endswith(".py") for c in versionados),
                             "R54: sem testes em " + pasta.rsplit("/", 1)[0])
+
+    def test_R55_formatos_do_texto_inteiro_em_casos_comuns(self):
+        """T55 (marca `criterios-v3.0.0-12`): os formatos procurados no texto inteiro acham o valor que a ocultação de R23
+        troca e deixam o texto que só cita o formato, com o resultado esperado escrito à mão em cada caso. Os valores são
+        montados na hora, para este arquivo não guardar um valor que pareça real."""
+        corpo = "QUJD" + "REVG"
+        casos = [
+            ("-----BEGIN " + "PRIVATE KEY-----\nQ\n-----END PRIVATE KEY-----", True),
+            ("redis://:" + "x" + "@cache.example.com", True),
+            ("postgres://usuario:" + "s" + "@db.example.com/base", True),
+            ("sk" + "-" + corpo, True),
+            ("glpat" + "-" + corpo, True),
+            ("xoxb" + "-" + corpo, True),
+            ("hf_" + corpo * 4, True),
+            ("npm_" + corpo * 5, True),
+            ("https://hooks.slack.com/services/" + "T0" + corpo, True),
+            ("a chave começa com `sk-` e o token com `xoxb-`", False),
+            ("redis://cache.example.com:6379/0", False),
+            ("https://hooks.slack.com/services/", False),
+            ("-----BEGIN " + "PRIVATE KEY----- ...", False),
+            ("sk" + "-" + "abc", False),
+        ]
+        for texto, acha in casos:
+            with self.subTest(texto=texto[:30]):
+                self.assertIs(any(p.search(texto) for p in SEGREDOS_NO_TEXTO_INTEIRO), acha)
 
     def test_R55_sem_dados_reais_nos_arquivos_versionados(self):
         """T55: nenhum arquivo versionado tem e-mail, IP, caminho com nome de usuário real ou valor que a ocultação de

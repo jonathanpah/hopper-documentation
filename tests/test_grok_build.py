@@ -234,20 +234,57 @@ class Editor(unittest.TestCase):
         antiga = GROK.ler(self.ident(), com_banco["posicao"]["jsonl"], {})
         self.assertEqual((antiga["linhas"], antiga["hora_desde"]), (1, com_banco["posicao"]["jsonl"]))
 
-    def test_banco_que_aparece_depois_nao_soma_de_novo(self):
-        """C13: o banco que aparece depois de verificações pelo JSONL começa do fim; a verificação dele conta pelo
-        JSONL, e a seguinte, pelo banco. Um bloco de tipo desconhecido conta como texto (R09)."""
+    def test_banco_que_aparece_depois_nao_e_usado(self):
+        """C13, desde a 3.3.1 (achado B10): a fonte do volume é escolhida na 1ª leitura da conversa. O banco que aparece
+        depois de verificações pelo JSONL não é usado, e a conversa segue pelo JSONL: nada soma de novo, e o texto que
+        o banco tinha à frente conta quando chega ao JSONL. Um bloco de tipo desconhecido conta como texto (R09)."""
         self.grava({"role": "user", "message": {"content": [{"type": "text", "text": "Oi"}]}})
         primeira = GROK.ler(self.ident(), 0, {})
-        self.assertEqual(primeira["posicao"]["banco"], None)
+        self.assertEqual((primeira["caracteres"], primeira["posicao"]["banco"], primeira["posicao"].get("fonte")),
+                         (2, None, "jsonl"))
         self.grava({"role": "assistant", "message": {"content": [{"type": "novo", "texto": "abc"}]}}, modo="a")
         self.banco.parent.mkdir(parents=True)
-        banco(self.banco, usuario("12345"), assistente({"type": "text", "text": "678"}))
+        banco(self.banco, usuario("12345"), assistente({"type": "text", "text": "678"}), assistente({"type": "text", "text": "abcd"}))
         segunda = GROK.ler(self.ident(), primeira["posicao"], {})
-        self.assertEqual((segunda["caracteres"], segunda["posicao"]["banco"]), (3, 2))
-        banco(self.banco, assistente({"type": "text", "text": "abcd"}))
+        self.assertEqual((segunda["caracteres"], segunda["posicao"]["banco"], segunda["posicao"]["fonte"]), (3, None, "jsonl"))
         terceira = GROK.ler(self.ident(), segunda["posicao"], {})
-        self.assertEqual((terceira["caracteres"], terceira["posicao"]["banco"]), (4, 3))
+        self.assertEqual((terceira["linhas"], terceira["caracteres"]), (0, 0))
+        self.grava({"role": "assistant", "message": {"content": [{"type": "text", "text": "abcd"}]}}, modo="a")
+        quarta = GROK.ler(self.ident(), terceira["posicao"], {})
+        self.assertEqual((quarta["caracteres"], quarta["posicao"]["fonte"]), (4, "jsonl"))
+
+    def test_banco_que_some_e_volta_adiantado_nao_perde_volume(self):
+        """C13 (achado B10): o banco some e volta com 1 texto que o JSONL ainda não tem. O volume fica no JSONL, e a
+        soma das leituras é a dos textos da conversa, 1 + 4 + 5 = 10, sem repetir e sem perder."""
+        self.grava({"role": "user", "message": {"content": [{"type": "text", "text": "a"}]}})
+        self.banco.parent.mkdir(parents=True)
+        banco(self.banco, usuario("a"))
+        leituras = [GROK.ler(self.ident(), 0, {})]
+        self.banco.unlink()
+        self.grava({"role": "assistant", "message": {"content": [{"type": "text", "text": "bbbb"}]}}, modo="a")
+        leituras.append(GROK.ler(self.ident(), leituras[-1]["posicao"], {}))
+        banco(self.banco, usuario("a"), assistente({"type": "text", "text": "bbbb"}), assistente({"type": "text", "text": "ccccc"}))
+        leituras.append(GROK.ler(self.ident(), leituras[-1]["posicao"], {}))
+        self.grava({"role": "assistant", "message": {"content": [{"type": "text", "text": "ccccc"}]}}, modo="a")
+        leituras.append(GROK.ler(self.ident(), leituras[-1]["posicao"], {}))
+        self.assertEqual([l["caracteres"] for l in leituras], [1, 4, 0, 5])
+        self.assertEqual(leituras[-1]["posicao"]["fonte"], "jsonl")
+
+    def test_banco_travado_na_1a_leitura_conta_na_seguinte(self):
+        """C13: o banco travado na 1ª leitura continua a fonte do volume. O volume dele fica para a leitura seguinte,
+        desde o início do banco, sem contar o JSONL no lugar."""
+        self.grava({"role": "user", "message": {"content": [{"type": "text", "text": "Oi"}]}})
+        self.banco.parent.mkdir(parents=True)
+        banco(self.banco, usuario("12345"))
+        trava = sqlite3.connect(str(self.banco), isolation_level=None)
+        trava.execute("PRAGMA locking_mode=EXCLUSIVE")
+        trava.execute("BEGIN EXCLUSIVE")
+        travada = GROK.ler(self.ident(), 0, {})
+        self.assertEqual((travada["caracteres"], travada["posicao"]["banco"], travada["posicao"].get("fonte")), (0, 0, None))
+        self.assertIn(N.T["motivo_ocupado"], travada["motivo"])
+        trava.close()
+        seguinte = GROK.ler(self.ident(), travada["posicao"], {})
+        self.assertEqual((seguinte["caracteres"], seguinte["posicao"]["banco"]), (5, 1))
 
     def test_banco_travado_com_jsonl_legivel(self):
         """C13 e R17: no editor, o banco serve só para o volume. Travado, o pedido e a posição do JSONL seguem, o

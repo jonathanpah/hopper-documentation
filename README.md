@@ -2,7 +2,7 @@
 
 **English** | [Português (Brasil)](README.pt-br.md)
 
-A plugin that documents each AI conversation in 7 Markdown documents, in Claude Code, Codex, Grok Build (terminal and editor) and Antigravity, on macOS and Linux. With them, another person or another session continues the work without rereading the conversation. The documents are in English or in Portuguese (Brazil).
+A plugin that documents AI conversations in 7 Markdown documents, in Claude Code, Codex, Grok Build (terminal and editor) and Antigravity, on macOS and Linux. Each conversation has its own documents 2, 3 and 7, and the project folder has 1 copy of documents 1, 4, 5 and 6 for all conversations. A conversation has only document 2 until its first run with the model. With the documents, another person or another session continues the work without rereading the conversation. The documents are in English or in Portuguese (Brazil).
 
 Read the [skill](hopper-documentation/skills/hopper-documentation/SKILL.md), the [writing rules](hopper-documentation/skills/hopper-documentation/writing-rules.md), the [document templates](hopper-documentation/skills/hopper-documentation/templates.md) or the [document index](index.md). Version 3.0.0 replaces `hopper-documentation-anth` and `hopper-documentation-openai` 2.1.0; see the [changelog](CHANGELOG.md).
 
@@ -42,9 +42,9 @@ To use another model or effort, use the `redatores` field in `config.json` (see 
 ## How it runs
 
 - **At the end of each turn.** The tool's end-of-turn hook starts a check in a separate process and exits right away, without delaying the tool. The check reads only the new part of the history and adds up the estimated volume in tokens. When the pending volume goes over the limit, 150 thousand tokens by default, it starts a run. The run copies the new messages to document 2 and calls the model for documents 3 to 7. In the 1st turn of a conversation, the check already copies it to document 2 and lists it in document 1, without the model.
-- **When a conversation stops.** When a conversation has no new line for 30 minutes and has pending volume, the check of any conversation in the same account, in any folder, runs 1 round of it. With 5 thousand estimated tokens or more, the round calls the model. Below that, it only completes documents 2 and 1. Closing the tool starts nothing by itself, so the round comes with the next turn of any conversation.
+- **When a conversation stops.** When a conversation has no new line for 30 minutes and has pending volume, the check of another conversation in the same account, in any folder, runs 1 round of it. With 5 thousand estimated tokens or more, the round calls the model. Below that, it only completes documents 2 and 1. Closing the tool starts nothing by itself, so the round comes with the next turn of any conversation.
 - **On request.** When you ask to document or record the conversation, save progress or write a handoff, the skill runs the `pedido` command. It answers with 1 line and does not wait. The run happens at the end of the response, without waiting for the limit.
-- **Another conversation, on request.** By the conversation code shown in the index, with 8 characters (12 when the 8-character code repeats in the folder), as in "document conversation b2b21be3". The conversation must have run on the same machine and in the same account. The `pedido` command documents that conversation before it answers, and the AI reads the updated handoff. In a sandboxed tool, such as Codex, the command needs permission to write outside the project and to use the network. Without it, the run happens at the end of the response.
+- **Another conversation, on request.** By the conversation code shown in the index, as in "document conversation b2b21be3". The code has 8 characters, 12 when the 8-character code repeats in the folder, or is the whole identifier, without separators, when the 12-character code also repeats. Copy the code whole, as the index shows it. The conversation must have run on the same machine and in the same account. The `pedido` command documents that conversation before it answers, and the AI reads the updated handoff. In a sandboxed tool, such as Codex, the command needs permission to write outside the project and to use the network. Without it, the run happens at the end of the response.
 - **Resuming earlier work.** When you ask to continue or resume the work of an earlier conversation or session, as in "let's continue" or "where did we stop?", the skill runs the `retomar` command. It shows the conversation in the folder with the newest last message, or the one you name by its code, with its subject, current state, next step and the path of its handoff, and lists the other conversations. It writes nothing and does not call a model. When the handoff does not cover the last messages yet, the command says so, and the skill runs `pedido` with the conversation code before it continues.
 - **Version 2.x folders.** In a folder created by `hopper-documentation-anth` or `hopper-documentation-openai` 2.x, the program keeps the files, continues the numbering and continues document 2 of the Claude Code conversations. The `docs-by-hopper-documentation-openai/` folder stays as it is. A Codex conversation already documented there gets a new folder in `docs-by-hopper-documentation/`, copied from the 1st message.
 
@@ -59,13 +59,13 @@ A failed run is recorded in document 1 and in the data folder. A failure to writ
 
 ## Installation
 
-Clone the version you want into a fixed folder. The example uses the `v3.3.0` tag.
+Clone the version you want into a fixed folder. The example uses the `v3.3.1` tag.
 
 ```sh
 BASE="$HOME/.local/share/hopper-documentation"
-DEST="$BASE/v3.3.0"
+DEST="$BASE/v3.3.1"
 git init -q "$DEST"
-git -C "$DEST" fetch -q --depth 1 https://github.com/jonathanpah/hopper-documentation.git v3.3.0
+git -C "$DEST" fetch -q --depth 1 https://github.com/jonathanpah/hopper-documentation.git v3.3.1
 git -C "$DEST" checkout -q FETCH_HEAD
 ln -sfn "$DEST" "$BASE/atual"
 PACKAGE="$BASE/atual/hopper-documentation"
@@ -124,7 +124,7 @@ The data folder also keeps the logs `verificacoes.jsonl` (1 line per check, with
 
 ## Limits and costs
 
-- Each run with new content makes at least 1 model call through your account and uses your plan's quota. In operation, each conversation makes about 1 call every 150 thousand estimated tokens, plus requests and 1 call when a conversation with 5 thousand pending tokens or more stops for 30 minutes. An answer outside the schema gets 1 more call. The Grok writer spends more. To make fewer calls, raise `limite_tokens`.
+- Each run with new content makes at least 1 model call through your account and uses your plan's quota. In operation, each conversation makes about 1 call every 150 thousand estimated tokens, plus requests and 1 call when a conversation with 5 thousand pending tokens or more stops for 30 minutes. An answer with a problem the model can fix, such as a paragraph without its source, gets 1 more call. An answer outside the schema fails the run, without another call. The Grok writer spends more. To make fewer calls, raise `limite_tokens`.
 - A new part with more than 300 thousand characters is split into parts, with at least 1 call per part. Each call's input has a cap per tool, and a message larger than the cap goes to the model cut, with a notice. Document 2 keeps the whole message.
 - The tools delete old histories. Claude Code deletes terminal sessions older than 30 days, by default. A run on request for a deleted conversation fails with the reason `history not found`.
 - The history format is internal to each tool and may change. In that case, the check log records `formato do histórico não reconhecido` (the log's fixed values are in Portuguese), and nothing is written to the documents.

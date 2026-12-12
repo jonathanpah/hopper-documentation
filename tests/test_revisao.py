@@ -1,5 +1,7 @@
-"""Testes do executor das correções da versão 3.3.0, 1 por achado da revisão da 3.2.0 (A01 a A61), no próprio
-processo, com o caso B1 de S1 e o redator trocado por uma função. Só biblioteca padrão, Python 3.9."""
+"""Testes do executor das correções da versão 3.3.0, que vêm da revisão da 3.2.0, no próprio processo, com o caso B1
+de S1 e o redator trocado por uma função. O nome de cada teste traz o achado que ele cobre. Nem todo achado tem teste
+aqui: parte da prova fica nos testes de aceite, e os achados que a revisão da 3.3.0 manteve abertos têm o teste em
+`test_revisao_331.py`, com a relação de achado e teste. Só biblioteca padrão, Python 3.9."""
 import errno
 import io
 import json
@@ -127,7 +129,7 @@ class Pedido(unittest.TestCase):
         with mock.patch.object(N, "decidir_e_rodar", side_effect=KeyboardInterrupt), \
                 self.assertRaises(KeyboardInterrupt):
             cena.verificar()
-        self.assertEqual(cena.estado()["pedidos_pendentes"], [""])
+        self.assertEqual(cena.estado()["pedidos_pendentes"], [["t-p1", ""]])
         with redator():
             linha = cena.verificar()
         self.assertEqual((linha["pedido"], linha["rodada"]), (True, "pedido"))
@@ -212,8 +214,6 @@ class Pastas(unittest.TestCase):
         self.assertIn(str(cena.doc), linha["motivo"])
         outra = cena.raiz / "atalho"
         outra.symlink_to(cena.projeto, target_is_directory=True)
-        self.assertEqual(N.trava_da_pasta(cena.raiz / "real" / N.PASTA_DOC).caminho.name,
-                         N.trava_da_pasta(cena.raiz / "real" / N.PASTA_DOC).caminho.name)
         cena.doc.unlink()
         self.assertEqual(N.trava_da_pasta(outra / N.PASTA_DOC).caminho, N.trava_da_pasta(cena.doc).caminho)
 
@@ -427,15 +427,18 @@ class Rodada(unittest.TestCase):
         N.gravar_estado(CONVERSA, {"atividade": 1.0}, "claude-code")
         cena.acrescentar(pedido("a1"))
 
+        momentos = []
+
         def grava_outro_pedido(*args, **kw):
-            if not grava_outro_pedido.feito:
-                grava_outro_pedido.feito = True
+            if not momentos:
+                # A hora da 1ª leitura já passou: só a releitura grava uma atividade a partir daqui.
+                time.sleep(0.02)
+                momentos.append(time.time())
                 cena.acrescentar(pedido("a2"))
             return neutra(), INFO
-        grava_outro_pedido.feito = False
         with mock.patch.object(N, "chamar_redator", side_effect=grava_outro_pedido):
             cena.verificar()
-        self.assertGreater(cena.estado()["atividade"], time.time() - 60)
+        self.assertGreaterEqual(cena.estado()["atividade"], momentos[0])
 
 
 class Adaptadores(unittest.TestCase):
@@ -448,13 +451,28 @@ class Adaptadores(unittest.TestCase):
         ident = {"superficie": "grok-build-editor", "conversa": "sem-banco", "historico": str(historico)}
         leitura = grok.ler(ident, {"jsonl": 0, "banco": 7}, {})
         self.assertIsNone(leitura["posicao"]["banco"], "a posição do banco que sumiu é esquecida")
+        self.assertEqual((leitura["posicao"]["fonte"], leitura["caracteres"]), ("jsonl", 2),
+                         "sem o banco, o volume passa para o JSONL")
 
     def test_A56_pasta_de_dados_relativa_vira_absoluta(self):
         with mock.patch.dict(os.environ, {"HOPPER_DOCUMENTATION_DADOS": "relativa/dados"}):
             self.assertTrue(N.pasta_de_dados().is_absolute())
 
     def test_A61_duracao_inclui_a_partida(self):
-        self.assertGreaterEqual(N.duracao_ms(), int(N.PARTIDA * 1000))
+        """R06: a duração gravada pelo gatilho, medida de fora do processo, cabe no tempo do processo inteiro e passa
+        do tempo que o programa leva depois de carregado, porque soma a partida do Python."""
+        cena = Cena(self)
+        programa = Path(N.__file__)
+        ambiente = dict(os.environ, HOPPER_DOCUMENTATION_DADOS=str(cena.dados), HOPPER_DOCUMENTATION_RUN="")
+        inicio = time.monotonic()
+        subprocess.run([sys.executable, str(programa), "gatilho"], input=b"{}", env=ambiente, check=True)
+        total = (time.monotonic() - inicio) * 1000
+        linha = [l for l in N.linhas_do_registro("verificacoes.jsonl") if l["tipo"] == "gatilho"][-1]
+        self.assertGreater(linha["duracao_ms"], 0)
+        self.assertLessEqual(linha["duracao_ms"], total + 1)
+        # Dentro do mesmo processo, a parte da partida faz a duração ser maior que o tempo desde a 1ª instrução.
+        self.assertGreater(N.PARTIDA, 0)
+        self.assertGreaterEqual(N.duracao_ms(), int((time.monotonic() - N.INICIO) * 1000))
 
 
 if __name__ == "__main__":

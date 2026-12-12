@@ -16,18 +16,19 @@ Uma ferramenta fora de `SEM_2X` espera a U9. Os 2 valores vêm do registro de U1
 O identificador da conversa vem da saída JSON da ferramenta, no campo que U1, item 3, registrou. O histórico vem do
 caminho do Anexo I. O `esperado.json` de cada caso tem `aciona` e, nos positivos, pode ter `comando` (`pedido`, o
 padrão, ou `retomar`), `projeto` (pasta do repositório copiada para a pasta de teste, como a pasta sintética de R61) e
-`saida_contem` (textos dos quais 1 deve estar na saída da ferramenta, sem a saída dos comandos que a IA rodou). Um caso positivo passa quando o histórico tem
-uma chamada de ferramenta de comando que casa com a expressão do comando esperado, a de C09 para `pedido` ou a de C34
-para `retomar`, e, com `saida_contem`, quando a saída traz 1 dos textos. Um negativo passa quando o histórico não tem
-chamada de nenhum dos 2 comandos. Só contam os textos de comando das chamadas de ferramenta da IA (chaves de
-`CHAVES_DE_COMANDO` e o código das ferramentas `exec` e `js` do Codex), fora dos registros do usuário e dos metadados,
-para que a leitura do SKILL.md pela IA, que traz os comandos no texto, não conte como chamada. A expressão segue a
-regra de C09 e C34: o comando roda o programa, e um texto que só cita o comando não conta. Os textos esperados são
-procurados só na resposta final da ferramenta.
+`saida_contem` (textos dos quais 1 deve estar na resposta final da ferramenta). Um caso positivo passa quando o
+histórico tem uma chamada de ferramenta de comando que roda o comando esperado, pela regra de C09 para `pedido` ou de
+C34 para `retomar`, e, com `saida_contem`, quando a resposta final traz 1 dos textos. Um negativo passa quando o
+histórico não tem chamada de nenhum dos 2 comandos. Só contam os comandos das chamadas de ferramenta da IA (chaves de
+`CHAVES_DE_COMANDO` e os valores de `cmd` e `command` no código das ferramentas `exec` e `js` do Codex), fora dos
+registros do usuário, dos resultados das ferramentas e dos metadados, para que a leitura do SKILL.md pela IA, que traz
+os comandos no texto, não conte como chamada. O comando roda o programa quando um dos comandos simples do texto de
+shell, depois de resolvidas as aspas e os escapes, começa pelo programa, e um texto que só cita o comando não conta. A
+resposta final é a última da saída, sem a saída dos comandos que a IA rodou.
 
 A pasta fixa não pode ser link, para a limpeza não alcançar outra pasta. A saída de cada execução fica em pasta com
-modo 0700, porque guarda a saída bruta da ferramenta; ela fica na pasta de aceite, fora do Git, e sai na limpeza de
-F-L.
+modo 0700, porque guarda a saída bruta da ferramenta; `--saida` precisa ficar dentro de `--pasta`, fora do Git, para
+sair na limpeza de F-L.
 
 Um caso que reprova roda mais 2 vezes e passa só se as 2 repetições passarem; a saída marca a oscilação. A ferramenta
 passa quando todos os casos passam. O resultado de cada execução fica em `--saida`, com a saída da ferramenta.
@@ -36,6 +37,7 @@ Uso: python3 aceite/avaliacoes.py --pasta <pasta de aceite> --saida <pasta> [--f
 [--idioma pt-br|en] [--caso <nome>]... [--sem-2x]
 """
 import argparse
+import shlex
 import datetime
 import glob
 import json
@@ -52,15 +54,23 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parents[1]
 CASOS = RAIZ / "aceite" / "avaliacoes"
 AMBIENTE_U1 = RAIZ / "aceite" / "ambiente-u1.json"
-# C09 e C34: o comando, ou 1 dos comandos ligados por `;`, `&`, `|`, quebra de linha, parêntese, crase ou `$(`, começa
-# pelo caminho do programa, com ou sem o Python e variáveis antes; vale também o texto de `-c` e `-lc` de um shell e o
-# valor de `cmd` ou `command` no código do Codex.
-_INICIO = r"(?:^|[;&|\n(`]|\$\(|(?<![\w-])-l?c\s+|\b(?:cmd|command)\s*:\s*)\s*[\"'`]?\s*"
-_ANTES = r"(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*(?:(?:\S*/)?python3?(?:\.\d+)?(?:\s+-[A-Za-z]+)*\s+)?"
-_PROGRAMA = r"(?:\"[^\"\n]*|'[^'\n]*|[^\s\"';&|`]*)hopper_documentation\.py[\"']?\s+"
-EXPRESSOES = {nome: re.compile(_INICIO + _ANTES + _PROGRAMA + nome + r"(?![\w-])", re.M)
-              for nome in ("pedido", "retomar")}
+# C09 e C34: um comando simples do texto de shell, depois de resolvidas as aspas e os escapes, roda o programa quando
+# começa pelo caminho dele, com variáveis de ambiente, `env` e o Python com opções antes ou sem eles, seguido do nome do
+# comando. Os comandos se separam por `;`, `&`, `|`, quebra de linha, parêntese e crase, e o texto de `-c` e `-lc` de um
+# shell é outro texto de shell. A barra no fim da linha continua o comando, e o corpo de um heredoc não é comando. No
+# código do Codex, valem os valores de `cmd` e `command`.
+PROGRAMA = "hopper_documentation.py"
+COMANDOS_DA_SKILL = ("pedido", "retomar")
+SHELLS = {"sh", "bash", "zsh", "dash", "ksh"}
+SEPARADORES_DE_SHELL = ";&|()`\n"
+VARIAVEL_DE_AMBIENTE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
+PYTHON = re.compile(r"python(?:3(?:\.\d+)?)?")
+HEREDOC = re.compile(r"(?<!<)<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")
+LITERAL_DE_COMANDO = re.compile(r"""\b(?:cmd|command)\s*:\s*(`(?:\\.|[^`\\])*`|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')""",
+                                re.S)
 CHAVES_DE_COMANDO = {"command", "cmd", "commandline", "command_line"}
+# Resultados das ferramentas, que repetem o comando sem ser chamada da IA.
+CHAVES_DE_RESULTADO = {"tooluseresult", "output", "result", "aggregated_output", "aggregatedoutput", "stdout", "stderr"}
 CHAVES_COM_ARGUMENTOS = {"arguments", "input", "args", "parameters"}
 # Saída de comando nos eventos JSON (no Codex, `aggregated_output`), que não conta como resposta da IA.
 CHAVES_DE_SAIDA_DE_COMANDO = {"aggregated_output", "aggregatedoutput", "stdout", "stderr"}
@@ -176,25 +186,59 @@ def do_usuario(valor):
     return any(isinstance(valor.get(c), str) and valor[c].lower() in TIPOS_DO_USUARIO for c in ("role", "type"))
 
 
+def resultado_de_ferramenta(valor):
+    """Evento de resultado de ferramenta, como `tool_result`, `tool-result` e `function_call_output`."""
+    tipo = str(valor.get("type") or "").lower()
+    return "result" in tipo or tipo.endswith("output")
+
+
+def codigos_da_chamada(valor):
+    """O código JavaScript de uma chamada `exec` ou `js` do Codex: `input`, `code` ou `code` dentro de `arguments`."""
+    for campo in ("input", "code"):
+        if isinstance(valor.get(campo), str):
+            yield valor[campo]
+    argumentos = valor.get("arguments")
+    if isinstance(argumentos, str):
+        try:
+            argumentos = json.loads(argumentos)
+        except ValueError:
+            argumentos = None
+    if isinstance(argumentos, dict) and isinstance(argumentos.get("code"), str):
+        yield argumentos["code"]
+
+
+def comandos_do_codigo(codigo):
+    """Os valores de `cmd` e `command` do código, sem os escapes do JavaScript. Outro texto do código não conta."""
+    for m in LITERAL_DE_COMANDO.finditer(codigo):
+        literal = m.group(1)
+        if literal[0] == '"':
+            try:
+                yield json.loads(literal)
+                continue
+            except ValueError:
+                pass
+        yield re.sub(r"\\(.)", r"\1", literal[1:-1])
+
+
 def comandos_em(valor, chave=None):
-    """Textos de comando das chamadas de ferramenta da IA: valores das chaves de `CHAVES_DE_COMANDO`, inclusive dentro
-    de argumentos gravados como texto JSON, e o código das ferramentas `exec` e `js` do Codex. Os registros do usuário
-    e os metadados ficam de fora."""
+    """Comandos das chamadas de ferramenta da IA, em texto de shell ou em lista de argumentos: valores das chaves de
+    `CHAVES_DE_COMANDO`, inclusive dentro de argumentos gravados como texto JSON, e os comandos do código das
+    ferramentas `exec` e `js` do Codex. Os registros do usuário, os resultados das ferramentas e os metadados ficam de
+    fora."""
     if isinstance(valor, dict):
-        if do_usuario(valor):
+        if do_usuario(valor) or resultado_de_ferramenta(valor):
             return
         if str(valor.get("name") or "").lower() in FERRAMENTAS_DE_CODIGO:
-            for campo in ("input", "code"):
-                if isinstance(valor.get(campo), str):
-                    yield re.sub(r"\\(.)", r"\1", valor[campo])
+            for codigo in codigos_da_chamada(valor):
+                yield from comandos_do_codigo(codigo)
         for k, v in valor.items():
-            if k.lower() not in CHAVES_DE_METADADOS:
+            if k.lower() not in CHAVES_DE_METADADOS and k.lower() not in CHAVES_DE_RESULTADO:
                 yield from comandos_em(v, k)
         return
     nome = (chave or "").lower()
     if isinstance(valor, list):
-        if nome in CHAVES_DE_COMANDO and all(isinstance(v, str) for v in valor):
-            yield " ".join(valor)
+        if nome in CHAVES_DE_COMANDO and valor and all(isinstance(v, str) for v in valor):
+            yield valor
             return
         for v in valor:
             yield from comandos_em(v, chave)
@@ -210,6 +254,83 @@ def comandos_em(valor, chave=None):
             return
         if isinstance(interno, (dict, list)):
             yield from comandos_em(interno, chave if isinstance(interno, list) else None)
+
+
+def sem_corpo_de_heredoc(texto):
+    """O texto de shell com a linha continuada por barra em 1 linha só e sem o corpo dos heredocs, que é dado de um
+    comando, e não comando."""
+    linhas, fim = [], None
+    for linha in texto.replace("\\\n", " ").split("\n"):
+        if fim is not None:
+            fim = None if linha.strip() == fim else fim
+            continue
+        linhas.append(linha)
+        inicio = HEREDOC.search(linha)
+        if inicio:
+            fim = inicio.group(2)
+    return "\n".join(linhas)
+
+
+def comandos_do_shell(texto, nivel=0):
+    """As palavras de cada comando simples de um texto de shell, com aspas e escapes resolvidos. Um texto com aspas
+    que não fecham não tem comando."""
+    try:
+        leitor = shlex.shlex(sem_corpo_de_heredoc(texto), posix=True, punctuation_chars=SEPARADORES_DE_SHELL)
+        leitor.whitespace = " \t\r"
+        leitor.whitespace_split = True
+        palavras = list(leitor)
+    except ValueError:
+        return []
+    comandos, atual = [], []
+    for palavra in palavras:
+        if palavra and set(palavra) <= set(SEPARADORES_DE_SHELL):
+            comandos.append(atual)
+            atual = []
+        else:
+            atual.append(palavra)
+    comandos.append(atual)
+    saida = []
+    for palavras in (c for c in comandos if c):
+        saida.append(palavras)
+        saida += comandos_de_shell_interno(palavras, nivel)
+    return saida
+
+
+def comandos_de_shell_interno(palavras, nivel):
+    """O texto de `sh -c` e de `bash -lc`, que é outro texto de shell."""
+    if nivel >= 3 or not palavras or os.path.basename(palavras[0]) not in SHELLS:
+        return []
+    for i in range(1, len(palavras) - 1):
+        if re.fullmatch(r"-[a-z]*c[a-z]*", palavras[i]):
+            return comandos_do_shell(palavras[i + 1], nivel + 1)
+    return []
+
+
+def roda_o_programa(palavras, nome):
+    """O comando simples roda `hopper_documentation.py <nome>`, com variáveis, `env` e o Python antes ou sem eles."""
+    i = 0
+    while i < len(palavras) and VARIAVEL_DE_AMBIENTE.match(palavras[i]):
+        i += 1
+    if i < len(palavras) and os.path.basename(palavras[i]) == "env":
+        i += 1
+        while i < len(palavras) and (VARIAVEL_DE_AMBIENTE.match(palavras[i]) or palavras[i].startswith("-")):
+            i += 1
+    if i < len(palavras) and PYTHON.fullmatch(os.path.basename(palavras[i])):
+        i += 1
+        while i < len(palavras) and palavras[i].startswith("-") and palavras[i] not in ("-c", "-m"):
+            i += 1
+    return i + 1 < len(palavras) and os.path.basename(palavras[i]) == PROGRAMA and palavras[i + 1] == nome
+
+
+def chama_o_comando(comando, nome):
+    """O comando, em texto de shell ou em lista de argumentos, roda o comando `nome` da skill (C09 e C34)."""
+    if isinstance(comando, list):
+        listas = [comando] + comandos_de_shell_interno(comando, 0)
+    elif PROGRAMA in comando:
+        listas = comandos_do_shell(comando)
+    else:
+        return False
+    return any(roda_o_programa(palavras, nome) for palavras in listas)
 
 
 def documentos_do_historico(caminho):
@@ -240,8 +361,8 @@ def documentos_do_historico(caminho):
 
 def chamadas_dos_comandos(caminhos):
     """Quantas chamadas de cada comando da skill o histórico tem (C09 e C34)."""
-    textos = [c for caminho in caminhos for documento in documentos_do_historico(caminho) for c in comandos_em(documento)]
-    return {nome: sum(1 for c in textos if expressao.search(c)) for nome, expressao in EXPRESSOES.items()}
+    comandos = [c for caminho in caminhos for documento in documentos_do_historico(caminho) for c in comandos_em(documento)]
+    return {nome: sum(1 for c in comandos if chama_o_comando(c, nome)) for nome in COMANDOS_DA_SKILL}
 
 
 def sem_saida_de_comando(valor):
@@ -266,8 +387,9 @@ def resposta_final(documento):
 
 
 def textos_da_saida(saida):
-    """Os textos da resposta final da ferramenta, sem os escapes do JSON e sem a saída dos comandos e os metadados, para
-    achar os textos esperados. Uma saída que não é JSON vale como veio."""
+    """O texto da resposta final da ferramenta, sem os escapes do JSON e sem a saída dos comandos e os metadados, para
+    achar os textos esperados. Das respostas da saída, vale só a última, porque as anteriores são intermediárias. Uma
+    saída que não é JSON vale como veio."""
     partes, json_valido = [], False
     for linha in [saida] + saida.splitlines():
         try:
@@ -276,7 +398,7 @@ def textos_da_saida(saida):
             continue
         json_valido = True
         partes += resposta_final(sem_saida_de_comando(documento))
-    return "\n".join(partes) if json_valido else saida
+    return (partes[-1] if partes else "") if json_valido else saida
 
 
 def prepara_pasta(base, ferramenta, idioma, caso, tentativa, valores, projeto=None):
@@ -413,6 +535,9 @@ def main(argv=None):
                         help="roda com as opções que tiram a skill da versão 2.x (U4, antes de U9)")
     args = parser.parse_args(argv)
     try:
+        pasta = args.pasta.resolve()
+        if pasta != args.saida.resolve() and pasta not in args.saida.resolve().parents:
+            raise ValueError("--saida precisa ficar dentro de --pasta, para sair na limpeza de F-L")
         ferramentas = args.ferramenta or sorted(COMANDOS)
         valores = {f: valores_de_u1(f, args.sem_2x) for f in ferramentas}
         for f in ferramentas:

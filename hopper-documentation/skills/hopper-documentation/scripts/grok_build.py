@@ -105,7 +105,8 @@ def comando_da_entrada(entrada):
             return ""
     comando = entrada.get("command") if isinstance(entrada, dict) else None
     if isinstance(comando, list):
-        return " ".join(str(c) for c in comando)
+        # A lista de argumentos vai ao pedido como lista (C09).
+        return [str(c) for c in comando]
     return comando if isinstance(comando, str) else ""
 
 
@@ -301,7 +302,7 @@ def pedidos_do_terminal(mensagem):
         if isinstance(bloco, dict) and bloco.get("type") == "tool-call":
             codigo = N.codigo_do_pedido(comando_da_entrada(bloco.get("args", bloco.get("input"))))
             if codigo is not None:
-                pedidos.append((bloco.get("toolCallId"), codigo))
+                pedidos.append((N.identificador_de_chamada(bloco.get("toolCallId")), codigo))
     return pedidos
 
 
@@ -320,7 +321,7 @@ def recusas_do_terminal(mensagem):
         texto = json.dumps([bloco.get("result", bloco.get("output")), alto.get("output"), alto.get("rawErrorMessages")],
                            ensure_ascii=False)
         if erro and RECUSA.search(texto):
-            recusas.add(bloco.get("toolCallId"))
+            recusas.add(N.identificador_de_chamada(bloco.get("toolCallId")))
     return recusas
 
 
@@ -348,15 +349,20 @@ def ler_terminal(ident, posicao, estado):
     mensagens, ultimo, desde, c = volume_do_sqlite(ident.get("historico") or "", posicao)
     chamadas = [pedido for _, mensagem in mensagens for pedido in pedidos_do_terminal(mensagem)]
     recusadas = set().union(*[recusas_do_terminal(mensagem) for _, mensagem in mensagens])
-    pedidos = [codigo for chamada, codigo in chamadas if chamada is None or chamada not in recusadas]
+    aceitas = [[chamada, codigo] for chamada, codigo in chamadas if chamada is None or chamada not in recusadas]
     usuarios = sum(1 for _, mensagem in mensagens if usuario_real(mensagem))
     return {"posicao": ultimo, "linhas": len(mensagens), "caracteres": c.caracteres, "imagens": c.imagens,
-            "pedidos": pedidos, "projeto": "", "hora_desde": desde, "hora_ate": ultimo,
+            "pedidos": [codigo for _, codigo in aceitas], "chamadas": aceitas,
+            "recusados": sorted(r for r in recusadas if r), "projeto": "", "hora_desde": desde, "hora_ate": ultimo,
             "motivo": leitura_tardia(usuarios, desde != posicao)}
 
 
 def registros_do_terminal(ctx):
     mensagens, _, _ = linhas_sqlite(ctx.historico, 0)
+    limite = N.limite_da_copia(ctx)
+    if limite is not None:
+        # A cópia de uma rodada para na linha que a rodada mediu (C06).
+        mensagens = [(rowid, mensagem) for rowid, mensagem in mensagens if rowid <= limite]
     horas = ctx.estado.get("horas_lidas")
     return horas_da_copia(ctx, [{"_id": str(rowid), "_hora": None, "_hora_lida": hora_lida(horas, rowid),
                                  "mensagem": mensagem} for rowid, mensagem in mensagens])
@@ -459,6 +465,10 @@ def pedidos_do_editor(registro):
 
 def ler_editor(ident, posicao, estado):
     jsonl, banco = posicoes(posicao)
+    # A fonte do volume é escolhida na 1ª leitura da conversa e não volta: o banco, quando ele existe; senão o JSONL. Se
+    # o banco faltar em alguma leitura, o volume passa para o JSONL daí em diante. As 2 fontes não têm um ponto comum,
+    # e voltar para o banco perderia ou repetiria linhas (C13).
+    so_jsonl = isinstance(posicao, dict) and posicao.get("fonte") == "jsonl"
     leitor = N.LeitorJsonl(ident.get("historico") or "", jsonl, estado.get("impressao"))
     c = N.Contagem()
     pedidos, usuarios, primeiro = [], 0, True
@@ -476,25 +486,23 @@ def ler_editor(ident, posicao, estado):
         raise N.FormatoNaoReconhecido()
     caminho = banco_do_editor(ident["conversa"])
     ocupado = False
-    if not os.path.isfile(caminho):
-        # Sem o banco, o volume vem do JSONL, e a posição do banco é esquecida: o banco que voltar começa do fim, para
-        # não somar de novo o que o JSONL já contou (R13).
+    if not os.path.isfile(caminho) or (banco is None and jsonl > 0):
+        so_jsonl = True
+    if so_jsonl:
         banco = None
-    if os.path.isfile(caminho):
+    else:
         try:
-            if banco is None and jsonl > 0:
-                # O banco apareceu depois de verificações que contaram pelo JSONL: esta conta pelo JSONL, e o banco
-                # começa do fim, para não somar de novo o que já entrou no volume.
-                banco = ultimo_rowid(caminho)
-            else:
-                _, banco, _, c = volume_do_sqlite(caminho, banco if banco is not None else 0)
+            _, banco, _, c = volume_do_sqlite(caminho, banco or 0)
         except N.HistoricoOcupado:
             # O banco serve só para o volume (C13). Travado, o volume dele fica para a verificação seguinte, que lê
             # desde a mesma posição; o pedido e a posição do JSONL seguem, e o fato vai para o motivo.
             ocupado = True
-            if banco is not None:
-                c = N.Contagem()
-    return {"posicao": {"jsonl": leitor.posicao, "banco": banco}, "linhas": leitor.linhas,
+            banco = banco or 0
+            c = N.Contagem()
+    posicao_nova = {"jsonl": leitor.posicao, "banco": banco}
+    if so_jsonl:
+        posicao_nova["fonte"] = "jsonl"
+    return {"posicao": posicao_nova, "linhas": leitor.linhas,
             "caracteres": c.caracteres, "imagens": c.imagens, "pedidos": pedidos, "projeto": "",
             "hora_desde": leitor.inicio, "hora_ate": leitor.posicao, "extra": {"impressao": leitor.impressao()},
             "motivo": N.juntar_motivos(leitura_tardia(usuarios, leitor.inicio != jsonl),
@@ -503,7 +511,7 @@ def ler_editor(ident, posicao, estado):
 
 def registros_do_editor(ctx):
     """1 registro por linha do JSONL, com o identificador `L<número da linha>` (C11)."""
-    leitor = N.LeitorJsonl(ctx.historico, 0)
+    leitor = N.LeitorJsonl(ctx.historico, 0, fim=N.limite_da_copia(ctx, "jsonl"))
     horas = ctx.estado.get("horas_lidas")
     registros, primeiro = [], True
     for registro in leitor.registros():
@@ -624,7 +632,7 @@ def interpretar_saida(codigo, saida, erro, arquivos, modelo):
         if envelope is not None and falhou:
             detalhes += [str(envelope[c]) for c in ("message", CAMPO_DO_TEXTO) if envelope.get(c)]
         if erro.strip():
-            detalhes.append(erro.strip()[-300:])
+            detalhes.append(N.cauda(erro))
         motivo = N.T["motivo_erro_redator"].format(codigo=codigo)
         if detalhes:
             motivo += ": " + N.detalhe_da_falha(" · ".join(detalhes))

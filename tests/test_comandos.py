@@ -267,7 +267,7 @@ class Verificar(unittest.TestCase):
         travas.mkdir(exist_ok=True)
         abertas = []
         for nome in ("parada-", "verificacao-"):
-            f = (travas / (nome + CONVERSA + ".lock")).open("a+")
+            f = (travas / (nome + "claude-code-" + CONVERSA + ".lock")).open("a+")
             fcntl.flock(f.fileno(), fcntl.LOCK_EX)
             abertas.append(f)
         amb.acrescentar({"type": "user", "uuid": "parada-2", "timestamp": "2026-03-14T15:20:00.000Z",
@@ -293,7 +293,7 @@ class Verificar(unittest.TestCase):
         amb.verificar(amb.entrada())
         travas = amb.dados / "travas"
         travas.mkdir(exist_ok=True)
-        with (travas / ("verificacao-" + CONVERSA + ".lock")).open("a+") as f:
+        with (travas / ("verificacao-claude-code-" + CONVERSA + ".lock")).open("a+") as f:
             fcntl.flock(f.fileno(), fcntl.LOCK_EX)
             amb.verificar(amb.entrada())
         self.assertEqual(amb.linhas("verificacoes.jsonl")[-1]["resultado"], N.V_ANDAMENTO)
