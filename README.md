@@ -20,7 +20,7 @@ Inside the folder where the conversation was opened, the plugin keeps one `docs-
 docs-by-hopper-documentation/
 ├── 1-index.md                       index and reading order
 ├── 4-decisions.md                   decisions from every conversation in the folder
-├── 5-functions.md                   implemented functions (finished deliveries)
+├── 5-completed-work.md              completed work (finished deliveries)
 ├── 6-pending.md                     open and closed pending items
 └── conversations/
     └── 2026-11-01-e4bad083/         1 folder per conversation: date of the first message and conversation code
@@ -84,12 +84,12 @@ Failures are recorded in document 1 and in the data folder. When the project fol
 
 ## Installation
 
-Clone a release under `~/.local/share/hopper-documentation/` and point the `current` link at it. Keep this exact location: the Codex hook runs the program through `~/.local/share/hopper-documentation/current`. The example installs `v3.4.0`.
+Clone a release under `~/.local/share/hopper-documentation/` and point the `current` link at it. Keep this exact location: the Codex hook runs the program through `~/.local/share/hopper-documentation/current`. The example installs `v3.5.0`.
 
 ```sh
 BASE="$HOME/.local/share/hopper-documentation"
-DEST="$BASE/v3.4.0"
-git -c advice.detachedHead=false clone -q --depth 1 --branch v3.4.0 \
+DEST="$BASE/v3.5.0"
+git -c advice.detachedHead=false clone -q --depth 1 --branch v3.5.0 \
   https://github.com/jonathanpah/hopper-documentation.git "$DEST"
 ln -sfn "$DEST" "$BASE/current"
 PACKAGE="$BASE/current/hopper-documentation"
@@ -124,6 +124,8 @@ It prints the data folder, the language, the limit, the executables and writers 
    - Antigravity: run the two install commands again; `install` replaces the previous installation.
 
 **From 3.3.7 or older.** Those versions used an `atual` link. Point it at the new version too (`ln -sfn "$DEST" "$BASE/atual"`): the Codex hook you already approved runs through it and keeps working without a new approval. If you would rather drop `atual`, run `codex-hook` once and approve the hook in `/hooks` one last time. From 3.3.6 or older, run `codex-hook` and approve it once in any case. The data folder and `config.json` are upgraded in place, and the old command and option names keep working.
+
+**English folders from 3.4.0 or older.** On its next write, the program renames document 5 from `5-functions.md` to `5-completed-work.md`, and new text writes ranges with `to` and the records comment with `records`. Text already written keeps the old forms, and the program reads both. Update any link of your own that points to `5-functions.md`.
 
 ### Uninstalling
 

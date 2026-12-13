@@ -1,6 +1,6 @@
 {
   "name": "hopper-documentation",
-  "version": "3.4.0",
+  "version": "3.5.0",
   "description": "Documents the conversation in 7 documents in the project's docs-by-hopper-documentation folder, in Claude Code, Codex, Grok Build and Antigravity.",
   "author": {
     "name": "Jonathan Honorio",
@@ -18,7 +18,7 @@
   "skills": "./skills/",
   "interface": {
     "displayName": "hopper-documentation",
-    "shortDescription": "Conversation, decisions, functions, pending items and handoff",
+    "shortDescription": "Conversation, decisions, completed work, pending items and handoff",
     "longDescription": "Documents the conversation in 7 documents in the project's docs-by-hopper-documentation folder, in Claude Code, Codex, Grok Build and Antigravity.",
     "developerName": "Jonathan Honorio",
     "category": "Productivity",

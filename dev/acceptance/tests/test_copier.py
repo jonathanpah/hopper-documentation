@@ -213,7 +213,7 @@ class Copier(AcceptanceCase):
         self.sandbox.run(c)
         text = self.d2(c, "R21")
         self.assertEqual(len(messages(text)), 1, "R21")
-        self.assertIn("<!-- registros: real real -->", text, "R21")
+        self.assertIn("<!-- %s: real real -->" % TEXT["records_keyword"], text, "R21")
 
     # --- R22 ----------------------------------------------------------------------------------------------------------
     def test_R22_one_line_per_tool_without_result(self):
@@ -379,7 +379,11 @@ class Copier(AcceptanceCase):
         a = TEXT["authors"]
         for author in (a["user"], "Claude", a["agent"]):
             self.assertIn(" · " + author + "\n", text, "R24: autor " + author)
-        self.assertIn(" · %s\n<!-- registros: u6 u6 -->\n\n%s\n" % (a["event"], TEXT["interruption"]), text, "R24")
+        self.assertIn(
+            " · %s\n<!-- %s: u6 u6 -->\n\n%s\n" % (a["event"], TEXT["records_keyword"], TEXT["interruption"]),
+            text,
+            "R24",
+        )
         self.assertIn(TEXT["image"], text, "R24")
         self.assertIn("Fica pendente escolher o formato do gráfico.", text, "R24")
         session = "aaaa2222-0000-4000-8000-000000000002"
@@ -470,12 +474,15 @@ class Copier(AcceptanceCase):
         self.sandbox.run(c)
         text = self.d2(c, "R24")
         self.assertIn(
-            " · %s\n<!-- registros: r1 r1 -->\n\n- Which model? → Luna (only for now)\n" % a["response"],
+            " · %s\n<!-- %s: r1 r1 -->\n\n- Which model? → Luna (only for now)\n"
+            % (a["response"], TEXT["records_keyword"]),
             text,
             "R24: resposta a pergunta estruturada",
         )
         self.assertIn(
-            " · %s\n<!-- registros: p1 p1 -->\n\n# Plan\nStep one.\n" % a["approved_plan"], text, "R24: plano aprovado"
+            " · %s\n<!-- %s: p1 p1 -->\n\n# Plan\nStep one.\n" % (a["approved_plan"], TEXT["records_keyword"]),
+            text,
+            "R24: plano aprovado",
         )
         self.assertNotIn("Rejected plan", text, "R24")
         self.assertIn("Also send it on Tuesdays.", text, "R24")
