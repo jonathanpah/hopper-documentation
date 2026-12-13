@@ -3,8 +3,9 @@
 Each test runs the script with `/bin/sh` in a temporary home folder, with a closed `PATH` that holds only fake
 `git`, `claude`, `codex`, `agy`, `grok` and `pgrep` executables, the Python running the tests and the system folders.
 The fakes record their arguments in a log. The fake `git` lists the tags each test gives and "clones" by copying the
-package under test, so the Codex step runs the real `codex-hook` command against the temporary home. No test reaches
-the network or a real tool.
+package under test, so the Codex step runs the real `codex-hook` command against the temporary home. Like git 2.49 and
+newer with an annotated tag, its clone warns that the tag "is not a commit". No test reaches the network or a real
+tool.
 """
 
 import json
@@ -36,7 +37,11 @@ case "$name" in
 git)
     case "$line" in
     *" ls-remote "*) cat "$FAKE_TAGS" ;;
-    *" clone "*) for last; do :; done; mkdir -p "$last" && cp -R "$FAKE_SOURCE/." "$last/" ;;
+    *" clone "*)
+        for last; do :; done
+        mkdir -p "$last" && cp -R "$FAKE_SOURCE/." "$last/"
+        echo "warning: refs/tags/v0.0.0 0000000000000000000000000000000000000000 is not a commit!" >&2
+        ;;
     esac
     ;;
 pgrep)
@@ -138,6 +143,7 @@ class Installer(unittest.TestCase):
         self.assertIn("--branch v3.10.0", self.calls("git")[-1], "R64")
         self.assert_tools_installed()
         self.assertIn("Grok Build: uses the Claude Code plugin", result.stdout, "R64")
+        self.assertNotIn("is not a commit", result.stdout + result.stderr, "R64: git's messages only on a failure")
         self.assertEqual([p.name for p in self.base.iterdir() if p.name.startswith(".")], [], "R64: no leftovers")
 
     def test_R64_upgrade_keeps_the_codex_hook(self):
@@ -193,6 +199,16 @@ class Installer(unittest.TestCase):
         self.assertIn("Antigravity: installed", result.stdout, "R64")
         self.assertIn("failed in Codex", result.stderr, "R64")
         self.assertFalse(self.hooks_file().exists(), "R64: no Codex hook without the Codex plugin")
+
+    def test_R64_download_failure(self):
+        """When the clone fails, the script shows git's messages and stops before touching any tool, and leaves no
+        partial download."""
+        result = self.install("v3.9.0", fail="git *clone*")
+        self.assertEqual(result.returncode, 1, "R64")
+        self.assertIn("simulated failure of git", result.stderr, "R64")
+        self.assertIn("could not download v3.9.0", result.stderr, "R64")
+        self.assertEqual(self.calls("claude") + self.calls("codex") + self.calls("agy"), [], "R64")
+        self.assertEqual(list(self.base.iterdir()), [], "R64: no leftovers")
 
     def test_R64_invalid_argument(self):
         for argument in ("3.9.0", "--version"):

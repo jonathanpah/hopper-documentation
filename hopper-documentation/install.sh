@@ -3,7 +3,7 @@
 #
 #   curl -fsSL https://github.com/jonathanpah/hopper-documentation/releases/latest/download/install.sh | sh
 #
-# Without an argument it installs the latest release; `sh -s -- v3.6.0` installs that version. It clones the
+# Without an argument it installs the latest release; `sh -s -- v3.6.1` installs that version. It clones the
 # release into ~/.local/share/hopper-documentation/<version>, points the `current` link at it, and installs the
 # plugin in Claude Code (which the Grok Build terminal and editor load), Codex and Antigravity, the same steps as
 # the manual installation in the README (SPEC, R64). Running it again upgrades. Requires git and Python 3.9+.
@@ -29,7 +29,7 @@ main() {
             [ -z "$version" ] || fail "give at most 1 version."
             version="$argument"
             ;;
-        *) fail "unknown argument: $argument (expected a version such as v3.6.0)." ;;
+        *) fail "unknown argument: $argument (expected a version such as v3.6.1)." ;;
         esac
     done
 
@@ -58,10 +58,15 @@ main() {
     else
         mkdir -p "$base"
         download="$base/.download-$version-$$"
-        trap 'rm -rf "$download"' EXIT
+        trap 'rm -rf "$download" "$download.log"' EXIT
         trap 'exit 130' INT TERM
-        git -c advice.detachedHead=false clone -q --depth 1 --branch "$version" "$repository" "$download" </dev/null ||
+        # git's messages show only when the clone fails. From git 2.49, cloning an annotated tag with --branch warns
+        # that the tag "is not a commit", although the clone is right, and every release tag is annotated.
+        if ! git -c advice.detachedHead=false clone -q --depth 1 --branch "$version" "$repository" "$download" \
+            </dev/null 2>"$download.log"; then
+            cat "$download.log" >&2
             fail "could not download $version from $repository."
+        fi
         [ -f "$download/$program_path" ] || fail "$version does not hold $program_path."
         mv "$download" "$destination"
         say "  Downloaded to $(tilde "$destination")"
