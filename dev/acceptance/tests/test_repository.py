@@ -57,6 +57,7 @@ dev/acceptance/evals/**
 dev/acceptance/tests/**
 dev/tests/**
 docs/README.pt-br.md
+docs/demo.tape
 docs/index.md
 pyproject.toml
 """.split()
@@ -71,6 +72,7 @@ hooks.json
 hooks/claude-code.json
 hooks/codex.json
 hooks/grok-build-editor.json
+install.sh
 LICENSE
 skills/hopper-documentation/LICENSE
 skills/hopper-documentation/SKILL.md
