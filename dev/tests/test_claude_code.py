@@ -1,5 +1,6 @@
-"""Executor tests for the Claude Code adapter. They use the Claude Code copy case and the writer output templates in
+"""Unit tests for the Claude Code adapter. They use the Claude Code copy case and the writer output templates in
 `dev/acceptance/cases/`. Standard library only, Python 3.9."""
+
 import json
 import re
 import unittest
@@ -34,8 +35,9 @@ class Volume(unittest.TestCase):
         5."""
         case = json.loads((CASES / "copy" / "claude-code-volume" / "case.json").read_text(encoding="utf-8"))
         reading = CLAUDE.read({"history": str(CASES / "copy" / "claude-code-volume" / "history.jsonl")}, 0, {})
-        self.assertEqual((reading["characters"], reading["images"]),
-                         (case["volume"]["characters"], case["volume"]["images"]))
+        self.assertEqual(
+            (reading["characters"], reading["images"]), (case["volume"]["characters"], case["volume"]["images"])
+        )
         self.assertEqual(reading["requests"], [""])
 
     def test_changed_format(self):
@@ -66,12 +68,17 @@ class Copy(unittest.TestCase):
     def test_repeated_record_enters_once(self):
         """R26: the same uuid written twice is included once."""
         path = N.data() / "repetido.jsonl"
-        line = {"type": "user", "uuid": "u1", "timestamp": "2026-03-14T15:00:00Z",
-                 "message": {"role": "user", "content": "Decisão anterior."}}
+        line = {
+            "type": "user",
+            "uuid": "u1",
+            "timestamp": "2026-03-14T15:00:00Z",
+            "message": {"role": "user", "content": "Decisão anterior."},
+        }
         path.write_text("\n".join(json.dumps(r) for r in (line, line)) + "\n", encoding="utf-8")
 
         class Ctx(Context):
             history = str(path)
+
         messages = CLAUDE.copy_messages_list(CLAUDE.copy_records(Ctx()), Ctx())
         self.assertEqual(len(messages), 1)
 
@@ -85,11 +92,29 @@ class Copy(unittest.TestCase):
         """R17: a call the user refused does not count as a request."""
         path = N.data() / "recusado.jsonl"
         command = 'python3 "/x/scripts/hopper_documentation.py" request'
-        lines = [{"type": "assistant", "uuid": "a", "message": {"content": [
-                      {"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": command}}]}},
-                  {"type": "user", "uuid": "r", "message": {"content": [
-                      {"type": "tool_result", "tool_use_id": "t1", "is_error": True,
-                       "content": "The user doesn't want to proceed with this tool use."}]}}]
+        lines = [
+            {
+                "type": "assistant",
+                "uuid": "a",
+                "message": {
+                    "content": [{"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": command}}]
+                },
+            },
+            {
+                "type": "user",
+                "uuid": "r",
+                "message": {
+                    "content": [
+                        {
+                            "type": "tool_result",
+                            "tool_use_id": "t1",
+                            "is_error": True,
+                            "content": "The user doesn't want to proceed with this tool use.",
+                        }
+                    ]
+                },
+            },
+        ]
         path.write_text("\n".join(json.dumps(r) for r in lines) + "\n", encoding="utf-8")
         self.assertEqual(CLAUDE.read({"history": str(path)}, 0, {})["requests"], [])
 
@@ -114,8 +139,10 @@ class Writer(unittest.TestCase):
         # Model reported in `modelUsage` without `outputTokens`: tokens are `None`, not the "model not reported" text.
         envelope = json.loads(output)
         envelope["modelUsage"] = {N.WRITERS["claude"]["model"]: {"inputTokens": 3}}
-        self.assertEqual(CLAUDE.parse_output(code, json.dumps(envelope), "", "", N.WRITERS["claude"]["model"])[1],
-                         {N.WRITERS["claude"]["model"]: None})
+        self.assertEqual(
+            CLAUDE.parse_output(code, json.dumps(envelope), "", "", N.WRITERS["claude"]["model"])[1],
+            {N.WRITERS["claude"]["model"]: None},
+        )
 
     def test_u2028_in_text_does_not_split_output(self):
         """R30: a raw U+2028 inside a JSON string does not split the output, even with another line before it, and the
@@ -139,8 +166,9 @@ class Writer(unittest.TestCase):
         inherited.update({"CLAUDECODE": "1", "CLAUDE_PROJECT_DIR": "c", "ANTHROPIC_MODEL": "m", "HOME": "/c"})
         environment = CLAUDE.writer_environment(inherited)
         self.assertEqual(sorted(CLAUDE.KEPT_VARIABLES), ["CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CONFIG_DIR"])
-        self.assertEqual(sorted(environment), sorted(list(CLAUDE.KEPT_VARIABLES) + ["HOME"]
-                                                  + list(CLAUDE.ENABLED_VARIABLES)))
+        self.assertEqual(
+            sorted(environment), sorted(list(CLAUDE.KEPT_VARIABLES) + ["HOME"] + list(CLAUDE.ENABLED_VARIABLES))
+        )
         argv = CLAUDE.writer_command("/bin/claude", "m", "high", "instruction", {"type": "object"}, "/tmp/x", "/tmp/y")
         self.assertEqual(argv[1], "-p")
         self.assertEqual(argv[argv.index("--tools") + 1], "")

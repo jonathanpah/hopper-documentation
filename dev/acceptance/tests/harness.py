@@ -8,6 +8,7 @@ this file loads the program as a module, replaces the constants and calls `main`
   `before-index`. The program exits with code 1 at that stage, as if the process had been killed there.
 
 The check that the hook starts goes through this file again, because the hook calls the same path it was called with."""
+
 import importlib.util
 import os
 import sys

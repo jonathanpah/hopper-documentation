@@ -1,5 +1,6 @@
 """Regression tests for the fixes in 3.3.4. Each test repeats the reproduction of the defect it covers. Standard library
 only, Python 3.9."""
+
 import json
 import types
 import unittest
@@ -12,6 +13,8 @@ from test_regressions_3_3_2 import pending_item, last
 
 CODEX = N.load_adapter("codex")
 GROK = N.load_adapter("grok-build-editor")
+
+
 class Regressions(unittest.TestCase):
     def setUp(self):
         N.use_language(LANGUAGE)
@@ -20,7 +23,11 @@ class Regressions(unittest.TestCase):
         """In Codex code, the slash of a division does not open a regular expression. The example with `cmd` inside the
         comment after the division is not a request, and the real call after the division is."""
         call = "python3 /tmp/hopper_documentation.py request --conversation deadbeef"
-        for start in ("const total={in:8}; const media=total.in / 2; ", "let i=1; i++ / 2; ", "const m = (a + b) / 2; "):
+        for start in (
+            "const total={in:8}; const media=total.in / 2; ",
+            "let i=1; i++ / 2; ",
+            "const m = (a + b) / 2; ",
+        ):
             comment = start + '// await tools.exec_command({cmd:"%s"});' % call
             self.assertEqual(CODEX.code_text(comment), "", comment)
             real = start + 'await tools.exec_command({cmd:"%s"});' % call
@@ -31,12 +38,15 @@ class Regressions(unittest.TestCase):
         address with only 1 of its slashes escaped, with the colon as a Unicode escape or with an escaped path has
         its credential redacted."""
         field, marker = "sen" + "ha", "MARCADOR" + "x9Z"
-        for raw in ('{"text":"%s: \\u0022inicio %s\\u0022"}' % (field, marker),
-                      '{"text":"%s:\\u0009%s"}' % (field, marker),
-                      '{"text":"%s:\\u000a%s"}' % (field, marker),
-                      '{"text":"redis:/\\/:%s@cache"}' % marker, '{"text":"redis:\\//:%s@cache"}' % marker,
-                      '{"text":"redis\\u003a\\/\\/:%s@cache"}' % marker,
-                      '{"text":"https:\\/\\/hooks.slack.com\\/services\\/T0000\\/B0000\\/%s%s"}' % (marker, marker)):
+        for raw in (
+            '{"text":"%s: \\u0022inicio %s\\u0022"}' % (field, marker),
+            '{"text":"%s:\\u0009%s"}' % (field, marker),
+            '{"text":"%s:\\u000a%s"}' % (field, marker),
+            '{"text":"redis:/\\/:%s@cache"}' % marker,
+            '{"text":"redis:\\//:%s@cache"}' % marker,
+            '{"text":"redis\\u003a\\/\\/:%s@cache"}' % marker,
+            '{"text":"https:\\/\\/hooks.slack.com\\/services\\/T0000\\/B0000\\/%s%s"}' % (marker, marker),
+        ):
             self.assertNotIn(marker, N.redact(N.readable_json(raw)), raw)
 
     def test_copy_and_settle_from_same_read(self):
@@ -48,13 +58,24 @@ class Regressions(unittest.TestCase):
         ctx = N.Context(scene.state(), "request", scene.config)
         N.use_language(LANGUAGE)
         position = scene.state()["position"]
-        measure = {"position": position, "lines": 0, "characters": 0, "images": 0, "requests": [], "project": "",
-                  "extra": {"codex_reading": "app-server", "last_item": "t0/i0"}}
+        measure = {
+            "position": position,
+            "lines": 0,
+            "characters": 0,
+            "images": 0,
+            "requests": [],
+            "project": "",
+            "extra": {"codex_reading": "app-server", "last_item": "t0/i0"},
+        }
 
         def with_progress(*_):
-            N.write_state(CONVERSATION, {"position": position + 7, "last_item": "t1/i1", "codex_reading": "app-server"},
-                            "claude-code")
+            N.write_state(
+                CONVERSATION,
+                {"position": position + 7, "last_item": "t1/i1", "codex_reading": "app-server"},
+                "claude-code",
+            )
             return measure
+
         with mock.patch.object(N, "read_new_part", side_effect=with_progress):
             _, limit, _ = N.volume_before_run(ctx)
         self.assertEqual((limit, ctx.read_extra["last_item"]), (position + 7, "t1/i1"))
@@ -69,11 +90,19 @@ class Regressions(unittest.TestCase):
         Scene(self)
 
         def copied(turns, last_one):
-            ctx = types.SimpleNamespace(conversation="c-codex", surface="codex", config={}, copy_limit=0,
-                                        read_extra={"codex_reading": "app-server", "last_item": last_one})
-            with mock.patch.object(CODEX, "AppServer"), mock.patch.object(CODEX, "codex_executable", return_value="codex"), \
-                    mock.patch.object(CODEX, "anchor_turn", return_value=None), \
-                    mock.patch.object(CODEX, "read_conversation", return_value=({}, turns)):
+            ctx = types.SimpleNamespace(
+                conversation="c-codex",
+                surface="codex",
+                config={},
+                copy_limit=0,
+                read_extra={"codex_reading": "app-server", "last_item": last_one},
+            )
+            with (
+                mock.patch.object(CODEX, "AppServer"),
+                mock.patch.object(CODEX, "codex_executable", return_value="codex"),
+                mock.patch.object(CODEX, "anchor_turn", return_value=None),
+                mock.patch.object(CODEX, "read_conversation", return_value=({}, turns)),
+            ):
                 return [r["_id"] for r in CODEX.copy_records(ctx)]
 
         empty_one = {"id": "t0", "startedAt": 1, "completedAt": 2, "status": "interrupted", "items": []}
@@ -94,8 +123,18 @@ class Adjustments(unittest.TestCase):
         n = last(scene)
         response = relevant(n, items=[pending_item()])
         old_one = N.subfolder("journals") / ("%s-M1-M%d.json" % (N.safe_name(CONVERSATION), n))
-        old_one.write_text(json.dumps({"response": response, "map": {"N1": "PD1-" + CODE}, "models": {},
-                                      "executable": "simulated", "attempts": ""}), encoding="utf-8")
+        old_one.write_text(
+            json.dumps(
+                {
+                    "response": response,
+                    "map": {"N1": "PD1-" + CODE},
+                    "models": {},
+                    "executable": "simulated",
+                    "attempts": "",
+                }
+            ),
+            encoding="utf-8",
+        )
         with mock.patch.object(N, "call_writer", return_value=(neutral(), INFO)) as call:
             self.assertEqual(N.do_run(scene.state(), "request", scene.config), "")
         self.assertEqual(call.call_count, 1)
@@ -148,6 +187,7 @@ class Adjustments(unittest.TestCase):
         when the database is locked on that read."""
         import sqlite3
         import test_grok_build as support
+
         case = support.Editor("test_database_locked_on_first_read_counts_on_next")
         case.setUp()
         self.addCleanup(case.doCleanups)

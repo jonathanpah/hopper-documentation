@@ -17,6 +17,7 @@ every inventory file that does not end in `**`.
 
 To check the scan itself: copy the repository to a temporary folder, add 1 tracked file with each forbidden pattern
 and run this test on the copy; R55 fails with all 4 kinds."""
+
 import fnmatch
 import ipaddress
 import re
@@ -57,6 +58,7 @@ dev/acceptance/tests/**
 dev/tests/**
 docs/README.pt-br.md
 docs/index.md
+pyproject.toml
 """.split()
 PACKAGE_INVENTORY = """
 .agents/plugins/marketplace.json
@@ -97,7 +99,9 @@ USER_PATH = re.compile(r"(?<![A-Za-z0-9_.-])/(?:Users|home)/([A-Za-z0-9._-]+)")
 # character in an address. The prefix also counts right after a line break written as `\n`, `\r` or `\t`, as in JSON
 # text.
 WHOLE_TEXT_SECRETS = [
-    re.compile(r"(?i)(?:(?<![A-Za-z0-9])|(?<=\\[nrt]))(?:glpat|rk_live|rk_test|xapp|xox[baprs]|ghp|github_pat|sk)[-_][A-Za-z0-9_-]{8,}"),
+    re.compile(
+        r"(?i)(?:(?<![A-Za-z0-9])|(?<=\\[nrt]))(?:glpat|rk_live|rk_test|xapp|xox[baprs]|ghp|github_pat|sk)[-_][A-Za-z0-9_-]{8,}"
+    ),
     re.compile(r"(?i)(?:(?<![A-Za-z0-9])|(?<=\\[nrt]))(?:hf_[A-Za-z0-9]{30,}|npm_[A-Za-z0-9]{36,})"),
     re.compile(r"(?i)hooks\.slack\.com/(?:services|workflows|triggers)/[A-Za-z0-9_-]+"),
     re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----\s*[A-Za-z0-9+/=]"),
@@ -220,8 +224,10 @@ class Repository(unittest.TestCase):
         missing_items = [p for p in INVENTORY if not p.endswith("/**") and p not in tracked]
         self.assertEqual(missing_items, [], "R54: inventory files missing")
         for folder in ("dev/tests/test_", "dev/acceptance/tests/test_"):
-            self.assertTrue(any(c.startswith(folder) and c.endswith(".py") for c in tracked),
-                            "R54: no tests in " + folder.rsplit("/", 1)[0])
+            self.assertTrue(
+                any(c.startswith(folder) and c.endswith(".py") for c in tracked),
+                "R54: no tests in " + folder.rsplit("/", 1)[0],
+            )
 
     def test_R55_whole_text_formats_in_common_cases(self):
         """The formats searched for in the whole text find the value the R23 redaction replaces and leave text that only

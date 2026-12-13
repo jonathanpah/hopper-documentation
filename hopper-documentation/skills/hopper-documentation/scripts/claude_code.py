@@ -1,12 +1,18 @@
 """Claude Code adapter: reads the JSONL history, copies the messages and calls the `claude -p` writer."""
+
 import json
 import os
 import re
 
 import hopper_documentation as N
 
-IGNORED_PREFIXES = ("<command-name>", "<command-message>", "<local-command-", "<task-notification>",
-                      "<user-prompt-submit-hook>")
+IGNORED_PREFIXES = (
+    "<command-name>",
+    "<command-message>",
+    "<local-command-",
+    "<task-notification>",
+    "<user-prompt-submit-hook>",
+)
 INTERRUPTION = "[Request interrupted by user"
 AGENT_REPORT = "Another Claude session sent a message:"
 REFUSAL = "The user doesn't want to proceed"
@@ -14,8 +20,6 @@ SYSTEM_REMINDER = re.compile(r"<system-reminder>.*?</system-reminder>", re.S)
 KNOWN_BLOCKS = ("text", "thinking", "tool_use", "tool_result", "image", "document", "redacted_thinking")
 KEPT_VARIABLES = ("CLAUDE_CONFIG_DIR", "CLAUDE_CODE_OAUTH_TOKEN")
 ENABLED_VARIABLES = ("CLAUDE_CODE_SAFE_MODE", "CLAUDE_CODE_DISABLE_CLAUDE_MDS", "CLAUDE_CODE_DISABLE_AUTO_MEMORY")
-
-
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -109,9 +113,18 @@ def read(ident, position, state):
         raise N.UnrecognizedFormat()
     verify_session(sessions, ident.get("conversation"))
     calls = [[ident_, code] for ident_, code in requests if ident_ is None or ident_ not in refused_ones]
-    return {"position": reader.position, "lines": reader.lines, "characters": c.characters, "images": c.images,
-            "requests": [code for _, code in calls], "calls": calls, "refused": sorted(refused_ones - {None}),
-            "project": project, "reason": reader.warning(), "extra": {"fingerprint": reader.fingerprint()}}
+    return {
+        "position": reader.position,
+        "lines": reader.lines,
+        "characters": c.characters,
+        "images": c.images,
+        "requests": [code for _, code in calls],
+        "calls": calls,
+        "refused": sorted(refused_ones - {None}),
+        "project": project,
+        "reason": reader.warning(),
+        "extra": {"fingerprint": reader.fingerprint()},
+    }
 
 
 def verify_session(sessions, conversation):
@@ -238,8 +251,15 @@ def copy_messages_list(records, ctx):
     def closes():
         nonlocal current
         if current and current["parts"]:
-            messages.append({"author": ctx.author, "text": N.redact("\n\n".join(current["parts"])),
-                              "time": current["time"], "first": current["first"], "last": current["last"]})
+            messages.append(
+                {
+                    "author": ctx.author,
+                    "text": N.redact("\n\n".join(current["parts"])),
+                    "time": current["time"],
+                    "first": current["first"],
+                    "last": current["last"],
+                }
+            )
         current = None
 
     for r in records:
@@ -263,13 +283,15 @@ def copy_messages_list(records, ctx):
                 continue
             closes()
             author, text = result
-            messages.append({"author": author, "text": N.redact(text), "time": timestamp, "first": uuid,
-                              "last": uuid})
+            messages.append({"author": author, "text": N.redact(text), "time": timestamp, "first": uuid, "last": uuid})
             continue
         if kind == "attachment":
             attachment = r.get("attachment") or {}
-            if not isinstance(attachment, dict) or attachment.get("type") != "queued_command" or \
-                    attachment.get("commandMode") not in (None, "prompt"):
+            if (
+                not isinstance(attachment, dict)
+                or attachment.get("type") != "queued_command"
+                or attachment.get("commandMode") not in (None, "prompt")
+            ):
                 continue
             prompt = attachment.get("prompt")
             if isinstance(prompt, list):
@@ -277,8 +299,15 @@ def copy_messages_list(records, ctx):
             if not isinstance(prompt, str) or not prompt.strip() or prompt.lstrip().startswith("<task-notification>"):
                 continue
             closes()
-            messages.append({"author": N.T["authors"]["user"], "text": N.redact(prompt.strip()), "time": timestamp,
-                              "first": uuid, "last": uuid})
+            messages.append(
+                {
+                    "author": N.T["authors"]["user"],
+                    "text": N.redact(prompt.strip()),
+                    "time": timestamp,
+                    "first": uuid,
+                    "last": uuid,
+                }
+            )
     closes()
     return messages
 
@@ -287,15 +316,34 @@ def copy_messages_list(records, ctx):
 # `claude -p` writer (R30).
 # ---------------------------------------------------------------------------------------------------------------------
 def writer_command(exe, model, effort, instruction, schema, files, temporary):
-    return [exe, "-p", "--model", model, "--effort", effort, "--tools", "", "--strict-mcp-config",
-            "--disable-slash-commands", "--no-session-persistence", "--output-format", "json",
-            "--json-schema", json.dumps(schema, ensure_ascii=False), "--system-prompt", instruction]
+    return [
+        exe,
+        "-p",
+        "--model",
+        model,
+        "--effort",
+        effort,
+        "--tools",
+        "",
+        "--strict-mcp-config",
+        "--disable-slash-commands",
+        "--no-session-persistence",
+        "--output-format",
+        "json",
+        "--json-schema",
+        json.dumps(schema, ensure_ascii=False),
+        "--system-prompt",
+        instruction,
+    ]
 
 
 def writer_environment(environment):
     """Removes the variables inherited from the Claude Code session, except the login and configuration folder ones."""
-    output = {k: v for k, v in environment.items()
-             if not (k.startswith("CLAUDE") and k not in KEPT_VARIABLES) and k != "ANTHROPIC_MODEL"}
+    output = {
+        k: v
+        for k, v in environment.items()
+        if not (k.startswith("CLAUDE") and k not in KEPT_VARIABLES) and k != "ANTHROPIC_MODEL"
+    }
     for name in ENABLED_VARIABLES:
         output[name] = "1"
     return output

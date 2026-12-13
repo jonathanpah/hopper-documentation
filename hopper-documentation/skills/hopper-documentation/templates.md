@@ -2,7 +2,7 @@
 
 The program writes the headers, the block titles and the final identifiers. You write the content. Use `N1`, `N2`… for new items in any field; the program replaces those references with the final identifiers.
 
-The message brings only what you need to see from documents 4, 5 and 6. The `decisions` block brings only the decisions in force, with the full text and without the control data. The `functions` block brings only the implemented functions of this conversation. The `pending_items` block brings only the open pending items, without the status and the range. In a large folder, the lists can be partial, with the items moved most recently, and a line before the `decisions` block says so. The items that do not appear remain valid in the documents and can be cited by their identifier.
+The message contains only what you need to see from documents 4, 5 and 6. The `decisions` block has only the decisions in force, with the full text and without the control data. The `functions` block has only the implemented functions of this conversation. The `pending_items` block has only the open pending items, without the status and the range. In a large folder, the lists can be partial, with the items moved most recently, and a line before the `decisions` block says so. The items that do not appear remain valid in the documents and can be cited by their identifier.
 
 Cite only messages from the new segment or before it and items that exist in the folder. Use `N1`, `N2`… for new items in this response. To discuss what comes after the new segment, write without an identifier.
 
@@ -18,7 +18,7 @@ The `simplified_conversation` field is the body of 1 block. It starts with the s
 The automatic record failed before compaction. The program rejected 2 quotes that were not identical in the conversation. (M1-e4bad083)
 ```
 
-When the segment brings nothing relevant, return `nothing_relevant` equal to `true` and leave `simplified_conversation` empty.
+When the segment has nothing relevant, return `nothing_relevant` equal to `true` and leave `simplified_conversation` empty.
 
 ## Documents 4, 5 and 6, items
 

@@ -4,6 +4,7 @@ Codex trusts a plugin hook by the contents of the plugin folder, which change wi
 the text of its command. The `codex-hook` command puts the group of `hooks/codex.json` in the account's hooks.json. Its
 command runs the program through the fixed `current` link, so an update of the plugin does not ask for a new approval.
 """
+
 import json
 import os
 import shutil
@@ -12,14 +13,20 @@ from pathlib import Path
 
 from support import LANGUAGE, PACKAGE, AcceptanceCase, case_hook_input, json_of, reads
 
-LINKED_PROGRAM = Path(".local/share/hopper-documentation/current/hopper-documentation/skills/hopper-documentation/"
-                        "scripts/hopper_documentation.py")
-COMMAND = ("python3 \"$HOME/.local/share/hopper-documentation/current/hopper-documentation/skills/hopper-documentation/"
-           "scripts/hopper_documentation.py\" hook")
+LINKED_PROGRAM = Path(
+    ".local/share/hopper-documentation/current/hopper-documentation/skills/hopper-documentation/"
+    "scripts/hopper_documentation.py"
+)
+COMMAND = (
+    'python3 "$HOME/.local/share/hopper-documentation/current/hopper-documentation/skills/hopper-documentation/'
+    'scripts/hopper_documentation.py" hook'
+)
 GROUP = {"hooks": [{"type": "command", "command": COMMAND, "timeout": 10}]}
 # The group that version 3.3.7 installed, through the `atual` link and the old name of the `hook` command.
-LEGACY_COMMAND = ("python3 \"$HOME/.local/share/hopper-documentation/atual/hopper-documentation/skills/"
-                  "hopper-documentation/scripts/hopper_documentation.py\" gatilho")
+LEGACY_COMMAND = (
+    'python3 "$HOME/.local/share/hopper-documentation/atual/hopper-documentation/skills/'
+    'hopper-documentation/scripts/hopper_documentation.py" gatilho'
+)
 LEGACY_GROUP = {"hooks": [{"type": "command", "command": LEGACY_COMMAND, "timeout": 10}]}
 COPY = "hooks.json.before-hopper-documentation"
 OTHER = {"hooks": [{"type": "command", "command": "python3 /opt/outro/gatilho.py", "timeout": 5}]}
@@ -27,31 +34,30 @@ THIRD = {"matcher": "x", "hooks": [{"type": "command", "command": "echo fim"}]}
 TEXTS = {
     "pt-br": {
         "added": "Gatilho do Codex incluído em {file}. Abra o Codex, entre em /hooks e aprove o gatilho 1 vez. "
-                    "As próximas versões usam o mesmo gatilho e não pedem nova aprovação.",
+        "As próximas versões usam o mesmo gatilho e não pedem nova aprovação.",
         "present": "O gatilho do Codex já está em {file}. Nada mudou.",
         "legacy": "O gatilho do Codex em {file} usa o comando da versão 3.3.7, que continua funcionando pelo link "
-                  "`atual`. Nada mudou.",
+        "`atual`. Nada mudou.",
         "removed": "Gatilho do Codex removido de {file}.",
         "missing": "O gatilho do Codex não está em {file}. Nada mudou.",
         "copy": "Cópia anterior: {backup}",
         "invalid": " não tem um JSON de gatilhos válido (",
         "nothing_changed": "Nada mudou.",
-        "no_program": "O programa não está em {path}. Instale pela pasta fixa do README e rode de novo. "
-                        "Nada mudou.",
+        "no_program": "O programa não está em {path}. Instale pela pasta fixa do README e rode de novo. Nada mudou.",
     },
     "en": {
         "added": "Codex hook added to {file}. Open Codex, go to /hooks and approve the hook once. "
-                    "Later versions use the same hook and do not ask for approval again.",
+        "Later versions use the same hook and do not ask for approval again.",
         "present": "The Codex hook is already in {file}. Nothing changed.",
         "legacy": "The Codex hook in {file} uses the command of version 3.3.7, which keeps working through the "
-                  "`atual` link. Nothing changed.",
+        "`atual` link. Nothing changed.",
         "removed": "Codex hook removed from {file}.",
         "missing": "The Codex hook is not in {file}. Nothing changed.",
         "copy": "Previous copy: {backup}",
         "invalid": " does not hold valid hooks JSON (",
         "nothing_changed": "Nothing changed.",
         "no_program": "The program is not at {path}. Install from the fixed folder in the README and run again. "
-                        "Nothing changed.",
+        "Nothing changed.",
     },
 }
 TX = TEXTS[LANGUAGE]
@@ -91,13 +97,20 @@ class CodexHook(AcceptanceCase):
         text = self.write(original)
         r = self.invoke()
         self.success(r, "R63")
-        self.assertEqual(r.stdout, "\n".join([TX["added"].format(file=self.file),
-                                              TX["copy"].format(backup=self.codex / COPY)]) + "\n", "R63")
+        self.assertEqual(
+            r.stdout,
+            "\n".join([TX["added"].format(file=self.file), TX["copy"].format(backup=self.codex / COPY)]) + "\n",
+            "R63",
+        )
         value = json_of(self.file)
-        self.assertEqual(value, {"other_key": 1, "hooks": {"PreToolUse": [THIRD],
-                                                             "Stop": [OTHER, THIRD, GROUP]}}, "R63")
-        self.assertEqual(GROUP, json_of(self.sandbox.package / "hooks" / "codex.json")["hooks"]["Stop"][0],
-                         "R63: the group comes from hooks/codex.json")
+        self.assertEqual(
+            value, {"other_key": 1, "hooks": {"PreToolUse": [THIRD], "Stop": [OTHER, THIRD, GROUP]}}, "R63"
+        )
+        self.assertEqual(
+            GROUP,
+            json_of(self.sandbox.package / "hooks" / "codex.json")["hooks"]["Stop"][0],
+            "R63: the group comes from hooks/codex.json",
+        )
         self.assertEqual(reads(self.codex / COPY), text, "R63: the backup keeps the previous file")
         self.assertEqual(self.file.stat().st_mode & 0o777, 0o644, "R63: the file mode stays the same")
         after = reads(self.file)
@@ -114,10 +127,12 @@ class CodexHook(AcceptanceCase):
         self.write(original)
         r = self.invoke("--remove")
         self.success(r, "R63")
-        self.assertEqual(r.stdout, "\n".join([TX["removed"].format(file=self.file),
-                                              TX["copy"].format(backup=self.codex / COPY)]) + "\n", "R63")
-        self.assertEqual(json_of(self.file), {"hooks": {"Stop": [OTHER, THIRD], "SessionStart": [THIRD]}},
-                         "R63")
+        self.assertEqual(
+            r.stdout,
+            "\n".join([TX["removed"].format(file=self.file), TX["copy"].format(backup=self.codex / COPY)]) + "\n",
+            "R63",
+        )
+        self.assertEqual(json_of(self.file), {"hooks": {"Stop": [OTHER, THIRD], "SessionStart": [THIRD]}}, "R63")
         after = reads(self.file)
         r = self.invoke("--remove")
         self.success(r, "R63")
@@ -153,14 +168,33 @@ class CodexHook(AcceptanceCase):
         self.assertEqual(r.stdout, TX["legacy"].format(file=self.file) + "\n", "R63")
         self.assertEqual(reads(self.file), text, "R63: the approved group stays as it was")
         self.assertFalse((self.codex / COPY).exists(), "R63: nothing written, no copy")
-        environment = {"HOME": str(self.sandbox.home), "PATH": str(self.sandbox.bin) + os.pathsep + "/usr/bin:/bin",
-                       "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1", "HOPPER_DOCUMENTATION_RUN": "1",
-                       "HOPPER_DOCUMENTATION_DATA": str(self.sandbox.data)}
-        hook_input = json.dumps(case_hook_input("codex.json", self.sandbox, conversation="cccc0000-0000-4000-8000-0000000000c5",
-                                         history=self.sandbox.root / "rollout.jsonl"))
-        r = subprocess.run(["/bin/sh", "-c", LEGACY_COMMAND], input=hook_input, capture_output=True, text=True,
-                           timeout=60, env=environment)
-        self.assertEqual((r.returncode, r.stdout), (0, "{}\n"), "R63: the 3.3.7 command still runs the hook " + r.stderr)
+        environment = {
+            "HOME": str(self.sandbox.home),
+            "PATH": str(self.sandbox.bin) + os.pathsep + "/usr/bin:/bin",
+            "LANG": "C.UTF-8",
+            "PYTHONDONTWRITEBYTECODE": "1",
+            "HOPPER_DOCUMENTATION_RUN": "1",
+            "HOPPER_DOCUMENTATION_DATA": str(self.sandbox.data),
+        }
+        hook_input = json.dumps(
+            case_hook_input(
+                "codex.json",
+                self.sandbox,
+                conversation="cccc0000-0000-4000-8000-0000000000c5",
+                history=self.sandbox.root / "rollout.jsonl",
+            )
+        )
+        r = subprocess.run(
+            ["/bin/sh", "-c", LEGACY_COMMAND],
+            input=hook_input,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            env=environment,
+        )
+        self.assertEqual(
+            (r.returncode, r.stdout), (0, "{}\n"), "R63: the 3.3.7 command still runs the hook " + r.stderr
+        )
         r = self.invoke("--remove")
         self.success(r, "R63")
         self.assertEqual(json_of(self.file), {"hooks": {"Stop": [OTHER, THIRD]}}, "R63")
@@ -208,13 +242,25 @@ class CodexHook(AcceptanceCase):
         self.link_current()
         self.success(self.invoke(), "R63")
         after = reads(self.file)
-        hook_input = json.dumps(case_hook_input("codex.json", self.sandbox, conversation="cccc0000-0000-4000-8000-0000000000c5",
-                                        history=self.sandbox.root / "rollout.jsonl"))
-        environment = {"HOME": str(self.sandbox.home), "PATH": str(self.sandbox.bin) + os.pathsep + "/usr/bin:/bin",
-                    "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1", "HOPPER_DOCUMENTATION_RUN": "1",
-                    "HOPPER_DOCUMENTATION_DATA": str(self.sandbox.data)}
-        r = subprocess.run(["/bin/sh", "-c", COMMAND], input=hook_input, capture_output=True, text=True, timeout=60,
-                           env=environment)
+        hook_input = json.dumps(
+            case_hook_input(
+                "codex.json",
+                self.sandbox,
+                conversation="cccc0000-0000-4000-8000-0000000000c5",
+                history=self.sandbox.root / "rollout.jsonl",
+            )
+        )
+        environment = {
+            "HOME": str(self.sandbox.home),
+            "PATH": str(self.sandbox.bin) + os.pathsep + "/usr/bin:/bin",
+            "LANG": "C.UTF-8",
+            "PYTHONDONTWRITEBYTECODE": "1",
+            "HOPPER_DOCUMENTATION_RUN": "1",
+            "HOPPER_DOCUMENTATION_DATA": str(self.sandbox.data),
+        }
+        r = subprocess.run(
+            ["/bin/sh", "-c", COMMAND], input=hook_input, capture_output=True, text=True, timeout=60, env=environment
+        )
         self.assertEqual(r.returncode, 0, "R63: " + r.stderr)
         self.assertEqual(r.stdout, "{}\n", "R63: the Codex hook answer (C03)")
         new = self.sandbox.root / "new-version"

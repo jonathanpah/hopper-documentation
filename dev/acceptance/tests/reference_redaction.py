@@ -5,6 +5,7 @@ tag `v2.1.0` of the hopper-documentation-anth repository (commit 484a468b2f4621d
 the redaction decision C30 tells the program to use. R55 uses this copy to find "any value the R23 redaction would
 replace" without importing the program under test. Only `T["oculto"]` comes from outside, with the Portuguese text of
 the package."""
+
 import base64
 import json
 import re
@@ -14,7 +15,17 @@ T = {"hidden": "[oculto]"}
 KEY_BEGIN = re.compile(r"-----BEGIN [^-]*PRIVATE KEY(?: BLOCK)?-----")
 KEY_END = re.compile(r"-----END [^-]*PRIVATE KEY(?: BLOCK)?-----")
 KEY_FIELD = re.compile(r"(?i)(?<![a-z0-9_.-])(?:(?<!\\)(\\*[\"']))?([a-z0-9_.-]+)(\\*[\"'])?\s*[:=]\s*")
-SENSITIVE_WORDS = {"password", "passwd", "senha", "secret", "credential", "credencial", "apikey", "accesskey", "privatekey"}
+SENSITIVE_WORDS = {
+    "password",
+    "passwd",
+    "senha",
+    "secret",
+    "credential",
+    "credencial",
+    "apikey",
+    "accesskey",
+    "privatekey",
+}
 KEY_OWNERS = {"api", "access", "private", "secret"}
 VALUE_QUOTE = re.compile(r"(\\*)([\"'])")
 BARE_VALUE = re.compile(r"(?![\\\"'\[])[^\s,;}\]]+")
@@ -27,15 +38,23 @@ WORD = re.compile(r"\S+")
 TOKEN_START = re.compile(r"(?<![A-Za-z0-9_-])[A-Za-z0-9_-]+\.")
 TOKEN_REST = re.compile(r"[A-Za-z0-9_.-]*[A-Za-z0-9_-]")
 FINGERPRINT = re.compile(r"(?i)(?:sha256|sha1|md5):$")
-HEX_OR_UUID = re.compile(r"[0-9a-fA-F]+|[A-Za-z]{1,12}[0-9a-fA-F]{32,}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+HEX_OR_UUID = re.compile(
+    r"[0-9a-fA-F]+|[A-Za-z]{1,12}[0-9a-fA-F]{32,}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+)
 
 
 def looks_random(token):
-    if token.startswith(TECHNICAL_PREFIXES) or HEX_OR_UUID.fullmatch(token) or any(
-            len(part) >= 5 and part.isalpha() and part.islower() for part in re.split(r"[-_]", token)):
+    if (
+        token.startswith(TECHNICAL_PREFIXES)
+        or HEX_OR_UUID.fullmatch(token)
+        or any(len(part) >= 5 and part.isalpha() and part.islower() for part in re.split(r"[-_]", token))
+    ):
         return False
-    return (sum(c.isupper() for c in token) >= 3 and sum(c.islower() for c in token) >= 3
-            and sum(c.isdigit() for c in token) >= 3)
+    return (
+        sum(c.isupper() for c in token) >= 3
+        and sum(c.islower() for c in token) >= 3
+        and sum(c.isdigit() for c in token) >= 3
+    )
 
 
 def value_end(text, start, slashes, quote):
@@ -57,8 +76,11 @@ def printable(text):
 def sensitive(name):
     spaced = re.sub(r"([a-z0-9])([A-Z])|([A-Z])([A-Z][a-z])", r"\1\3_\2\4", name)
     words = [w.rstrip("0123456789") for w in re.split(r"[^a-z0-9]+", spaced.lower()) if w]
-    return bool(words) and (any(w in SENSITIVE_WORDS for w in words) or words[-1] == "token"
-                            or any(a in KEY_OWNERS and b == "key" for a, b in zip(words, words[1:])))
+    return bool(words) and (
+        any(w in SENSITIVE_WORDS for w in words)
+        or words[-1] == "token"
+        or any(a in KEY_OWNERS and b == "key" for a, b in zip(words, words[1:]))
+    )
 
 
 def hide_random(match):
@@ -74,7 +96,7 @@ def hide_key_blocks(text):
         end = begin and KEY_END.search(text, begin.end())
         if not end:
             return "".join(parts) + text[position:]
-        parts.append(text[position:begin.start()] + T["hidden"])
+        parts.append(text[position : begin.start()] + T["hidden"])
         position = end.end()
 
 
@@ -103,7 +125,7 @@ def hide_web_tokens(text):
             continue
         rest = TOKEN_REST.match(text, found.end())
         if rest:
-            parts.append(text[position:found.start()] + T["hidden"])
+            parts.append(text[position : found.start()] + T["hidden"])
             position = rest.end()
     return "".join(parts) + text[position:]
 
@@ -127,17 +149,17 @@ def redact(text):
     parts, position = [], 0
     for key in KEY_FIELD.finditer(text):
         name = key.group(2)
-        escaped = text[key.start(2) - 1:key.start(2)] == "\\"
+        escaped = text[key.start(2) - 1 : key.start(2)] == "\\"
         if key.start() < position or not (sensitive(name) or escaped and sensitive(name[1:])):
             continue
         quote = VALUE_QUOTE.match(text, key.end())
         if quote:
-            parts.append(text[position:quote.end()] + T["hidden"])
+            parts.append(text[position : quote.end()] + T["hidden"])
             position = value_end(text, quote.end(), len(quote.group(1)), quote.group(2))
             continue
         bare = BARE_VALUE.match(text, key.end())
         if bare:
-            parts.append(text[position:key.end()] + T["hidden"])
+            parts.append(text[position : key.end()] + T["hidden"])
             position = bare.end()
     text = "".join(parts) + text[position:]
     text = re.sub(r"(?i)\b(?:sk|ghp|github_pat|xox[baprs])[-_][A-Za-z0-9_-]{8,}", T["hidden"], text)
@@ -150,4 +172,3 @@ def redact(text):
     text = hide_web_tokens(text)
     text = RANDOM_TOKEN.sub(hide_random, text)
     return text
-

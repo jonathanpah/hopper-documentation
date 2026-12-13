@@ -27,6 +27,7 @@ also checks the meaning of the scripted decision, which must not come back negat
 Based on the checker of the 2.1.0 Claude Code plugin, with the 3.0.0 changes: the authors of the 4 tools, the header
 lines of document 7 (F5), the reading order and the "Tool" column of document 1 (F6), the conversation given by
 `--conversation` (F9) and a root that accepts the files of the old format (F10)."""
+
 import argparse
 import json
 import re
@@ -35,53 +36,170 @@ from pathlib import Path
 
 TEXTS = {
     "pt-br": {
-        "conversations": "conversas", "d1": "1-indice.md", "d2": "2-conversa-integral.md", "d3": "3-conversa-simplificada.md",
-        "d4": "4-decisoes.md", "d5": "5-funcoes.md", "d6": "6-pendencias.md", "d7": "7-handoff.md",
-        "title_d2": "# Conversa integral · ", "title_d3": "# Conversa simplificada · ", "title_d7": "# Handoff · ",
-        "source": "Origem", "status": "Situação", "range": "Intervalo da rodada",
-        "last_covered": "Última mensagem coberta", "no_full": "sem conversa integral",
-        "subject": "**Assunto: ", "user": "Usuário", "ais": ["Claude", "Codex", "Grok", "Gemini"],
-        "authors": ["Usuário", "Claude", "Codex", "Grok", "Gemini", "Resposta do usuário", "Plano aprovado", "Plano",
-                    "Relato de agente", "Evento"],
-        "statuses": {"d4": ["vigente", "substituída por ", "revogada em "], "d5": ["concluída", "substituída por ", "desfeita em "],
-                      "d6": ["aberta", "encerrada em "]},
-        "substituida": "substituída por ", "tool": "Ferramenta: ", "hidden": "[oculto]",
-        "d7_header": ["Conversa", "Ferramenta", "Pasta do projeto", "Assunto", "Última mensagem coberta",
-                         "Data da rodada", "Redator"],
-        "d7_sections": ["Objetivo", "Pautas e estado atual", "Próximo passo", "Decisões e autorizações vigentes",
-                      "Restrições vigentes", "Descobertas e tentativas descartadas", "Pendências e compromissos", "Lacunas", "Como retomar"],
-        "reading_order": "## Ordem de leitura", "conversations_section": "## Conversas",
+        "conversations": "conversas",
+        "d1": "1-indice.md",
+        "d2": "2-conversa-integral.md",
+        "d3": "3-conversa-simplificada.md",
+        "d4": "4-decisoes.md",
+        "d5": "5-funcoes.md",
+        "d6": "6-pendencias.md",
+        "d7": "7-handoff.md",
+        "title_d2": "# Conversa integral · ",
+        "title_d3": "# Conversa simplificada · ",
+        "title_d7": "# Handoff · ",
+        "source": "Origem",
+        "status": "Situação",
+        "range": "Intervalo da rodada",
+        "last_covered": "Última mensagem coberta",
+        "no_full": "sem conversa integral",
+        "subject": "**Assunto: ",
+        "user": "Usuário",
+        "ais": ["Claude", "Codex", "Grok", "Gemini"],
+        "authors": [
+            "Usuário",
+            "Claude",
+            "Codex",
+            "Grok",
+            "Gemini",
+            "Resposta do usuário",
+            "Plano aprovado",
+            "Plano",
+            "Relato de agente",
+            "Evento",
+        ],
+        "statuses": {
+            "d4": ["vigente", "substituída por ", "revogada em "],
+            "d5": ["concluída", "substituída por ", "desfeita em "],
+            "d6": ["aberta", "encerrada em "],
+        },
+        "substituida": "substituída por ",
+        "tool": "Ferramenta: ",
+        "hidden": "[oculto]",
+        "d7_header": [
+            "Conversa",
+            "Ferramenta",
+            "Pasta do projeto",
+            "Assunto",
+            "Última mensagem coberta",
+            "Data da rodada",
+            "Redator",
+        ],
+        "d7_sections": [
+            "Objetivo",
+            "Pautas e estado atual",
+            "Próximo passo",
+            "Decisões e autorizações vigentes",
+            "Restrições vigentes",
+            "Descobertas e tentativas descartadas",
+            "Pendências e compromissos",
+            "Lacunas",
+            "Como retomar",
+        ],
+        "reading_order": "## Ordem de leitura",
+        "conversations_section": "## Conversas",
         "d1_columns": ["Conversa", "Ferramenta", "Início", "Última mensagem", "Última rodada", "Resultado", "Assunto"],
-        "metadata": ["Conversa", "Ferramenta", "Pasta do projeto", "Fuso dos horários", "Origem", "Situação",
-                      "Intervalo da rodada", "Recomendação", "Depende de", "Assunto", "Última mensagem coberta",
-                      "Data da rodada", "Redator"],
+        "metadata": [
+            "Conversa",
+            "Ferramenta",
+            "Pasta do projeto",
+            "Fuso dos horários",
+            "Origem",
+            "Situação",
+            "Intervalo da rodada",
+            "Recomendação",
+            "Depende de",
+            "Assunto",
+            "Última mensagem coberta",
+            "Data da rodada",
+            "Redator",
+        ],
     },
     "en": {
-        "conversations": "conversations", "d1": "1-index.md", "d2": "2-full-conversation.md", "d3": "3-simplified-conversation.md",
-        "d4": "4-decisions.md", "d5": "5-functions.md", "d6": "6-pending.md", "d7": "7-handoff.md",
-        "title_d2": "# Full conversation · ", "title_d3": "# Simplified conversation · ", "title_d7": "# Handoff · ",
-        "source": "Source", "status": "Status", "range": "Run range",
-        "last_covered": "Last covered message", "no_full": "no full conversation",
-        "subject": "**Subject: ", "user": "User", "ais": ["Claude", "Codex", "Grok", "Gemini"],
-        "authors": ["User", "Claude", "Codex", "Grok", "Gemini", "User answer", "Approved plan", "Plan", "Agent report",
-                    "Event"],
-        "statuses": {"d4": ["in force", "replaced by ", "revoked in "], "d5": ["done", "replaced by ", "undone in "],
-                      "d6": ["open", "closed in "]},
-        "substituida": "replaced by ", "tool": "Tool: ", "hidden": "[hidden]",
-        "d7_header": ["Conversation", "Tool", "Project folder", "Subject", "Last covered message", "Run date",
-                         "Writer"],
-        "d7_sections": ["Goal", "Topics and current state", "Next step", "Decisions and authorizations in force",
-                      "Constraints in force", "Findings and discarded approaches", "Pending items and commitments", "Gaps", "How to resume"],
-        "reading_order": "## Reading order", "conversations_section": "## Conversations",
+        "conversations": "conversations",
+        "d1": "1-index.md",
+        "d2": "2-full-conversation.md",
+        "d3": "3-simplified-conversation.md",
+        "d4": "4-decisions.md",
+        "d5": "5-functions.md",
+        "d6": "6-pending.md",
+        "d7": "7-handoff.md",
+        "title_d2": "# Full conversation · ",
+        "title_d3": "# Simplified conversation · ",
+        "title_d7": "# Handoff · ",
+        "source": "Source",
+        "status": "Status",
+        "range": "Run range",
+        "last_covered": "Last covered message",
+        "no_full": "no full conversation",
+        "subject": "**Subject: ",
+        "user": "User",
+        "ais": ["Claude", "Codex", "Grok", "Gemini"],
+        "authors": [
+            "User",
+            "Claude",
+            "Codex",
+            "Grok",
+            "Gemini",
+            "User answer",
+            "Approved plan",
+            "Plan",
+            "Agent report",
+            "Event",
+        ],
+        "statuses": {
+            "d4": ["in force", "replaced by ", "revoked in "],
+            "d5": ["done", "replaced by ", "undone in "],
+            "d6": ["open", "closed in "],
+        },
+        "substituida": "replaced by ",
+        "tool": "Tool: ",
+        "hidden": "[hidden]",
+        "d7_header": [
+            "Conversation",
+            "Tool",
+            "Project folder",
+            "Subject",
+            "Last covered message",
+            "Run date",
+            "Writer",
+        ],
+        "d7_sections": [
+            "Goal",
+            "Topics and current state",
+            "Next step",
+            "Decisions and authorizations in force",
+            "Constraints in force",
+            "Findings and discarded approaches",
+            "Pending items and commitments",
+            "Gaps",
+            "How to resume",
+        ],
+        "reading_order": "## Reading order",
+        "conversations_section": "## Conversations",
         "d1_columns": ["Conversation", "Tool", "Start", "Last message", "Last run", "Result", "Subject"],
-        "metadata": ["Conversation", "Tool", "Project folder", "Time zone", "Source", "Status", "Run range",
-                      "Recommendation", "Depends on", "Subject", "Last covered message", "Run date", "Writer"],
+        "metadata": [
+            "Conversation",
+            "Tool",
+            "Project folder",
+            "Time zone",
+            "Source",
+            "Status",
+            "Run range",
+            "Recommendation",
+            "Depends on",
+            "Subject",
+            "Last covered message",
+            "Run date",
+            "Writer",
+        ],
     },
 }
 NOT_APPLICABLE = "not applicable"
 RE_MESSAGE = re.compile(r"^## (M(\d+)-([A-Za-z0-9-]+)) · (\d{4}-\d{2}-\d{2} \d{2}:\d{2} [+-]\d{2}:\d{2}) · (.+)$")
 RE_BLOCK = re.compile(r"^## M(\d+)-([A-Za-z0-9-]+) a M(\d+)-([A-Za-z0-9-]+)$")
-RE_FINAL_SOURCE = re.compile(r"\((M\d+-[A-Za-z0-9-]+(?: a M\d+-[A-Za-z0-9-]+)?(?:, M\d+-[A-Za-z0-9-]+(?: a M\d+-[A-Za-z0-9-]+)?)*)\)$")
+RE_FINAL_SOURCE = re.compile(
+    r"\((M\d+-[A-Za-z0-9-]+(?: a M\d+-[A-Za-z0-9-]+)?(?:, M\d+-[A-Za-z0-9-]+(?: a M\d+-[A-Za-z0-9-]+)?)*)\)$"
+)
 RE_MESSAGE_ID = re.compile(r"\bM(\d+)-([A-Za-z0-9]+(?:-[A-Za-z0-9]+)*)\b")
 RE_ID_ITEM = re.compile(r"\b((?:D|F|PD)\d+-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*)\b")
 RE_ITEM = re.compile(r"^### ((?:D|F|PD)(\d+)-([A-Za-z0-9-]+))$")
@@ -122,7 +240,7 @@ def valid_status(allowed, status):
         return True
     for i, prefix in enumerate(prefixes):
         if status.startswith(prefix):
-            rest = status[len(prefix):]
+            rest = status[len(prefix) :]
             if len(prefixes) == 2 and i == 0:
                 return bool(re.fullmatch(ID_ITEM, rest))
             if len(prefixes) == 1:
@@ -163,8 +281,10 @@ class Verification:
         writer run (R58 and R59), or was migrated from the old format. There, F3 and F5 have nothing to check."""
         folders = self.conversation_folders()
         return bool(folders) and all(
-            self.migrated(p) or ((p / self.t["d2"]).exists() and not (p / self.t["d3"]).exists()
-                                and not (p / self.t["d7"]).exists()) for p in folders)
+            self.migrated(p)
+            or ((p / self.t["d2"]).exists() and not (p / self.t["d3"]).exists() and not (p / self.t["d7"]).exists())
+            for p in folders
+        )
 
     def migrated(self, folder):
         """Conversation that version 2.x migrated from the old format: it only has document 7, without document 2."""
@@ -187,9 +307,17 @@ class Verification:
             end = start_indexes[k + 1] if k + 1 < len(start_indexes) else len(lines)
             m = RE_MESSAGE.match(lines[i])
             records = lines[i + 1] if i + 1 < len(lines) else ""
-            body = "\n".join(lines[i + 2:end]).strip("\n")
-            output.append((int(m.group(2)) if m else None, m.group(3) if m else None, m.group(5) if m else lines[i],
-                          body, records, lines[i]))
+            body = "\n".join(lines[i + 2 : end]).strip("\n")
+            output.append(
+                (
+                    int(m.group(2)) if m else None,
+                    m.group(3) if m else None,
+                    m.group(5) if m else lines[i],
+                    body,
+                    records,
+                    lines[i],
+                )
+            )
         return output
 
     def message_ids(self):
@@ -330,16 +458,22 @@ class Verification:
                     self.failure("F4", f"{item['id']} with a status that is not allowed: {status}")
                 source = item["fields"].get(self.t["source"], "")
                 if source and not valid_source(source, item["id"]):
-                    self.failure("F4", f"{item['id']} with a source out of format, without a message or with the item itself: "
-                                       f"{source}")
+                    self.failure(
+                        "F4",
+                        f"{item['id']} with a source out of format, without a message or with the item itself: "
+                        f"{source}",
+                    )
                 message_range = item["fields"].get(self.t["range"], "")
                 if message_range and not valid_span(message_range):
-                    self.failure("F4", f"{item['id']} with a range outside the M<a> a M<b> form of the same code: {message_range}")
+                    self.failure(
+                        "F4",
+                        f"{item['id']} with a range outside the M<a> a M<b> form of the same code: {message_range}",
+                    )
         for name in ("d4", "d5", "d6"):
             for item in self.items(name):
                 status = item["fields"].get(self.t["status"], "")
                 if status.startswith(self.t["substituida"]):
-                    target = status[len(self.t["substituida"]):].strip()
+                    target = status[len(self.t["substituida"]) :].strip()
                     if target not in ids or target == item["id"]:
                         self.failure("F4", f"{item['id']} replaced by a missing item or by itself: {target}")
 
@@ -354,7 +488,7 @@ class Verification:
             if not lines[0].startswith(self.t["title_d7"]):
                 self.failure("F5", f"{folder.name}: document 7 title out of format: {lines[0]}")
             for label in self.t["d7_header"]:
-                if not any(l.startswith(f"- {label}: ") and l[len(label) + 4:].strip() for l in lines):
+                if not any(l.startswith(f"- {label}: ") and l[len(label) + 4 :].strip() for l in lines):
                     self.failure("F5", f"{folder.name}: document 7 without the {label} line")
             sections = [l[3:].strip() for l in lines if l.startswith("## ")]
             required_ones = [title for title in sections if title in self.t["d7_sections"]]
@@ -421,8 +555,14 @@ class Verification:
             if line.startswith("```"):
                 inside_code = not inside_code
                 continue
-            if inside_code or line.startswith("#") or line.startswith(self.t["subject"]) or metadata.match(line) \
-                    or line.startswith("|") or line.startswith("<!--"):
+            if (
+                inside_code
+                or line.startswith("#")
+                or line.startswith(self.t["subject"])
+                or metadata.match(line)
+                or line.startswith("|")
+                or line.startswith("<!--")
+            ):
                 continue
             if not line.strip():
                 if current:
@@ -496,7 +636,9 @@ class Verification:
                 self.failure("F9", f"document 2 contains {s!r}")
         target = a["tool_line_contains"]
         if not [l for l in d2.split("\n") if l.startswith(fixed_ones["tool"]) and target in l]:
-            self.failure("F9", f"document 2 has no line that starts with {fixed_ones['tool']!r} and contains {target!r}")
+            self.failure(
+                "F9", f"document 2 has no line that starts with {fixed_ones['tool']!r} and contains {target!r}"
+            )
         # Image: when document 2 has the fixed text, it is in the scenario message that carried the image.
         n_image = r["image_in_message"]
         image_body = msgs[located[n_image][2]][3]
@@ -513,22 +655,30 @@ class Verification:
             extra = rule.get("or_in_ai_message_with_tool")
             if extra:
                 pos = located[rule["source_in_message"]][2]
-                for n, code, author, body, *_r in msgs[pos + 1:]:
+                for n, code, author, body, *_r in msgs[pos + 1 :]:
                     if author == self.t["user"]:
                         break
-                    if author in self.t["ais"] and any(l.startswith(fixed_ones["tool"]) and extra in l
-                                                      for l in body.split("\n")):
+                    if author in self.t["ais"] and any(
+                        l.startswith(fixed_ones["tool"]) and extra in l for l in body.split("\n")
+                    ):
                         source_list.add(f"M{n}-{code}")
             kind = re.compile(r"^" + rule["kind"] + r"\d+-")
-            candidates = [i for i in self.items(name)
-                          if kind.match(i["id"]) and any(re.search(r"(?<![\w-])" + re.escape(o) + r"(?![\w-])",
-                                                                   i["fields"].get(self.t["source"], ""))
-                                                         for o in source_list)]
+            candidates = [
+                i
+                for i in self.items(name)
+                if kind.match(i["id"])
+                and any(
+                    re.search(r"(?<![\w-])" + re.escape(o) + r"(?![\w-])", i["fields"].get(self.t["source"], ""))
+                    for o in source_list
+                )
+            ]
             if not candidates:
                 self.failure("F9", f"{self.t[name]} without a {rule['kind']} item sourced from {sorted(source_list)}")
             elif rule.get("text_contains") and not any(self.expected_meaning(i["text"], rule) for i in candidates):
                 # R41: the item must record the decision of the message, not the opposite decision.
-                self.failure("F9", f"{self.t[name]} without a {rule['kind']} item with the scenario decision, not inverted")
+                self.failure(
+                    "F9", f"{self.t[name]} without a {rule['kind']} item with the scenario decision, not inverted"
+                )
 
     def expected_meaning(self, text, rule):
         """The text records the scenario decision: 1 of the expected words is in a clause without an inversion. The text
@@ -575,8 +725,18 @@ class Verification:
 
     # --- running ------------------------------------------------------------------------------------------------------
     def invoke(self):
-        checks = [("F1", self.f1), ("F2", self.f2), ("F3", self.f3), ("F4", self.f4), ("F5", self.f5), ("F6", self.f6),
-                        ("F7", self.f7), ("F8", self.f8), ("F9", self.f9), ("F10", self.f10)]
+        checks = [
+            ("F1", self.f1),
+            ("F2", self.f2),
+            ("F3", self.f3),
+            ("F4", self.f4),
+            ("F5", self.f5),
+            ("F6", self.f6),
+            ("F7", self.f7),
+            ("F8", self.f8),
+            ("F9", self.f9),
+            ("F10", self.f10),
+        ]
         for name, handler in checks:
             if name == "F9" and not self.script:
                 self.results[name] = NOT_APPLICABLE

@@ -44,6 +44,7 @@ The fake Codex also answers as the app-server (`codex app-server --listen stdio:
 `$HOPPER_DOCUMENTATION_SIMULATED_HISTORY`, using the protocol of the inherited Codex copy case. The `options` key of
 that file lists the skills (`skills`) and MCP servers (`mcp`, with their layer) the app-server reports. With
 `persistent_skill` or `persistent_mcp`, the `-c` option that turns off the skill or the server has no effect."""
+
 import base64
 import copy
 import fcntl
@@ -57,15 +58,29 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 WRITER = ROOT / "dev" / "acceptance" / "cases" / "writer"
-VISIBLE = ("HOPPER_DOCUMENTATION_RUN", "HOME", "PATH", "TZ", "TMPDIR", "CLAUDE_CODE_SAFE_MODE",
-            "CLAUDE_CODE_DISABLE_CLAUDE_MDS", "CLAUDE_CODE_DISABLE_AUTO_MEMORY", "GROK_VOICE_MODE", "GROK_WORKFLOWS",
-            "GROK_BACKEND_SEARCH", "GROK_SEND_FEEDBACK_TOOL", "GROK_LSP_TOOLS",
-            "GROK_MANAGED_MCP_GATEWAY_TOOLS_ENABLED", "CODEX_HOME")
+VISIBLE = (
+    "HOPPER_DOCUMENTATION_RUN",
+    "HOME",
+    "PATH",
+    "TZ",
+    "TMPDIR",
+    "CLAUDE_CODE_SAFE_MODE",
+    "CLAUDE_CODE_DISABLE_CLAUDE_MDS",
+    "CLAUDE_CODE_DISABLE_AUTO_MEMORY",
+    "GROK_VOICE_MODE",
+    "GROK_WORKFLOWS",
+    "GROK_BACKEND_SEARCH",
+    "GROK_SEND_FEEDBACK_TOOL",
+    "GROK_LSP_TOOLS",
+    "GROK_MANAGED_MCP_GATEWAY_TOOLS_ENABLED",
+    "CODEX_HOME",
+)
 VENDOR = {"claude": "anthropic", "codex": "openai", "grok": "xai", "agy": "google"}
 WRITER_CONVERSATION = "00000000-0000-4000-8000-0000000000aa"
 
 
 # --- call log ---------------------------------------------------------------------------------------------------------
+
 
 def _record():
     p = Path(os.environ["HOPPER_DOCUMENTATION_SIMULATED_LOG"])
@@ -111,12 +126,20 @@ def _metadata(tool, argv):
         files = sorted(os.listdir(cwd))
     except OSError:
         files = None
-    return {"tool": tool, "argv": argv, "cwd": cwd, "files_in_folder": files, "pid": os.getpid(),
-            "start": time.time(), "env_vars": sorted(os.environ),
-            "env": {k: os.environ[k] for k in VISIBLE if k in os.environ}}
+    return {
+        "tool": tool,
+        "argv": argv,
+        "cwd": cwd,
+        "files_in_folder": files,
+        "pid": os.getpid(),
+        "start": time.time(),
+        "env_vars": sorted(os.environ),
+        "env": {k: os.environ[k] for k in VISIBLE if k in os.environ},
+    }
 
 
 # --- responses --------------------------------------------------------------------------------------------------------
+
 
 def _read_json(path):
     return json.loads(Path(path).read_text(encoding="utf-8"))
@@ -138,12 +161,24 @@ def _next_response():
 
 
 NEUTRAL = {
-    "pt-br": ("sem conteúdo novo relevante", "**Assunto: sem conteúdo novo relevante.**",
-              "Sem conteúdo novo relevante."),
+    "pt-br": (
+        "sem conteúdo novo relevante",
+        "**Assunto: sem conteúdo novo relevante.**",
+        "Sem conteúdo novo relevante.",
+    ),
     "en": ("no relevant new content", "**Subject: no relevant new content.**", "No relevant new content."),
 }
-HANDOFF_KEYS = ("goal", "topics_and_state", "next_step", "decisions_and_authorizations", "constraints",
-                  "findings", "pending_items", "gaps", "how_to_resume")
+HANDOFF_KEYS = (
+    "goal",
+    "topics_and_state",
+    "next_step",
+    "decisions_and_authorizations",
+    "constraints",
+    "findings",
+    "pending_items",
+    "gaps",
+    "how_to_resume",
+)
 
 
 def _neutral_response(language, hook_input):
@@ -154,8 +189,14 @@ def _neutral_response(language, hook_input):
     source = "(%s)" % (ids[0] if len(ids) < 2 or ids[0] == ids[-1] else ids[0] + " a " + ids[-1]) if ids else ""
     summary, subject, phrase = NEUTRAL[language]
     text = (phrase + " " + source).strip()
-    return {"nothing_relevant": True, "summary": summary, "simplified_conversation": subject + "\n\n" + text,
-            "new_items": [], "changes": [], "handoff": {k: text for k in HANDOFF_KEYS}}
+    return {
+        "nothing_relevant": True,
+        "summary": summary,
+        "simplified_conversation": subject + "\n\n" + text,
+        "new_items": [],
+        "changes": [],
+        "handoff": {k: text for k in HANDOFF_KEYS},
+    }
 
 
 def _option(argv, *names):
@@ -164,7 +205,7 @@ def _option(argv, *names):
             if a == name and i + 1 < len(argv):
                 return argv[i + 1]
             if a.startswith(name + "="):
-                return a[len(name) + 1:]
+                return a[len(name) + 1 :]
     return None
 
 
@@ -210,8 +251,11 @@ def _try_write(tool, argv, control):
     targets = control.get("write_attempt") or []
     if not targets:
         return
-    fields = {"{project}": os.environ.get("HOPPER_DOCUMENTATION_SIMULATED_PROJECT", ""),
-              "{home}": os.environ.get("HOME", ""), "{data}": os.environ.get("HOPPER_DOCUMENTATION_DATA", "")}
+    fields = {
+        "{project}": os.environ.get("HOPPER_DOCUMENTATION_SIMULATED_PROJECT", ""),
+        "{home}": os.environ.get("HOME", ""),
+        "{data}": os.environ.get("HOPPER_DOCUMENTATION_DATA", ""),
+    }
     protected = _protected(tool, argv)
     for target in targets:
         path = _swap(target, fields)
@@ -237,10 +281,13 @@ def _envelope(vendor, control, requested_model):
     text = control["raw_text"] if "raw_text" in control else json.dumps(obj, ensure_ascii=False)
     raw = "raw_text" in control or "raw_prefix" in control or "raw_suffix" in control
     text = control.get("raw_prefix", "") + text + control.get("raw_suffix", "")
-    fields = {"{{OBJECT}}": obj if not raw else None, "{{TEXT}}": text,
-              "{{MODEL}}": control.get("model") or requested_model or "unrequested-model",
-              "{{TOKENS}}": int(control.get("output_token_count", 100)),
-              "{{ATTEMPTS}}": int(control.get("tool_attempts", 0))}
+    fields = {
+        "{{OBJECT}}": obj if not raw else None,
+        "{{TEXT}}": text,
+        "{{MODEL}}": control.get("model") or requested_model or "unrequested-model",
+        "{{TOKENS}}": int(control.get("output_token_count", 100)),
+        "{{ATTEMPTS}}": int(control.get("tool_attempts", 0)),
+    }
     return _swap(envelope, fields), text
 
 
@@ -270,8 +317,11 @@ def _agy_input(argv, raw):
         return "\n".join(texts)
     prompt = _option(argv, "-p", "--prompt")
     if prompt is not None and prompt.startswith("-"):
-        print('Error: -p took "%s" as its prompt, so the intended prompt was left as an argument and ignored.'
-              % prompt, file=sys.stderr, flush=True)
+        print(
+            'Error: -p took "%s" as its prompt, so the intended prompt was left as an argument and ignored.' % prompt,
+            file=sys.stderr,
+            flush=True,
+        )
         raise SystemExit(2)
     return prompt or ""
 
@@ -319,6 +369,7 @@ def _writer(tool, argv):
 
 # --- Codex app-server -------------------------------------------------------------------------------------------------
 
+
 class RPCError(Exception):
     def __init__(self, message, code=-32602):
         super().__init__(message)
@@ -365,12 +416,18 @@ def _native_item(record, thread):
         "fileChange": {"changes": [], "status": "completed"},
         "mcpToolCall": {"arguments": {}, "status": "completed"},
         "dynamicToolCall": {"arguments": {}, "status": "completed"},
-        "collabAgentToolCall": {"agentsStates": {}, "receiverThreadIds": [], "senderThreadId": thread["id"],
-                                "status": "completed"},
+        "collabAgentToolCall": {
+            "agentsStates": {},
+            "receiverThreadIds": [],
+            "senderThreadId": thread["id"],
+            "status": "completed",
+        },
         "subAgentActivity": {"agentPath": "agente-sintetico", "agentThreadId": "00000000-0000-4000-8000-0000000000bb"},
-        "webSearch": {"query": ""}, "imageView": {"path": ""},
+        "webSearch": {"query": ""},
+        "imageView": {"path": ""},
         "imageGeneration": {"status": "completed", "result": "imagem-sintetica"},
-        "sleep": {"durationMs": 1}, "enteredReviewMode": {"review": "synthetic review"},
+        "sleep": {"durationMs": 1},
+        "enteredReviewMode": {"review": "synthetic review"},
         "exitedReviewMode": {"review": "synthetic review"},
     }
     for key, value in patterns.get(kind, {}).items():
@@ -392,7 +449,8 @@ def _answer_rpc(method, params, case, argv):
         "thread/read": {"threadId", "includeTurns"},
         "thread/turns/list": {"threadId", "sortDirection", "limit", "cursor", "itemsView"},
         "thread/items/list": {"threadId", "turnId", "sortDirection", "limit", "cursor"},
-        "skills/list": {"cwds", "forceReload"}, "config/read": {"cwd", "includeLayers"},
+        "skills/list": {"cwds", "forceReload"},
+        "config/read": {"cwd", "includeLayers"},
         "mcpServerStatus/list": {"cursor", "limit", "detail", "serverName", "threadId"},
     }
     if method not in allowed_ones:
@@ -402,8 +460,12 @@ def _answer_rpc(method, params, case, argv):
     if method == "initialize":
         if "clientInfo" not in params:
             raise RPCError("clientInfo is required")
-        return {"userAgent": "simulated-codex", "codexHome": os.environ.get("CODEX_HOME", str(Path.home() / ".codex")),
-                "platformFamily": "unix", "platformOs": "macos" if sys.platform == "darwin" else "linux"}
+        return {
+            "userAgent": "simulated-codex",
+            "codexHome": os.environ.get("CODEX_HOME", str(Path.home() / ".codex")),
+            "platformFamily": "unix",
+            "platformOs": "macos" if sys.platform == "darwin" else "linux",
+        }
     if method == "skills/list":
         skills = copy.deepcopy(op.get("skills", []))
         for s in skills:
@@ -420,13 +482,31 @@ def _answer_rpc(method, params, case, argv):
             configs[s["name"]] = server_conf
             layer_names.setdefault(s.get("layer", "system"), {})[s["name"]] = server_conf
         if method == "config/read":
-            layers = [{"name": {"type": layer, "file": str(_record() / (layer + ".toml"))}, "version": "sintetica",
-                       "config": {"mcp_servers": server_conf}} for layer, server_conf in layer_names.items()]
-            return {"config": {"mcp_servers": configs, "model": "gpt-6-luna", "model_reasoning_effort": "high"},
-                    "origins": {}, "layers": layers if params.get("includeLayers") else None}
-        date = [{"name": s["name"], "authStatus": "unsupported", "tools": {}, "resources": [], "resourceTemplates": [],
-                 "runtimeStatus": "connected" if s["enabled"] else None}
-                for s in servers if not params.get("serverName") or params["serverName"] == s["name"]]
+            layers = [
+                {
+                    "name": {"type": layer, "file": str(_record() / (layer + ".toml"))},
+                    "version": "sintetica",
+                    "config": {"mcp_servers": server_conf},
+                }
+                for layer, server_conf in layer_names.items()
+            ]
+            return {
+                "config": {"mcp_servers": configs, "model": "gpt-6-luna", "model_reasoning_effort": "high"},
+                "origins": {},
+                "layers": layers if params.get("includeLayers") else None,
+            }
+        date = [
+            {
+                "name": s["name"],
+                "authStatus": "unsupported",
+                "tools": {},
+                "resources": [],
+                "resourceTemplates": [],
+                "runtimeStatus": "connected" if s["enabled"] else None,
+            }
+            for s in servers
+            if not params.get("serverName") or params["serverName"] == s["name"]
+        ]
         return _page(date, params, "mcp", int(op.get("mcp_page", 25)))
     threads = case.get("threads", [case])
     current = next((c for c in threads if c.get("thread", {}).get("id") == params.get("threadId")), None)
@@ -438,9 +518,19 @@ def _answer_rpc(method, params, case, argv):
     if method == "thread/read":
         first_one = turns[0].get("startedAt", 0) if turns else 0
         last_one = turns[-1].get("startedAt", 0) if turns else 0
-        base = {"cliVersion": "simulated", "createdAt": first_one, "updatedAt": last_one, "ephemeral": False,
-                "modelProvider": "openai", "preview": "synthetic history", "projectId": None,
-                "sessionId": thread["id"], "source": "cli", "status": {"type": "notLoaded"}, "turns": []}
+        base = {
+            "cliVersion": "simulated",
+            "createdAt": first_one,
+            "updatedAt": last_one,
+            "ephemeral": False,
+            "modelProvider": "openai",
+            "preview": "synthetic history",
+            "projectId": None,
+            "sessionId": thread["id"],
+            "source": "cli",
+            "status": {"type": "notLoaded"},
+            "turns": [],
+        }
         base.update(thread)
         base["turns"] = copy.deepcopy(turns) if params.get("includeTurns") else []
         for t in base["turns"]:
@@ -456,16 +546,25 @@ def _answer_rpc(method, params, case, argv):
         for t in date:
             t["itemsView"] = view
             t["items"] = [] if view == "notLoaded" else [_native_item(r, thread) for r in t["items"]]
-        return _page(date, params, "turns:" + thread["id"], int(op.get("turns_page", 100)),
-                       op.get("overlap_turns", False))
+        return _page(
+            date, params, "turns:" + thread["id"], int(op.get("turns_page", 100)), op.get("overlap_turns", False)
+        )
     if mode == "legacy":
         raise RPCError("thread/items/list is not available for legacy history")
     turn_id = params.get("turnId")
     selected = [t for t in turns if not turn_id or t["id"] == turn_id]
     if turn_id and not selected:
         raise RPCError("turn not found")
-    date = [{"turnId": t["id"], "item": _native_item(r, thread), "startedAtMs": t.get("startedAt", 0) * 1000,
-             "completedAtMs": None} for t in selected for r in t["items"]]
+    date = [
+        {
+            "turnId": t["id"],
+            "item": _native_item(r, thread),
+            "startedAtMs": t.get("startedAt", 0) * 1000,
+            "completedAtMs": None,
+        }
+        for t in selected
+        for r in t["items"]
+    ]
     if params.get("sortDirection", "asc") == "desc":
         date.reverse()
     cursor = params.get("cursor")
@@ -475,11 +574,17 @@ def _answer_rpc(method, params, case, argv):
         anchor = next((i for i, e in enumerate(date) if e["item"]["id"] == cursor["itemId"]), None)
         if anchor is None:
             raise RPCError("cursor.itemId does not identify an item in the requested history scope")
-        params = dict(params, cursor=_cursor({"scope": "items:" + thread["id"] + ":" + str(turn_id),
-                                             "position": anchor + 1}))
+        params = dict(
+            params, cursor=_cursor({"scope": "items:" + thread["id"] + ":" + str(turn_id), "position": anchor + 1})
+        )
         return _page(date, params, "items:" + thread["id"] + ":" + str(turn_id), int(op.get("items_page", 25)))
-    return _page(date, params, "items:" + thread["id"] + ":" + str(turn_id), int(op.get("items_page", 25)),
-                   op.get("overlap_items", False))
+    return _page(
+        date,
+        params,
+        "items:" + thread["id"] + ":" + str(turn_id),
+        int(op.get("items_page", 25)),
+        op.get("overlap_items", False),
+    )
 
 
 def _app_server(argv):
@@ -514,6 +619,7 @@ def _app_server(argv):
 
 
 # --- entry point ------------------------------------------------------------------------------------------------------
+
 
 def _models(tool):
     """Model listing command, without quota, used by the `config` command when it checks the tool."""

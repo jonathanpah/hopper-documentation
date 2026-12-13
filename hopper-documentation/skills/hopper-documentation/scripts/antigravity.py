@@ -1,5 +1,6 @@
 """Antigravity adapter: reads `transcript_full.jsonl` from `transcriptPath` (C13), copies the messages and calls the
 headless `agy` writer, with stream-json input."""
+
 import json
 import re
 
@@ -7,20 +8,23 @@ import hopper_documentation as N
 
 MESSAGE_TYPES = ("USER_INPUT", "PLANNER_RESPONSE", "GENERIC")
 MARKERS_WITH_CONTENT = re.compile(
-    r"<(system[-_]reminder|timestamp|image_files|ADDITIONAL_METADATA|USER_SETTINGS_CHANGE)>.*?</\1>", re.S)
+    r"<(system[-_]reminder|timestamp|image_files|ADDITIONAL_METADATA|USER_SETTINGS_CHANGE)>.*?</\1>", re.S
+)
 MARKERS_WITHOUT_CONTENT = re.compile(r"</?(?:user_query|USER_REQUEST)>")
 # Input field of a shell call, like `run_command`.
 COMMAND_FIELD = "CommandLine"
 # Refusal text in a call's result. No real Antigravity refusal has been captured; the words come from the Codex text
 # (`aborted by user`).
-REFUSAL = re.compile(r"\b(?:rejected|declined|denied|aborted|canceled|cancelled)\b.{0,40}\buser\b"
-                    r"|\buser\b.{0,40}\b(?:rejected|declined|denied|aborted|canceled|cancelled)\b", re.I | re.S)
+REFUSAL = re.compile(
+    r"\b(?:rejected|declined|denied|aborted|canceled|cancelled)\b.{0,40}\buser\b"
+    r"|\buser\b.{0,40}\b(?:rejected|declined|denied|aborted|canceled|cancelled)\b",
+    re.I | re.S,
+)
 # Writer rules: no read, write, shell, MCP or network tool.
-WRITER_RULES = {"permissions": {"deny": ["read_file(*)", "write_file(*)", "command(*)", "mcp(*)",
-                                              "read_url(*)", "execute_url(*)"]}}
+WRITER_RULES = {
+    "permissions": {"deny": ["read_file(*)", "write_file(*)", "command(*)", "mcp(*)", "read_url(*)", "execute_url(*)"]}
+}
 SUCCESS = "SUCCESS"
-
-
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -121,9 +125,16 @@ def read(ident, position, state):
         # New lines without any known message type: the types have changed, and the position does not move forward
         # silently.
         raise N.UnrecognizedFormat()
-    return {"position": reader.position, "lines": reader.lines, "characters": c.characters, "images": c.images,
-            "requests": part_requests(records), "project": "", "reason": reader.warning(),
-            "extra": {"fingerprint": reader.fingerprint()}}
+    return {
+        "position": reader.position,
+        "lines": reader.lines,
+        "characters": c.characters,
+        "images": c.images,
+        "requests": part_requests(records),
+        "project": "",
+        "reason": reader.warning(),
+        "extra": {"fingerprint": reader.fingerprint()},
+    }
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -179,8 +190,15 @@ def copy_messages_list(records, ctx):
 
     def closes():
         if current.get("parts"):
-            messages.append({"author": ctx.author, "text": N.redact("\n\n".join(current["parts"])),
-                              "time": current["time"], "first": current["first"], "last": current["last"]})
+            messages.append(
+                {
+                    "author": ctx.author,
+                    "text": N.redact("\n\n".join(current["parts"])),
+                    "time": current["time"],
+                    "first": current["first"],
+                    "last": current["last"],
+                }
+            )
         current.clear()
 
     for r in records:
@@ -191,8 +209,15 @@ def copy_messages_list(records, ctx):
             if text:
                 # A USER_INPUT that becomes empty without the markers does not split the model's message.
                 closes()
-                messages.append({"author": N.T["authors"]["user"], "text": N.redact(text), "time": r["_hora"],
-                                  "first": r["_id"], "last": r["_id"]})
+                messages.append(
+                    {
+                        "author": N.T["authors"]["user"],
+                        "text": N.redact(text),
+                        "time": r["_hora"],
+                        "first": r["_id"],
+                        "last": r["_id"],
+                    }
+                )
         elif kind == "PLANNER_RESPONSE":
             content = line.get("content")
             parts = [content.strip()] if isinstance(content, str) and content.strip() else []
@@ -217,8 +242,22 @@ def writer_command(exe, model, _effort, instruction, schema, files, temporary):
     rules = f"{files}/agy-rules.json"
     with open(rules, "w", encoding="utf-8") as file:
         json.dump(WRITER_RULES, file, ensure_ascii=False)
-    return [exe, "-p", "", "--input-format", "stream-json", "--output-format", "stream-json", "--model", model,
-            "--json-schema", json.dumps(schema, ensure_ascii=False), "--settings", rules, "--sandbox"]
+    return [
+        exe,
+        "-p",
+        "",
+        "--input-format",
+        "stream-json",
+        "--output-format",
+        "stream-json",
+        "--model",
+        model,
+        "--json-schema",
+        json.dumps(schema, ensure_ascii=False),
+        "--settings",
+        rules,
+        "--sandbox",
+    ]
 
 
 def writer_environment(environment):
@@ -304,5 +343,4 @@ def parse_output(code, output, error, files, model):
         tokens = None
     # Without the `init` event, the requested model has no reported model; with it, the reported model counts, with its
     # tokens or with `None` when `usage` does not carry them.
-    return (response, {reported: tokens} if reported else {model: N.T["not_reported"]},
-            tool_attempts(events))
+    return (response, {reported: tokens} if reported else {model: N.T["not_reported"]}, tool_attempts(events))

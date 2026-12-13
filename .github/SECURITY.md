@@ -29,7 +29,7 @@ This repository contains, in English and Brazilian Portuguese, a skill, a progra
 The intended boundaries are:
 
 - The program reads the history of the conversation the hook received, after checking its identifier, and the current documents of the project folder. A request for another conversation reads only the history recorded for that code on the same machine and account.
-- The model that writes documents 3 to 7 is called without a window, without file read or write tools, plugins, hooks, skills, MCP servers or the project's instruction files. The known exception is the Grok voice tool, which Grok Build does not let the program turn off.
+- The model that writes documents 3 to 7 runs headless, without file read or write tools, plugins, hooks, skills, MCP servers or the project's instruction files. The known exception is the Grok voice tool, which Grok Build does not let the program turn off.
 - Secrets are masked before content is sent, written or reported. Masking covers common formats, not every possible secret.
 - The model's answer is validated before anything is written. The documents record history and do not grant permission to repeat operations.
 

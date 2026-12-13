@@ -1,6 +1,7 @@
-"""Executor tests for the Grok Build adapter. They check the 2 readers beyond the copy cases (the tool's context, the
+"""Unit tests for the Grok Build adapter. They check the 2 readers beyond the copy cases (the tool's context, the
 compaction summary, a rebuilt database, an old position, an image with only `[Image]`, a turn end with another
 error), the R28 times, the `grok -p` writer and the R17 reread during a run. Standard library only, Python 3.9."""
+
 import json
 import os
 import shutil
@@ -19,8 +20,14 @@ CONVERSATION = "5b1c2d3e-0000-4000-8000-00000000000a"
 
 
 def user(text, **extra):
-    return dict({"role": "user", "content": [{"type": "text", "text": text}],
-                 "providerOptions": {"cursor": {"requestId": "r"}}}, **extra)
+    return dict(
+        {
+            "role": "user",
+            "content": [{"type": "text", "text": text}],
+            "providerOptions": {"cursor": {"requestId": "r"}},
+        },
+        **extra,
+    )
 
 
 def assistant(*blocks):
@@ -33,7 +40,9 @@ def database(path, *values):
     conn.execute("CREATE TABLE IF NOT EXISTS cursorDiskKV (key TEXT UNIQUE ON CONFLICT REPLACE, value BLOB)")
     for n, value in enumerate(values):
         data = value if isinstance(value, bytes) else json.dumps(value, ensure_ascii=False).encode("utf-8")
-        conn.execute("INSERT INTO cursorDiskKV (key, value) VALUES (?, ?)", ("agentKv:blob:%d-%d" % (n, len(data)), data))
+        conn.execute(
+            "INSERT INTO cursorDiskKV (key, value) VALUES (?, ?)", ("agentKv:blob:%d-%d" % (n, len(data)), data)
+        )
     conn.commit()
     conn.close()
     return path
@@ -58,28 +67,56 @@ class Terminal(unittest.TestCase):
         """R25 and volume rule: the tool's context message and the compaction summary stay out of document 2 and of the
         turn count; binary blobs do not count as lines; the image and the `<image_files>` list of the same image
         become 1 fixed text; the reasoning stays out."""
-        context = {"role": "user", "content": "tool instructions",
-                    "providerOptions": {"cursor": {"requestContextCompleteness": {"rules": True}}}}
+        context = {
+            "role": "user",
+            "content": "tool instructions",
+            "providerOptions": {"cursor": {"requestContextCompleteness": {"rules": True}}},
+        }
         summary = user("[Previous conversation summary]\nsummary of the previous conversation")
-        real = {"role": "user", "providerOptions": {"cursor": {"requestId": "r1"}}, "content": [
-            {"type": "image", "image": {"hex": "00"}, "mimeType": "image/png"},
-            {"type": "text", "text": "<image_files>\nThe following images were provided:\n1. /tmp/a.png\n\nThese files "
-                                     "can be read.\n</image_files>"},
-            {"type": "text", "text": "<timestamp>now</timestamp>\n<user_query>\nHello\n</user_query>"}]}
-        response = assistant({"type": "reasoning", "text": "thinking"}, {"type": "text", "text": "Done."},
-                              {"type": "tool-call", "toolName": "Shell", "args": {"command": REQUEST, "description": "Run"}})
+        real = {
+            "role": "user",
+            "providerOptions": {"cursor": {"requestId": "r1"}},
+            "content": [
+                {"type": "image", "image": {"hex": "00"}, "mimeType": "image/png"},
+                {
+                    "type": "text",
+                    "text": "<image_files>\nThe following images were provided:\n1. /tmp/a.png\n\nThese files "
+                    "can be read.\n</image_files>",
+                },
+                {"type": "text", "text": "<timestamp>now</timestamp>\n<user_query>\nHello\n</user_query>"},
+            ],
+        }
+        response = assistant(
+            {"type": "reasoning", "text": "thinking"},
+            {"type": "text", "text": "Done."},
+            {"type": "tool-call", "toolName": "Shell", "args": {"command": REQUEST, "description": "Run"}},
+        )
         result = {"role": "tool", "content": [{"type": "tool-result", "toolName": "Shell", "result": "ok"}]}
-        database(self.path, {"role": "system", "content": "system"}, context, b"\x00\xffblob", summary, real,
-              response, b"\x01\x02", result)
+        database(
+            self.path,
+            {"role": "system", "content": "system"},
+            context,
+            b"\x00\xffblob",
+            summary,
+            real,
+            response,
+            b"\x01\x02",
+            result,
+        )
         reading = GROK.read(self.ident(), 0, {})
-        self.assertEqual((reading["lines"], reading["position"], reading["requests"], reading["reason"]),
-                         (6, 8, [""], ""))
+        self.assertEqual(
+            (reading["lines"], reading["position"], reading["requests"], reading["reason"]), (6, 8, [""], "")
+        )
         self.assertEqual((reading["time_from"], reading["time_to"]), (0, 8))
         ctx = Ctx("grok-build-terminal", self.path, {"read_times": [[8, "2026-12-09T10:00:00+00:00"]]})
         messages = GROK.copy_messages_list(GROK.copy_records(ctx), ctx)
-        self.assertEqual([(m["author"], m["text"], m["first"], m["last"], m["time"]) for m in messages], [
-            (N.T["authors"]["user"], "Hello\n\n" + N.T["image"], "5", "5", "2026-12-09T10:00:00+00:00"),
-            ("Grok", "Done.\n\n" + N.T["tool"] + "Shell · Run", "6", "6", "2026-12-09T10:00:00+00:00")])
+        self.assertEqual(
+            [(m["author"], m["text"], m["first"], m["last"], m["time"]) for m in messages],
+            [
+                (N.T["authors"]["user"], "Hello\n\n" + N.T["image"], "5", "5", "2026-12-09T10:00:00+00:00"),
+                ("Grok", "Done.\n\n" + N.T["tool"] + "Shell · Run", "6", "6", "2026-12-09T10:00:00+00:00"),
+            ],
+        )
         self.assertEqual(GROK.read(self.ident(), 8, {})["lines"], 0, "R13: the 2nd firing finds no new lines")
         database(self.path, b"\x03blob written on close")
         self.assertEqual(GROK.read(self.ident(), 8, {})["lines"], 0, "R13: blob written on close")
@@ -113,8 +150,12 @@ class Terminal(unittest.TestCase):
     def test_late_read_goes_to_reason(self):
         """R28 edge case: 2 user messages in the new part show that the hook of one turn did not run. A read that
         restarts from the beginning, with a rebuilt database, is not a lost turn."""
-        database(self.path, user("<user_query>\nA\n</user_query>"), assistant({"type": "text", "text": "B"}),
-              user("<user_query>\nC\n</user_query>"))
+        database(
+            self.path,
+            user("<user_query>\nA\n</user_query>"),
+            assistant({"type": "text", "text": "B"}),
+            user("<user_query>\nC\n</user_query>"),
+        )
         self.assertEqual(GROK.read(self.ident(), 0, {})["reason"], N.T["reason_late_read"])
         self.assertEqual(GROK.read(self.ident(), 2, {})["reason"], "")
         redone_one = GROK.read(self.ident(), 50, {})
@@ -155,15 +196,21 @@ class Terminal(unittest.TestCase):
     def test_check_with_locked_database_logs_error_and_joins_reasons(self):
         """A check with a locked database writes `error`, joins the lock reason to the configuration reasons and does
         not change the state."""
+
         class Locked:
             def read(self, ident, position, state):
                 raise N.HistoryBusy("database is locked")
+
         line = {"reason": "configuration reason", "date": N.iso(N.now())}
-        ident = {"conversation": "7a6b5c4d-0000-4000-8000-0000000000aa", "history": "", "project": str(self.folder),
-                 "surface": "grok-build-terminal", "cwd": ""}
+        ident = {
+            "conversation": "7a6b5c4d-0000-4000-8000-0000000000aa",
+            "history": "",
+            "project": str(self.folder),
+            "surface": "grok-build-terminal",
+            "cwd": "",
+        }
         N.process_lines(ident, Locked(), {}, line)
-        self.assertEqual((line["result"], line["reason"]),
-                         (N.V_ERROR, "configuration reason; " + N.T["reason_busy"]))
+        self.assertEqual((line["result"], line["reason"]), (N.V_ERROR, "configuration reason; " + N.T["reason_busy"]))
         self.assertEqual(N.read_state(ident["conversation"]).get("position"), None)
 
     def test_unknown_block_counts_as_text(self):
@@ -173,26 +220,47 @@ class Terminal(unittest.TestCase):
 
     def test_summary_after_markers_is_left_out(self):
         """R25: the compaction summary after `<timestamp>` or `<system_reminder>` in the same block stays out."""
-        for text in ("<timestamp>t</timestamp>\n[Previous conversation summary]\nresumo",
-                      "<system_reminder>r</system_reminder>\n\n[Previous conversation summary] resumo"):
+        for text in (
+            "<timestamp>t</timestamp>\n[Previous conversation summary]\nresumo",
+            "<system_reminder>r</system_reminder>\n\n[Previous conversation summary] resumo",
+        ):
             self.assertEqual(GROK.user_text([{"type": "text", "text": text}]), "")
 
     def test_refused_request_does_not_count(self):
         """C09: a request call whose result carries `isError` and the user's refusal does not count; one that failed for
         another reason counts."""
+
         def result(call, text):
-            return {"role": "tool", "content": [{"type": "tool-result", "toolCallId": call, "toolName": "Shell",
-                                                 "result": text}],
-                    "providerOptions": {"cursor": {"highLevelToolCallResult": {"isError": True, "output": {
-                        "error": {"errorMessage": text}}}}}}
-        database(self.path, user("<user_query>\nA\n</user_query>"),
-              assistant({"type": "tool-call", "toolCallId": "c1", "toolName": "Shell", "args": {"command": REQUEST}}),
-              result("c1", "Tool call rejected by user."),
-              assistant({"type": "tool-call", "toolCallId": "c2", "toolName": "Shell", "args": {"command": REQUEST}}),
-              result("c2", "python3: can't open file"),
-              assistant({"type": "tool-call", "toolCallId": "c3", "toolName": "Shell", "args": {"command": REQUEST}}),
-              {"role": "tool", "content": [{"type": "tool-result", "toolCallId": "c3", "toolName": "Shell",
-                                            "result": "Request recorded. (the call was not rejected by user)"}]})
+            return {
+                "role": "tool",
+                "content": [{"type": "tool-result", "toolCallId": call, "toolName": "Shell", "result": text}],
+                "providerOptions": {
+                    "cursor": {
+                        "highLevelToolCallResult": {"isError": True, "output": {"error": {"errorMessage": text}}}
+                    }
+                },
+            }
+
+        database(
+            self.path,
+            user("<user_query>\nA\n</user_query>"),
+            assistant({"type": "tool-call", "toolCallId": "c1", "toolName": "Shell", "args": {"command": REQUEST}}),
+            result("c1", "Tool call rejected by user."),
+            assistant({"type": "tool-call", "toolCallId": "c2", "toolName": "Shell", "args": {"command": REQUEST}}),
+            result("c2", "python3: can't open file"),
+            assistant({"type": "tool-call", "toolCallId": "c3", "toolName": "Shell", "args": {"command": REQUEST}}),
+            {
+                "role": "tool",
+                "content": [
+                    {
+                        "type": "tool-result",
+                        "toolCallId": "c3",
+                        "toolName": "Shell",
+                        "result": "Request recorded. (the call was not rejected by user)",
+                    }
+                ],
+            },
+        )
         self.assertEqual(GROK.read(self.ident(), 0, {})["requests"], ["", ""])
         self.assertEqual(GROK.read(self.ident(), 3, {})["requests"], ["", ""])
 
@@ -223,12 +291,17 @@ class Editor(unittest.TestCase):
         line = {"role": "user", "message": {"content": [{"type": "text", "text": "<user_query>\nOi\n</user_query>"}]}}
         self.write(line)
         without_database = GROK.read(self.ident(), 0, {})
-        self.assertEqual((without_database["characters"], without_database["position"]["database"]), (len(line["message"]["content"][0]["text"]), None))
+        self.assertEqual(
+            (without_database["characters"], without_database["position"]["database"]),
+            (len(line["message"]["content"][0]["text"]), None),
+        )
         self.database.parent.mkdir(parents=True)
         database(self.database, user("12345"), assistant({"type": "text", "text": "678"}))
         with_database = GROK.read(self.ident(), 0, {})
         end = self.jsonl.stat().st_size
-        self.assertEqual((with_database["characters"], with_database["position"]), (8, {"jsonl": end, "database": 2, "counted": end}))
+        self.assertEqual(
+            (with_database["characters"], with_database["position"]), (8, {"jsonl": end, "database": 2, "counted": end})
+        )
         self.write({"role": "assistant", "message": {"content": [{"type": "text", "text": "Resposta"}]}}, mode="a")
         database(self.database, assistant({"type": "text", "text": "abcd"}))
         next_one = GROK.read(self.ident(), with_database["position"], {})
@@ -242,13 +315,21 @@ class Editor(unittest.TestCase):
         database had ahead counts when it reaches the JSONL. A block of unknown type counts as text (R09)."""
         self.write({"role": "user", "message": {"content": [{"type": "text", "text": "Oi"}]}})
         first = GROK.read(self.ident(), 0, {})
-        self.assertEqual((first["characters"], first["position"]["database"], first["position"].get("read_from")),
-                         (2, None, "jsonl"))
+        self.assertEqual(
+            (first["characters"], first["position"]["database"], first["position"].get("read_from")), (2, None, "jsonl")
+        )
         self.write({"role": "assistant", "message": {"content": [{"type": "new", "text": "abc"}]}}, mode="a")
         self.database.parent.mkdir(parents=True)
-        database(self.database, user("12345"), assistant({"type": "text", "text": "678"}), assistant({"type": "text", "text": "abcd"}))
+        database(
+            self.database,
+            user("12345"),
+            assistant({"type": "text", "text": "678"}),
+            assistant({"type": "text", "text": "abcd"}),
+        )
         second = GROK.read(self.ident(), first["position"], {})
-        self.assertEqual((second["characters"], second["position"]["database"], second["position"]["read_from"]), (3, None, "jsonl"))
+        self.assertEqual(
+            (second["characters"], second["position"]["database"], second["position"]["read_from"]), (3, None, "jsonl")
+        )
         third = GROK.read(self.ident(), second["position"], {})
         self.assertEqual((third["lines"], third["characters"]), (0, 0))
         self.write({"role": "assistant", "message": {"content": [{"type": "text", "text": "abcd"}]}}, mode="a")
@@ -265,7 +346,12 @@ class Editor(unittest.TestCase):
         self.database.unlink()
         self.write({"role": "assistant", "message": {"content": [{"type": "text", "text": "bbbb"}]}}, mode="a")
         readings.append(GROK.read(self.ident(), readings[-1]["position"], {}))
-        database(self.database, user("a"), assistant({"type": "text", "text": "bbbb"}), assistant({"type": "text", "text": "ccccc"}))
+        database(
+            self.database,
+            user("a"),
+            assistant({"type": "text", "text": "bbbb"}),
+            assistant({"type": "text", "text": "ccccc"}),
+        )
         readings.append(GROK.read(self.ident(), readings[-1]["position"], {}))
         self.write({"role": "assistant", "message": {"content": [{"type": "text", "text": "ccccc"}]}}, mode="a")
         readings.append(GROK.read(self.ident(), readings[-1]["position"], {}))
@@ -323,7 +409,9 @@ class Editor(unittest.TestCase):
         lock.execute("PRAGMA locking_mode=EXCLUSIVE")
         lock.execute("BEGIN EXCLUSIVE")
         locked = GROK.read(self.ident(), 0, {})
-        self.assertEqual((locked["characters"], locked["position"]["database"], locked["position"].get("read_from")), (0, 0, None))
+        self.assertEqual(
+            (locked["characters"], locked["position"]["database"], locked["position"].get("read_from")), (0, 0, None)
+        )
         self.assertIn(N.T["reason_busy"], locked["reason"])
         lock.close()
         next_one = GROK.read(self.ident(), locked["position"], {})
@@ -336,15 +424,22 @@ class Editor(unittest.TestCase):
         self.database.parent.mkdir(parents=True)
         database(self.database, user("12345"))
         first = GROK.read(self.ident(), 0, {})
-        self.write({"role": "assistant", "message": {"content": [{"type": "tool_use", "name": "Shell",
-                                                                    "input": {"command": REQUEST}}]}}, mode="a")
+        self.write(
+            {
+                "role": "assistant",
+                "message": {"content": [{"type": "tool_use", "name": "Shell", "input": {"command": REQUEST}}]},
+            },
+            mode="a",
+        )
         database(self.database, assistant({"type": "text", "text": "678"}))
         lock = sqlite3.connect(str(self.database), isolation_level=None)
         lock.execute("PRAGMA locking_mode=EXCLUSIVE")
         lock.execute("BEGIN EXCLUSIVE")
         locked = GROK.read(self.ident(), first["position"], {})
-        self.assertEqual((locked["requests"], locked["lines"], locked["characters"], locked["position"]["database"]),
-                         ([""], 1, 0, first["position"]["database"]))
+        self.assertEqual(
+            (locked["requests"], locked["lines"], locked["characters"], locked["position"]["database"]),
+            ([""], 1, 0, first["position"]["database"]),
+        )
         self.assertEqual(locked["position"]["jsonl"], self.jsonl.stat().st_size)
         self.assertIn(N.T["reason_busy"], locked["reason"])
         lock.close()
@@ -367,19 +462,31 @@ class Editor(unittest.TestCase):
         """Grok Build copy rules: `[Image]` without `<image_files>` becomes the fixed attached-image text; `turn_ended`
         with another error does not become a message and closes Grok's message; an interruption by the user becomes 1
         Event message (R24)."""
-        self.write({"role": "user", "message": {"content": [{"type": "text", "text": "[Image]\n<user_query>\nVeja\n</user_query>"}]}},
-                   {"role": "assistant", "message": {"content": [{"type": "text", "text": "Um"}]}},
-                   {"type": "turn_ended", "status": "error", "error": "outro_erro"},
-                   {"role": "assistant", "message": {"content": [{"type": "tool_use", "name": "Glob", "input": {"glob_pattern": "*"}}]}},
-                   {"type": "turn_ended", "status": "error", "error": "composer_abort_controller_aborted"},
-                   {"type": "turn_ended", "status": "success"})
+        self.write(
+            {
+                "role": "user",
+                "message": {"content": [{"type": "text", "text": "[Image]\n<user_query>\nVeja\n</user_query>"}]},
+            },
+            {"role": "assistant", "message": {"content": [{"type": "text", "text": "Um"}]}},
+            {"type": "turn_ended", "status": "error", "error": "outro_erro"},
+            {
+                "role": "assistant",
+                "message": {"content": [{"type": "tool_use", "name": "Glob", "input": {"glob_pattern": "*"}}]},
+            },
+            {"type": "turn_ended", "status": "error", "error": "composer_abort_controller_aborted"},
+            {"type": "turn_ended", "status": "success"},
+        )
         ctx = Ctx("grok-build-editor", self.jsonl)
         messages = GROK.copy_messages_list(GROK.copy_records(ctx), ctx)
-        self.assertEqual([(m["author"], m["text"], m["first"], m["last"]) for m in messages], [
-            (N.T["authors"]["user"], "Veja\n\n" + N.T["image"], "L1", "L1"),
-            ("Grok", "Um", "L2", "L2"),
-            ("Grok", N.T["tool"] + "Glob", "L4", "L4"),
-            (N.T["authors"]["event"], N.T["interruption"], "L5", "L5")])
+        self.assertEqual(
+            [(m["author"], m["text"], m["first"], m["last"]) for m in messages],
+            [
+                (N.T["authors"]["user"], "Veja\n\n" + N.T["image"], "L1", "L1"),
+                ("Grok", "Um", "L2", "L2"),
+                ("Grok", N.T["tool"] + "Glob", "L4", "L4"),
+                (N.T["authors"]["event"], N.T["interruption"], "L5", "L5"),
+            ],
+        )
 
     def test_format_changed_mid_conversation(self):
         """C13: a 1st new record without the editor fields stops the read."""
@@ -397,37 +504,47 @@ class Time(unittest.TestCase):
         first = N.read_times({}, {"lines": 3, "time_from": 0, "time_to": 100}, "h1")
         self.assertEqual(first, [[100, "h1"]])
         state = {"read_times": first}
-        self.assertEqual(N.read_times(state, {"lines": 1, "time_from": 100, "time_to": 150}, "h2"),
-                         [[100, "h1"], [150, "h2"]])
+        self.assertEqual(
+            N.read_times(state, {"lines": 1, "time_from": 100, "time_to": 150}, "h2"), [[100, "h1"], [150, "h2"]]
+        )
         self.assertEqual(N.read_times(state, {"lines": 2, "time_from": 0, "time_to": 60}, "h3"), [[60, "h3"]])
         self.assertIsNone(N.read_times(state, {"lines": 0, "time_from": 100, "time_to": 100}, "h4"))
         self.assertIsNone(N.read_times(state, {"lines": 5}, "h5"))
-        self.assertEqual(N.read_changes(state, {"lines": 1, "time_from": 100, "time_to": 120,
-                                                        "extra": {"x": 1}}, "h6"),
-                         {"x": 1, "read_times": [[100, "h1"], [120, "h6"]]})
+        self.assertEqual(
+            N.read_changes(state, {"lines": 1, "time_from": 100, "time_to": 120, "extra": {"x": 1}}, "h6"),
+            {"x": 1, "read_times": [[100, "h1"], [120, "h6"]]},
+        )
 
     def test_each_line_time_from_the_check_that_read_it(self):
         """R28: a line gets the time of the 1st check that read it; a line no check read gets the copy time."""
         folder = Path(tempfile.mkdtemp(prefix="grok-hora-"))
         self.addCleanup(shutil.rmtree, str(folder), True)
         jsonl = folder / "c.jsonl"
-        lines = [json.dumps({"role": "user", "message": {"content": [{"type": "text", "text": t}]}}) + "\n"
-                  for t in ("um", "dois", "tres")]
+        lines = [
+            json.dumps({"role": "user", "message": {"content": [{"type": "text", "text": t}]}}) + "\n"
+            for t in ("um", "dois", "tres")
+        ]
         jsonl.write_text("".join(lines), encoding="utf-8")
         end1 = len(lines[0].encode("utf-8"))
         end2 = end1 + len(lines[1].encode("utf-8"))
-        ctx = Ctx("grok-build-editor", jsonl, {"read_times": [[end1, "2026-01-01T10:00:00+00:00"],
-                                                               [end2, "2026-01-01T11:00:00+00:00"]]})
+        ctx = Ctx(
+            "grok-build-editor",
+            jsonl,
+            {"read_times": [[end1, "2026-01-01T10:00:00+00:00"], [end2, "2026-01-01T11:00:00+00:00"]]},
+        )
         records = GROK.copy_records(ctx)
         self.assertEqual([(r["_id"], r["_hora"]) for r in records], [("L1", None), ("L2", None), ("L3", None)])
-        self.assertEqual([r["_hora_lida"] for r in records][:2], ["2026-01-01T10:00:00+00:00", "2026-01-01T11:00:00+00:00"])
+        self.assertEqual(
+            [r["_hora_lida"] for r in records][:2], ["2026-01-01T10:00:00+00:00", "2026-01-01T11:00:00+00:00"]
+        )
         self.assertTrue(records[2]["_hora_lida"].startswith(N.iso(N.now())[:10]))
         self.assertEqual(ctx.observations, [N.T["reason_copy_time"]], "R28: copy time without recording the fact")
         all_ones = Ctx("grok-build-editor", jsonl, {"read_times": [[end2 + 100, "2026-01-01T10:00:00+00:00"]]})
         GROK.copy_records(all_ones)
         self.assertEqual(all_ones.observations, [], "R28: fact recorded with all lines read")
-        sqlite = database(folder / "session.sqlite", user("<user_query>\nA\n</user_query>"),
-                       assistant({"type": "text", "text": "B"}))
+        sqlite = database(
+            folder / "session.sqlite", user("<user_query>\nA\n</user_query>"), assistant({"type": "text", "text": "B"})
+        )
         terminal = Ctx("grok-build-terminal", sqlite, {"read_times": [[1, "2026-01-01T10:00:00+00:00"]]})
         times = [r["_hora_lida"] for r in GROK.copy_records(terminal)]
         self.assertEqual(times[0], "2026-01-01T10:00:00+00:00")
@@ -440,32 +557,62 @@ class Writer(unittest.TestCase):
         """C10: the options and the 2 lists of `p2d-final`, the 6 variables and the input with the instruction, the
         schema and the final sentence."""
         argv = GROK.writer_command("/bin/grok", "grok-4.6", "high", "instruction", {"type": "object"}, "/a", "/t")
-        self.assertEqual(argv[:12], ["/bin/grok", "-p", "-m", "grok-4.6", "--effort", "high", "--disable-web-search",
-                                     "--no-subagents", "--output-format", "json", "--tools", ""])
+        self.assertEqual(
+            argv[:12],
+            [
+                "/bin/grok",
+                "-p",
+                "-m",
+                "grok-4.6",
+                "--effort",
+                "high",
+                "--disable-web-search",
+                "--no-subagents",
+                "--output-format",
+                "json",
+                "--tools",
+                "",
+            ],
+        )
         self.assertEqual(argv[-2:], ["--permission-mode", "dontAsk"])
         self.assertIn("SendToCall", argv[argv.index("--disallowed-tools") + 1].split(","))
         self.assertEqual(len(argv[argv.index("--disallowed-tools") + 3].split(",")), 15)
         environment = GROK.writer_environment({"PATH": "/bin", "GROK_VOICE_MODE": "1"})
         self.assertEqual([environment[v] for v in GROK.DISABLED_VARIABLES], ["0"] * 6)
         hook_input = GROK.full_input("<new_segment>x</new_segment>", "instruction", {"type": "object"})
-        self.assertTrue(hook_input.startswith("<instruction>instruction</instruction>\n\n<schema>{\"type\": \"object\"}</schema>"))
+        self.assertTrue(
+            hook_input.startswith('<instruction>instruction</instruction>\n\n<schema>{"type": "object"}</schema>')
+        )
         self.assertTrue(hook_input.endswith("\n\n" + N.T["respond"]))
 
     def test_grok_output(self):
         """R30: the object that opens `result` counts, with stray closing braces or brackets after it; prose, other
         text, an error in the envelope or a nonzero exit code fail with the reason; the models come from
         `modelUsage`, and the attempts are empty."""
+
         def envelope(text, **extra):
-            return json.dumps(dict({"type": "result", "is_error": False, "result": text,
-                                    "modelUsage": {"grok-4.6": {"outputTokens": 7}}}, **extra))
+            return json.dumps(
+                dict(
+                    {
+                        "type": "result",
+                        "is_error": False,
+                        "result": text,
+                        "modelUsage": {"grok-4.6": {"outputTokens": 7}},
+                    },
+                    **extra,
+                )
+            )
+
         response, models, attempts = GROK.parse_output(0, envelope('  {"a": 1}\n}\n] '), "", "", "grok-4.6")
         self.assertEqual((response, models, attempts), ({"a": 1}, {"grok-4.6": 7}, ""))
         for text in ('Here is {"a": 1}', '{"a": 1}\nPronto.', "[1]", "", '{"a": '):
             with self.assertRaises(N.Failure):
                 GROK.parse_output(0, envelope(text), "", "", "grok-4.6")
         # A raw U+2028 inside a JSON string does not split the envelope, even with another line before it.
-        raw_text = "aviso\n" + json.dumps({"type": "result", "result": '{"a": "x\u2028y"}',
-                                      "modelUsage": {"grok-4.6": {"outputTokens": 7}}}, ensure_ascii=False)
+        raw_text = "aviso\n" + json.dumps(
+            {"type": "result", "result": '{"a": "x\u2028y"}', "modelUsage": {"grok-4.6": {"outputTokens": 7}}},
+            ensure_ascii=False,
+        )
         self.assertEqual(GROK.parse_output(0, raw_text, "", "", "grok-4.6")[0], {"a": "x\u2028y"})
         unused = json.dumps({"type": "result", "result": '{"a": 1}'})
         self.assertEqual(GROK.parse_output(0, unused, "", "", "grok-4.6")[1], {"grok-4.6": N.T["not_reported"]})
@@ -480,7 +627,7 @@ class Writer(unittest.TestCase):
 
 # Simulated Grok writer: on the 1st call, it writes 1 new message to the history with another request from the same
 # conversation, like an answer that arrives during the run (R17).
-WRITER = r'''#!/usr/bin/env python3
+WRITER = r"""#!/usr/bin/env python3
 import json, os, sqlite3, sys, time
 sys.stdin.read()
 calls = os.environ["WRITER_CALLS"]
@@ -501,7 +648,7 @@ response = {"nothing_relevant": True, "summary": "No new content", "simplified_c
             "changes": [], "handoff": handoff}
 print(json.dumps({"type": "result", "is_error": False, "result": json.dumps(response),
                   "modelUsage": {"grok-4.6": {"outputTokens": 3}}}))
-'''
+"""
 
 
 class NewReadDuring(unittest.TestCase):
@@ -516,33 +663,63 @@ class NewReadDuring(unittest.TestCase):
         (data / "config.json").write_text(json.dumps({"language": LANGUAGE}), encoding="utf-8")
         history = home / ".grok" / "agent-host" / "sessions" / CONVERSATION / "session.sqlite"
         history.parent.mkdir(parents=True)
-        database(history, user("<user_query>\nRun the request\n</user_query>"),
-              assistant({"type": "tool-call", "toolName": "Shell", "args": {"command": REQUEST}}),
-              assistant({"type": "text", "text": "Request recorded."}))
+        database(
+            history,
+            user("<user_query>\nRun the request\n</user_query>"),
+            assistant({"type": "tool-call", "toolName": "Shell", "args": {"command": REQUEST}}),
+            assistant({"type": "text", "text": "Request recorded."}),
+        )
         writer = bin_ / "grok"
         writer.write_text(WRITER, encoding="utf-8")
         writer.chmod(0o755)
         hook_input = json.loads((CASES / "hook-inputs" / "grok-build-terminal.json").read_text(encoding="utf-8"))
-        hook_input = {k: (v.replace("{conversation}", CONVERSATION).replace("{project}", str(project)).replace("{home}", str(home))
-                       if isinstance(v, str) else v) for k, v in hook_input.items()}
+        hook_input = {
+            k: (
+                v.replace("{conversation}", CONVERSATION)
+                .replace("{project}", str(project))
+                .replace("{home}", str(home))
+                if isinstance(v, str)
+                else v
+            )
+            for k, v in hook_input.items()
+        }
         file = root / "input.json"
         file.write_text(json.dumps(hook_input), encoding="utf-8")
-        env = {"PATH": str(bin_) + os.pathsep + "/usr/bin:/bin", "HOME": str(home), "TZ": "UTC",
-               "HOPPER_DOCUMENTATION_DATA": str(data), "HOPPER_DOCUMENTATION_TIME_SCALE": "0",
-               "HOPPER_DOCUMENTATION_PACKAGE": str(PACKAGE),
-               "PYTHONDONTWRITEBYTECODE": "1", "WRITER_CALLS": str(root / "calls.txt"),
-               "WRITER_DATABASE": str(history), "WRITER_REQUEST": REQUEST, "WRITER_CODE": CONVERSATION[:8]}
-        r = subprocess.run([sys.executable, str(HARNESS), "check", "--input", str(file)], text=True,
-                           capture_output=True, env=env, cwd=str(project), timeout=120)
+        env = {
+            "PATH": str(bin_) + os.pathsep + "/usr/bin:/bin",
+            "HOME": str(home),
+            "TZ": "UTC",
+            "HOPPER_DOCUMENTATION_DATA": str(data),
+            "HOPPER_DOCUMENTATION_TIME_SCALE": "0",
+            "HOPPER_DOCUMENTATION_PACKAGE": str(PACKAGE),
+            "PYTHONDONTWRITEBYTECODE": "1",
+            "WRITER_CALLS": str(root / "calls.txt"),
+            "WRITER_DATABASE": str(history),
+            "WRITER_REQUEST": REQUEST,
+            "WRITER_CODE": CONVERSATION[:8],
+        }
+        r = subprocess.run(
+            [sys.executable, str(HARNESS), "check", "--input", str(file)],
+            text=True,
+            capture_output=True,
+            env=env,
+            cwd=str(project),
+            timeout=120,
+        )
         self.assertEqual((r.returncode, r.stdout), (0, ""), r.stderr)
         self.assertEqual(len((root / "calls.txt").read_text().splitlines()), 2, "R17: 2nd run from the new request")
         line = [json.loads(l) for l in (data / "checks.jsonl").read_text(encoding="utf-8").splitlines()][-1]
-        state = json.loads((data / "conversations" / ("grok-build-terminal-%s.json" % CONVERSATION)).read_text(encoding="utf-8"))
+        state = json.loads(
+            (data / "conversations" / ("grok-build-terminal-%s.json" % CONVERSATION)).read_text(encoding="utf-8")
+        )
         self.assertEqual(state["position"], 4)
         self.assertEqual([h[0] for h in state["read_times"]], [3, 4])
         self.assertEqual(state["read_times"][0][1], line["date"])
-        self.assertGreater(N.parse_date(state["read_times"][1][1]), N.parse_date(line["date"]),
-                           "R28: the line written during the run got the time of the start of the check")
+        self.assertGreater(
+            N.parse_date(state["read_times"][1][1]),
+            N.parse_date(line["date"]),
+            "R28: the line written during the run got the time of the start of the check",
+        )
 
 
 if __name__ == "__main__":

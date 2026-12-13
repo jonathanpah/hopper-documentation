@@ -3,6 +3,7 @@
 The evaluator decides whether a run's history has a call to one of the skill's commands (C09 and C34) and which
 answer is the final one. These tests give it small hand-written histories, each with the expected result written by
 hand, and never run the plugin's program."""
+
 import contextlib
 import io
 import argparse
@@ -26,8 +27,10 @@ CALL = "python3 %s request" % PROGRAM
 
 
 def claude(command):
-    return {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Bash",
-                                                          "input": {"command": command}}]}}
+    return {
+        "type": "assistant",
+        "message": {"content": [{"type": "tool_use", "name": "Bash", "input": {"command": command}}]},
+    }
 
 
 def codex(payload):
@@ -66,21 +69,35 @@ class Evals(unittest.TestCase):
     def test_C09_command_forms(self):
         """C09: the command is read the way the shell reads it, with variables, `env`, escapes, quotes, `-lc` and
         argument lists. A quoted mention, a search and another program do not count."""
-        yes_cases = [CALL, "env " + CALL, "python3 /Meu\\ Drive/hopper_documentation.py request",
-               'cd /p && python3 "/a b/hopper_documentation.py" request --conversation abc12345',
-               "A=1 python3.12 -B %s request" % PROGRAM, "bash -lc '%s'" % CALL, "x=$(%s)" % CALL,
-               "echo before\n" + CALL, "python3 %s \\\n  request" % PROGRAM,
-               "cat <<'EOF' > nota.txt\ntexto\nEOF\n" + CALL]
+        yes_cases = [
+            CALL,
+            "env " + CALL,
+            "python3 /Meu\\ Drive/hopper_documentation.py request",
+            'cd /p && python3 "/a b/hopper_documentation.py" request --conversation abc12345',
+            "A=1 python3.12 -B %s request" % PROGRAM,
+            "bash -lc '%s'" % CALL,
+            "x=$(%s)" % CALL,
+            "echo before\n" + CALL,
+            "python3 %s \\\n  request" % PROGRAM,
+            "cat <<'EOF' > nota.txt\ntexto\nEOF\n" + CALL,
+        ]
         for command in yes_cases:
             self.assertEqual(self.calls(claude(command))["request"], 1, command)
-        no_cases = ['echo "exemplo; %s"' % CALL, "grep -n 'hopper_documentation.py request' SKILL.md",
-               "python3 /x/outro_hopper_documentation.py request", CALL + "s", 'python3 "%s request' % PROGRAM,
-               "python3 %s resume" % PROGRAM, "cat <<'EOF' > guia.md\n%s\nEOF" % CALL]
+        no_cases = [
+            'echo "exemplo; %s"' % CALL,
+            "grep -n 'hopper_documentation.py request' SKILL.md",
+            "python3 /x/outro_hopper_documentation.py request",
+            CALL + "s",
+            'python3 "%s request' % PROGRAM,
+            "python3 %s resume" % PROGRAM,
+            "cat <<'EOF' > guia.md\n%s\nEOF" % CALL,
+        ]
         for command in no_cases:
             self.assertEqual(self.calls(claude(command))["request"], 0, command)
         self.assertEqual(self.calls(claude("python3 %s resume" % PROGRAM))["resume"], 1)
-        listing = codex({"type": "function_call", "name": "exec_command",
-                       "arguments": json.dumps({"cmd": ["bash", "-lc", CALL]})})
+        listing = codex(
+            {"type": "function_call", "name": "exec_command", "arguments": json.dumps({"cmd": ["bash", "-lc", CALL]})}
+        )
         self.assertEqual(self.calls(listing)["request"], 1)
         agy = {"type": "PLANNER_RESPONSE", "tool_calls": [{"name": "run_command", "args": {"CommandLine": CALL}}]}
         self.assertEqual(self.calls(agy)["request"], 1)
@@ -94,15 +111,19 @@ class Evals(unittest.TestCase):
         root = Path(tempfile.mkdtemp(prefix="c09-")).resolve()
         self.addCleanup(shutil.rmtree, str(root), True)
         record = root / "observed"
-        code = ("import json, sys\nwith open(%r, 'a') as f:\n    f.write(json.dumps(sys.argv[1:]) + '\\n')\n"
-                  % str(record))
+        code = "import json, sys\nwith open(%r, 'a') as f:\n    f.write(json.dumps(sys.argv[1:]) + '\\n')\n" % str(
+            record
+        )
         (root / "com espaco").mkdir()
         without_space, with_space = root / "hopper_documentation.py", root / "com espaco" / "hopper_documentation.py"
         for program in (without_space, with_space):
             program.write_text(code, encoding="utf-8")
         swaps = (("{E}", str(with_space).replace(" ", "\\ ")), ("{Q}", str(with_space)), ("{P}", str(without_space)))
-        environment = {"HOME": str(root), "PATH": os.path.dirname(sys.executable) + ":/bin:/usr/bin",
-                    "PYTHONDONTWRITEBYTECODE": "1"}
+        environment = {
+            "HOME": str(root),
+            "PATH": os.path.dirname(sys.executable) + ":/bin:/usr/bin",
+            "PYTHONDONTWRITEBYTECODE": "1",
+        }
         cases = json.loads((CASES / "commands" / "commands.json").read_text(encoding="utf-8"))
         self.assertGreaterEqual(len(cases), 80)
         for case in cases:
@@ -112,16 +133,22 @@ class Evals(unittest.TestCase):
                 folder = Path(tempfile.mkdtemp(dir=str(root)))
                 command = case.get("argv") or case["command"]
                 for mark, value in swaps:
-                    command = [p.replace(mark, value) for p in command] if isinstance(command, list) \
+                    command = (
+                        [p.replace(mark, value) for p in command]
+                        if isinstance(command, list)
                         else command.replace(mark, value)
-                arguments = command if isinstance(command, list) else ["/bin/bash", "--noprofile", "--norc", "-c", command]
+                    )
+                arguments = (
+                    command if isinstance(command, list) else ["/bin/bash", "--noprofile", "--norc", "-c", command]
+                )
                 subprocess.run(arguments, cwd=str(folder), env=environment, capture_output=True, timeout=60)
                 real = witness_request(record)
                 self.assertEqual(real, case["request"], "the cases file disagrees with the bash run")
                 # The evaluator counts the command call, including one that the program refuses because of its
                 # arguments.
-                called = record.exists() and any(json.loads(line)[:1] == ["request"]
-                                                   for line in record.read_text(encoding="utf-8").splitlines())
+                called = record.exists() and any(
+                    json.loads(line)[:1] == ["request"] for line in record.read_text(encoding="utf-8").splitlines()
+                )
                 self.assertIs(bool(evals.calls_the_command(command, "request")), called)
 
     def test_C27_only_the_ai_call_counts(self):
@@ -137,8 +164,9 @@ class Evals(unittest.TestCase):
         self.assertEqual(self.calls(codex({"type": "custom_tool_call", "name": "exec", "input": code}))["request"], 1)
         js = codex({"type": "function_call", "name": "js", "arguments": json.dumps({"code": code})})
         self.assertEqual(self.calls(js)["request"], 1)
-        comment = codex({"type": "function_call", "name": "js",
-                            "arguments": json.dumps({"code": "// %s\nconsole.log(1)" % CALL})})
+        comment = codex(
+            {"type": "function_call", "name": "js", "arguments": json.dumps({"code": "// %s\nconsole.log(1)" % CALL})}
+        )
         self.assertEqual(self.calls(comment)["request"], 0)
         # Only the call event counts: a comment, the session metadata and a subagent chain do not.
         self.assertEqual(self.calls({"type": "comment", "input": {"cmd": CALL}})["request"], 0)
@@ -147,32 +175,46 @@ class Evals(unittest.TestCase):
         # A call block inside a result, a comment, metadata or a `tool` role message is not a call by the AI; the same
         # block in an AI message is.
         block = {"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": CALL}}
-        for event in ({"type": "tool_result", "content": [block]}, {"type": "comment", "content": [block]},
-                       {"type": "session_meta", "payload": block}, {"role": "tool", "content": [block]},
-                       {"type": "function_call_output", "output": [block]}):
+        for event in (
+            {"type": "tool_result", "content": [block]},
+            {"type": "comment", "content": [block]},
+            {"type": "session_meta", "payload": block},
+            {"role": "tool", "content": [block]},
+            {"type": "function_call_output", "output": [block]},
+        ):
             self.assertEqual(self.calls(event)["request"], 0, event)
         self.assertEqual(self.calls({"type": "assistant", "message": {"content": [block]}})["request"], 1)
         # In Codex code, a division slash before a comment does not make the example in the comment count.
-        division = codex({"type": "custom_tool_call", "name": "exec",
-                         "input": 'const t={in:8}; const m=t.in / 2; // await tools.exec_command({cmd:"%s"});' % CALL})
+        division = codex(
+            {
+                "type": "custom_tool_call",
+                "name": "exec",
+                "input": 'const t={in:8}; const m=t.in / 2; // await tools.exec_command({cmd:"%s"});' % CALL,
+            }
+        )
         self.assertEqual(self.calls(division)["request"], 0)
         # In Codex code, the key may be quoted; the key inside a comment or another string does not count.
-        for js_code, expected in (('await tools.exec_command({"cmd":"%s"})' % CALL, 1),
-                                    ("await tools.exec_command({command: `%s`})" % CALL, 1),
-                                    ('// exemplo {cmd: "%s"}\nconsole.log(1)' % CALL, 0),
-                                    ("const exemplo = 'cmd: \"%s\"';" % CALL, 0),
-                                    ('/* {cmd:"%s"} */ f()' % CALL, 0)):
+        for js_code, expected in (
+            ('await tools.exec_command({"cmd":"%s"})' % CALL, 1),
+            ("await tools.exec_command({command: `%s`})" % CALL, 1),
+            ('// exemplo {cmd: "%s"}\nconsole.log(1)' % CALL, 0),
+            ("const exemplo = 'cmd: \"%s\"';" % CALL, 0),
+            ('/* {cmd:"%s"} */ f()' % CALL, 0),
+        ):
             call = codex({"type": "custom_tool_call", "name": "exec", "input": js_code})
             self.assertEqual(self.calls(call)["request"], expected, js_code)
 
     def test_C27_final_response_is_the_last_one(self):
         """C27: the last answer in the output is the final one. Command output and output that is not JSON follow the
         same rule, and an item inside a result or a `tool` role message is not an answer."""
+
         def message(text):
             return json.dumps({"type": "item.completed", "item": {"type": "agent_message", "text": text}})
+
         self.assertEqual(evals.output_texts(message("intermediate") + "\n" + message("final")), "final")
-        command = json.dumps({"type": "item.completed", "item": {"type": "command_execution",
-                                                                 "aggregated_output": "expected text"}})
+        command = json.dumps(
+            {"type": "item.completed", "item": {"type": "command_execution", "aggregated_output": "expected text"}}
+        )
         self.assertEqual(evals.output_texts(command + "\n" + message("final")), "final")
         self.assertEqual(evals.output_texts(json.dumps({"result": "response"})), "response")
         self.assertEqual(evals.output_texts(json.dumps({"type": "result", "result": "final"})), "final")
@@ -215,10 +257,14 @@ class Evals(unittest.TestCase):
                 self.assertFalse(destination.exists())
         # Control: an output in an ordinary folder under `--folder` passes both checks.
         error = io.StringIO()
-        with contextlib.redirect_stderr(error), mock.patch.object(evals, "run_case") as case, \
-                mock.patch.object(evals.shutil, "which", return_value=None):
+        with (
+            contextlib.redirect_stderr(error),
+            mock.patch.object(evals, "run_case") as case,
+            mock.patch.object(evals.shutil, "which", return_value=None),
+        ):
             evals.main(["--folder", str(self.folder), "--output", str(self.folder / "saida-comum")])
         self.assertNotIn("--output", error.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

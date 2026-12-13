@@ -1,6 +1,7 @@
 """Regression tests for the fixes in 3.3.0, in-process, with the Claude Code copy case and the writer replaced by a
 function. Some fixes are covered by the acceptance tests instead, and fixes completed in later versions are tested in
 `test_regressions_3_3_1.py` and the files after it. Standard library only, Python 3.9."""
+
 import errno
 import io
 import json
@@ -26,20 +27,44 @@ INFO = {"models": {"claude-sonnet-5-5": 10}, "executable": "simulated", "attempt
 
 def neutral():
     """A valid response without new content, in the test language."""
-    return {"nothing_relevant": True, "summary": "No new content", "simplified_conversation": "", "new_items": [],
-            "changes": [], "handoff": {k: "No change." for k in N.HANDOFF_SCHEMA}}
+    return {
+        "nothing_relevant": True,
+        "summary": "No new content",
+        "simplified_conversation": "",
+        "new_items": [],
+        "changes": [],
+        "handoff": {k: "No change." for k in N.HANDOFF_SCHEMA},
+    }
 
 
 def record(uuid, text, timestamp="2026-03-14T15:20:00.000Z", kind="user", session=CONVERSATION, **extra):
     content = text if kind == "user" else [{"type": "text", "text": text}]
-    return dict({"type": kind, "uuid": uuid, "sessionId": session, "timestamp": timestamp,
-                 "message": {"role": kind, "content": content}}, **extra)
+    return dict(
+        {
+            "type": kind,
+            "uuid": uuid,
+            "sessionId": session,
+            "timestamp": timestamp,
+            "message": {"role": kind, "content": content},
+        },
+        **extra,
+    )
 
 
 def request(uuid, command='python3 "%s" request' % PROGRAM, **extra):
-    return dict({"type": "assistant", "uuid": uuid, "sessionId": CONVERSATION, "timestamp": "2026-03-14T15:21:00.000Z",
-                 "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "t-" + uuid, "name": "Bash",
-                                                               "input": {"command": command}}]}}, **extra)
+    return dict(
+        {
+            "type": "assistant",
+            "uuid": uuid,
+            "sessionId": CONVERSATION,
+            "timestamp": "2026-03-14T15:21:00.000Z",
+            "message": {
+                "role": "assistant",
+                "content": [{"type": "tool_use", "id": "t-" + uuid, "name": "Bash", "input": {"command": command}}],
+            },
+        },
+        **extra,
+    )
 
 
 class Scene:
@@ -68,8 +93,12 @@ class Scene:
         return self.project / N.DOC_FOLDER
 
     def hook_input(self, **extra):
-        value = {"session_id": CONVERSATION, "transcript_path": str(self.history), "cwd": str(self.project),
-                 "hook_event_name": "Stop"}
+        value = {
+            "session_id": CONVERSATION,
+            "transcript_path": str(self.history),
+            "cwd": str(self.project),
+            "hook_event_name": "Stop",
+        }
         value.update(extra)
         file = self.root / ("input-%d.json" % time.time_ns())
         file.write_text(json.dumps(value), encoding="utf-8")
@@ -98,20 +127,30 @@ class Scene:
 
 def writer(*responses):
     queue = list(responses)
-    return mock.patch.object(N, "call_writer", side_effect=lambda ctx, hook_input: (queue.pop(0) if queue else neutral(), INFO))
+    return mock.patch.object(
+        N, "call_writer", side_effect=lambda ctx, hook_input: (queue.pop(0) if queue else neutral(), INFO)
+    )
 
 
 class Request(unittest.TestCase):
     def test_quoted_command_is_not_a_request(self):
         """C09: only a call that runs the program is a request; a quote in `echo`, in a search or in text is not."""
-        valid_items = ['python3 "%s" request' % PROGRAM, "cd /x && python3 %s request" % PROGRAM,
-                   "bash -lc 'python3 \"%s\" request'" % PROGRAM, '"%s" request' % PROGRAM,
-                   'text(await tools.exec_command({cmd:`python3 "%s" request --conversation abc12345`}))' % PROGRAM,
-                   'python3 "/Users/user/Meu Drive/s/hopper_documentation.py" request']
+        valid_items = [
+            'python3 "%s" request' % PROGRAM,
+            "cd /x && python3 %s request" % PROGRAM,
+            "bash -lc 'python3 \"%s\" request'" % PROGRAM,
+            '"%s" request' % PROGRAM,
+            'text(await tools.exec_command({cmd:`python3 "%s" request --conversation abc12345`}))' % PROGRAM,
+            'python3 "/Users/user/Meu Drive/s/hopper_documentation.py" request',
+        ]
         for command in valid_items:
             self.assertIsNotNone(N.request_code(command), command)
-        for command in ('echo "exemplo hopper_documentation.py request"', 'echo "python3 %s request"' % PROGRAM,
-                        'grep -n "hopper_documentation.py request" x', 'python3 "%s" requests' % PROGRAM):
+        for command in (
+            'echo "exemplo hopper_documentation.py request"',
+            'echo "python3 %s request"' % PROGRAM,
+            'grep -n "hopper_documentation.py request" x',
+            'python3 "%s" requests' % PROGRAM,
+        ):
             self.assertIsNone(N.request_code(command), command)
 
     def test_subagent_chain_is_not_a_request(self):
@@ -125,8 +164,10 @@ class Request(unittest.TestCase):
         scene = Scene(self)
         scene.check()
         scene.append(request("p1"))
-        with mock.patch.object(N, "decide_and_run", side_effect=KeyboardInterrupt), \
-                self.assertRaises(KeyboardInterrupt):
+        with (
+            mock.patch.object(N, "decide_and_run", side_effect=KeyboardInterrupt),
+            self.assertRaises(KeyboardInterrupt),
+        ):
             scene.check()
         self.assertEqual(scene.state()["requests_pending"], [[N.call_identifier("t-p1"), ""]])
         with writer():
@@ -148,6 +189,7 @@ class Request(unittest.TestCase):
                 N.check(str(scene.hook_input()), another)
                 concurrent.append(another["result"])
             return original(state, triggering, config, copy_only, **kw)
+
         with mock.patch.object(N, "do_run", side_effect=during), writer():
             line = scene.check()
         self.assertEqual(concurrent, [N.V_IN_PROGRESS])
@@ -172,8 +214,13 @@ class Volume(unittest.TestCase):
         scene.check()
 
         def message_arrives(ctx, hook_input):
-            N.write_state(CONVERSATION, lambda current: {"pending_tokens": (current.get("pending_tokens") or 0) + 17}, "claude-code")
+            N.write_state(
+                CONVERSATION,
+                lambda current: {"pending_tokens": (current.get("pending_tokens") or 0) + 17},
+                "claude-code",
+            )
             return neutral(), INFO
+
         scene.append(record("n1", "New message."))
         with mock.patch.object(N, "call_writer", side_effect=message_arrives):
             self.assertEqual(N.do_run(scene.state(), "request", scene.config), "")
@@ -220,8 +267,11 @@ class Folders(unittest.TestCase):
     def test_third_collision_uses_whole_identifier(self):
         scene = Scene(self)
         codes = []
-        for conversation in ("3f9c2a71-aa11-4111-aaaa-123456789012", "3f9c2a71-bb22-4222-bbbb-123456789012",
-                         "3f9c2a71-bb22-4333-cccc-123456789012"):
+        for conversation in (
+            "3f9c2a71-aa11-4111-aaaa-123456789012",
+            "3f9c2a71-bb22-4222-bbbb-123456789012",
+            "3f9c2a71-bb22-4333-cccc-123456789012",
+        ):
             code, _ = N.compute_code(conversation, scene.doc)
             N.write_state(conversation, {"code": code, "project": str(scene.project), "surface": "claude-code"})
             codes.append(code)
@@ -229,10 +279,17 @@ class Folders(unittest.TestCase):
 
     def test_quoted_header_does_not_move_anchor(self):
         scene = Scene(self)
-        fake = "Exemplo\n## M2-%s · 2099-01-01 00:00 +00:00 · Usuário\n<!-- registros: falso falso -->\n\nCitação" % CODE
-        scene.history.write_text("\n".join(json.dumps(r) for r in (
-            record("a", fake, "2026-01-01T01:10:00Z"), record("b", "Real", "2026-01-01T01:11:00Z"))) + "\n",
-            encoding="utf-8")
+        fake = (
+            "Exemplo\n## M2-%s · 2099-01-01 00:00 +00:00 · Usuário\n<!-- registros: falso falso -->\n\nCitação" % CODE
+        )
+        scene.history.write_text(
+            "\n".join(
+                json.dumps(r)
+                for r in (record("a", fake, "2026-01-01T01:10:00Z"), record("b", "Real", "2026-01-01T01:11:00Z"))
+            )
+            + "\n",
+            encoding="utf-8",
+        )
         scene.check()
         messages = N.Document2(scene.folder() / N.T["d2"]).messages()
         self.assertEqual([(m["n"], m["last"]) for m in messages], [(1, "a"), (2, "b")])
@@ -260,8 +317,15 @@ class Validation(unittest.TestCase):
         self.assertTrue(N.allowed_status("D", D[1] + "D2-abcd1234"))
         self.assertTrue(N.allowed_status("PD", N.T["statuses"]["PD"][1] + "M3-abcd1234 (feito)"))
         m = {"M1-abcd1234"}
-        item = {"ref": "N1", "kind": "D", "text": "x", "source": ["N1"], "status": D[0], "recommendation": "",
-                "depends_on": ""}
+        item = {
+            "ref": "N1",
+            "kind": "D",
+            "text": "x",
+            "source": ["N1"],
+            "status": D[0],
+            "recommendation": "",
+            "depends_on": "",
+        }
         response = dict(neutral(), new_items=[item])
         with self.assertRaises(N.FixableResponse):
             N.validate_response(response, m, set(), m)
@@ -270,8 +334,9 @@ class Validation(unittest.TestCase):
         with self.assertRaises(N.FixableResponse):
             N.validate_response(dict(response, summary="M999-abcd1234"), m, set(), m)
         with self.assertRaises(N.FixableResponse):
-            N.validate_response(dict(neutral(), handoff=dict(neutral()["handoff"], goal="D0-abcd1234")), m,
-                               {"D1-abcd1234"}, m)
+            N.validate_response(
+                dict(neutral(), handoff=dict(neutral()["handoff"], goal="D0-abcd1234")), m, {"D1-abcd1234"}, m
+            )
 
     def test_redaction(self):
         sample = "glpat-" + "z" * 22
@@ -322,9 +387,12 @@ class Records(unittest.TestCase):
     def test_hook_without_check_logs_and_deletes_input(self):
         scene = Scene(self)
         text = json.dumps({"conversationId": CONVERSATION, "terminationReason": "x", "cwd": str(scene.project)})
-        with mock.patch.object(sys, "stdin", types.SimpleNamespace(buffer=io.BytesIO(text.encode()))), \
-                mock.patch.object(subprocess, "Popen", side_effect=OSError("sonda")), redirect_stdout(io.StringIO()), \
-                mock.patch.dict(os.environ, {"HOPPER_DOCUMENTATION_RUN": ""}):
+        with (
+            mock.patch.object(sys, "stdin", types.SimpleNamespace(buffer=io.BytesIO(text.encode()))),
+            mock.patch.object(subprocess, "Popen", side_effect=OSError("sonda")),
+            redirect_stdout(io.StringIO()),
+            mock.patch.dict(os.environ, {"HOPPER_DOCUMENTATION_RUN": ""}),
+        ):
             self.assertEqual(N.command_hook(None), 0)
         line = N.log_lines("checks.jsonl")[-1]
         self.assertEqual((line["kind"], line["result"]), ("hook", N.V_ERROR))
@@ -339,8 +407,10 @@ class Records(unittest.TestCase):
     def test_lock_error_propagates(self):
         Scene(self)
         lock = N.Lock("test-error")
-        with mock.patch.object(N.fcntl, "flock", side_effect=OSError(errno.ENOLCK, "no locks")), \
-                self.assertRaises(OSError):
+        with (
+            mock.patch.object(N.fcntl, "flock", side_effect=OSError(errno.ENOLCK, "no locks")),
+            self.assertRaises(OSError),
+        ):
             lock.try_acquire()
 
     def test_invalid_input_does_not_look_for_idle_conversations(self):
@@ -387,8 +457,12 @@ class Run(unittest.TestCase):
             if len(calls) == 1:
                 raise KeyboardInterrupt
             return original(*args)
-        with mock.patch.object(N, "write_document_1", side_effect=fail_once), writer(), \
-                self.assertRaises(KeyboardInterrupt):
+
+        with (
+            mock.patch.object(N, "write_document_1", side_effect=fail_once),
+            writer(),
+            self.assertRaises(KeyboardInterrupt),
+        ):
             N.do_run(scene.state(), "request", scene.config)
         self.assertTrue(list((scene.data / "journals").iterdir()))
         index = scene.doc / N.T["d1"]
@@ -436,6 +510,7 @@ class Run(unittest.TestCase):
                 moments.append(time.time())
                 scene.append(request("a2"))
             return neutral(), INFO
+
         with mock.patch.object(N, "call_writer", side_effect=write_other_request):
             scene.check()
         self.assertGreaterEqual(scene.state()["activity"], moments[0])
@@ -446,13 +521,18 @@ class Adapters(unittest.TestCase):
         scene = Scene(self)
         grok = N.load_adapter("grok-build-editor")
         history = scene.root / "editor.jsonl"
-        history.write_text(json.dumps({"role": "user", "message": {"content": [{"type": "text", "text": "Oi"}]}})
-                             + "\n", encoding="utf-8")
+        history.write_text(
+            json.dumps({"role": "user", "message": {"content": [{"type": "text", "text": "Oi"}]}}) + "\n",
+            encoding="utf-8",
+        )
         ident = {"surface": "grok-build-editor", "conversation": "no-database", "history": str(history)}
         reading = grok.read(ident, {"jsonl": 0, "database": 7}, {})
         self.assertIsNone(reading["position"]["database"], "the position of the database that disappeared is forgotten")
-        self.assertEqual((reading["position"]["read_from"], reading["characters"]), ("jsonl", 2),
-                         "without the database, the volume moves to the JSONL")
+        self.assertEqual(
+            (reading["position"]["read_from"], reading["characters"]),
+            ("jsonl", 2),
+            "without the database, the volume moves to the JSONL",
+        )
 
     def test_relative_data_folder_becomes_absolute(self):
         with mock.patch.dict(os.environ, {"HOPPER_DOCUMENTATION_DATA": "relativa/dados"}):

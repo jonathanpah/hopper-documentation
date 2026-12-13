@@ -2,7 +2,7 @@
 
 This file keeps the full notes of every release up to 3.3.7. The public summary is in [CHANGELOG.md](../CHANGELOG.md).
 
-Command, option and configuration names are the ones each version used. Version 3.4.0 renamed them to English and kept the old names working: `pedido` is now `request`, `retomar` is `resume`, `gatilho` is `hook`, `gatilho-codex` is `codex-hook`, `--conversa` is `--conversation`, and the `config.json` keys `idioma`, `limite_tokens`, `limites_por_pasta`, `executaveis` and `redatores` are now `language`, `token_limit`, `folder_limits`, `executables` and `writers`. Letter and number codes such as D01 or C18 refer to findings and decisions in the reviews and specification of that time.
+Command, option and configuration names are the ones each version used. Version 3.4.0 renamed them to English and kept the old names working: `pedido` is now `request`, `retomar` is `resume`, `gatilho` is `hook`, `gatilho-codex` is `codex-hook`, `--conversa` is `--conversation`, and the `config.json` keys `idioma`, `limite_tokens`, `limites_por_pasta`, `executaveis` and `redatores` are now `language`, `token_limit`, `folder_limits`, `executables` and `writers`. Paths are the ones of each version, such as `aceite/` for what is now `dev/acceptance/`. Versions 3.3.0 to 3.3.4 came from a series of external code reviews of the previous release; their notes describe the fixes without the reviews' finding numbers.
 
 ## 3.3.7
 
@@ -22,7 +22,7 @@ Does not change the plugin's behavior. The criteria and test examples no longer 
 
 ## 3.3.4
 
-Fixes the 6 regressions that the last review, of 3.3.3, pointed out (E01 to E06). 2 fixes of 3.3.3 were withdrawn, because they brought regressions larger than the defect they fixed.
+Fixes 6 regressions that the review of 3.3.3 found. 2 fixes of 3.3.3 were withdrawn, because they caused regressions larger than the defects they fixed.
 
 - In Codex code, regular expression reading was removed. A division before a comment no longer makes the example in the comment count as a request. The limit returns: a quote inside a regular expression can hide the next call.
 - In the raw output, JSON escapes are undone again as in 3.3.2, and a password written with quotes or a tab as Unicode escapes, or in an address with only 1 escaped slash, is redacted again. An escaped quote inside a value still does not close the value. The limit returns: a literal backslash before `/` may come out different in the diagnostic.
@@ -33,7 +33,7 @@ Fixes the 6 regressions that the last review, of 3.3.3, pointed out (E01 to E06)
 
 ## 3.3.3
 
-Fixes what the 3.3.2 review, made by GPT-6.3-Astra on 2026-12-12, pointed out: 14 new defects (D01 to D14) and the variants of the open items that happen in normal use.
+Fixes what the review of 3.3.2 found: 14 new defects, and the variants of earlier open items that happen in normal use.
 
 - In the request command, `&>` and `&>>` are redirections, a command substitution is part of the word it appears in, `$'...'` quotes have the bash escapes, and a shell with grouped options, such as `bash -eo pipefail -c`, counts again. Text that quotes the request after a redirection no longer triggers a run. The request arguments count as the program reads them.
 - In Codex code, a quote inside a regular expression no longer hides the next command.
@@ -43,12 +43,12 @@ Fixes what the 3.3.2 review, made by GPT-6.3-Astra on 2026-12-12, pointed out: 1
 - A call identifier shaped like a fingerprint no longer erases another request. A request without an identifier that arrives during the run stays in the queue, and a request for another conversation that left the queue is not dispatched.
 - In the Grok Build editor, a database that gets locked and disappears after it had already counted no longer loses what arrived in between.
 - Redaction covers a backtick that opens the value after a label already closed, a field name in quotes inside bold, and the escaped quote inside a value in the raw output. A literal backslash before `/` in the raw output stays as it came.
-- In acceptance, the checker reads the decision by sentences and clauses, the evaluator does not count a call inside a result and compares folders by identity, and step F-X gained a control.
+- In acceptance, the checker reads the decision by sentences and clauses, the evaluator does not count a call inside a result and compares folders by identity, and the manual scenario's no-writes step gained a control run.
 - The guides say to wait for the runs and checks in progress before updating. The spec records the 2 premises of the remaining limits: the program does not defend against someone who can already write in its folders, and mixed versions do not exist.
 
 ## 3.3.2
 
-Fixes what the 3.3.1 review, made by GPT-6.3-Astra on 2026-12-12, pointed out: 28 items still open through a variant of the failure and 18 regressions of 3.3.1 itself (C01 to C18).
+Fixes what the review of 3.3.1 found: 28 items that were still open through a variant of the failure, and 18 regressions introduced by 3.3.1.
 
 - The request command is now read by a dedicated reader, checked against real execution in bash in 112 cases. A comment after the request no longer pulls the option of the next line into the request, and the command after a comment, with a glued redirection, with a line continued by a backslash and inside `env bash -c` counts again. `$'...'` quotes and arithmetic are read as the shell reads them.
 - A run only clears the requests it found in the queue itself. A request that arrives during the run stays for the next check, a failed run does not count as a served request, and a refusal read by the run itself cancels the run.
@@ -61,12 +61,12 @@ Fixes what the 3.3.1 review, made by GPT-6.3-Astra on 2026-12-12, pointed out: 2
 - The `retomar` command only extends the handoff coverage through a block that is entirely the text of a run without new content, and a document 2 with another code counts as behind.
 - The reason of a closing can cite the pending item itself, and 2 new decisions with the same text do not replace each other.
 - In the Grok Build editor, a database locked on the first read that disappears before counting no longer loses the volume. In Codex read through the app-server, the copy stops at the last measured item, and a turn without a model stays as not reported.
-- In acceptance, the checker reads the decision by clauses and gets both directions of the negation right, the evaluator counts only the call event and uses the same command reader, the reference counter counts the unknown types of Grok Build and Antigravity, and step F-X gained the positive proof of the writer's containment.
+- In acceptance, the checker reads the decision by clauses and gets both directions of the negation right, the evaluator counts only the call event and uses the same command reader, the reference counter counts the unknown types of Grok Build and Antigravity, and the manual scenario's no-writes step gained a positive proof that the writers cannot create files.
 - The guides fix the rule for a stopped conversation, the retention of outputs and the code of 8 or 12 characters or the whole identifier.
 
 ## 3.3.1
 
-Fixes what the 3.3.0 review, made by GPT-6.3-Astra on 2026-12-12, left open: 25 findings of the earlier review and 21 new defects (B01 to B21).
+Fixes what the review of 3.3.0 found: 25 findings of the earlier review that were still open, and 21 new defects.
 
 - The request command is read as the shell reads it, with quotes, escapes, variables, `env` and argument lists. Quoting the command inside quotes is not a request, and `env python3 ...` and a path with an escaped space count again.
 - Each request keeps the identifier of its call. A refusal read later removes the request from the queue, a call already served is not repeated when the history is rewritten, and a request for the conversation itself comes back at the end of the turn when the synchronous run fails.
@@ -80,11 +80,11 @@ Fixes what the 3.3.0 review, made by GPT-6.3-Astra on 2026-12-12, left open: 25 
 - In Codex, the tokens of each turn go to the model of that turn, and a first history line that is not an object no longer breaks identification.
 - A failure to write the date of the last hook no longer removes the hook line from the log, and the invalid-line warning read by the run goes to the run log. The history fingerprint covers the first KiB and the KiB before the position, and the fingerprint written by 3.3.0 stays valid.
 - The guides say the conversation code has 8 or 12 characters or is the whole identifier, that only a fixable problem gets another call and that the run for a stopped conversation comes from another conversation's check.
-- Acceptance is stricter: the reference counter counts queued lists and unknown types, the checker verifies the order and code of ranges and the inversion of the decision before and after the color, the trigger evaluator reads the command as the shell does and has tests, the secret search uses the masking sizes, T47 checks the index and the single conclusion, and each finding has 1 test that fails on 3.3.0.
+- Acceptance is stricter: the reference counter counts queued lists and unknown types, the checker verifies the order and code of ranges and the inversion of the decision before and after the color, the trigger evaluator reads the command as the shell does and has tests, the secret search uses the masking sizes, the run-recovery test checks the index and the single conclusion, and each finding has 1 test that fails on 3.3.0.
 
 ## 3.3.0
 
-Fixes the 61 findings of the 3.2.0 review made by GPT-6.3-Astra on 2026-12-12.
+Fixes the 61 findings of an external code review of 3.2.0.
 
 - A request counts only when the call runs the program. An `echo` or a search that quotes the command and Claude Code subagent calls no longer start a run.
 - A run on request no longer erases the volume of a message that arrived during it, and the next check does not count again what the run already documented.

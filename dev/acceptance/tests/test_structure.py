@@ -1,26 +1,50 @@
 """Acceptance tests for structure, skill, language and package (R01 to R04, R19, R48 and R50)."""
+
 import os
 import re
 import unittest
 
-from support import (CASES, LANGUAGE, PACKAGE, ROOT, SKILL, TEXT, MEASURED_ENVIRONMENT, AcceptanceCase, case, copy_cases,
-                   copy_folder, write_json, inventory, items, json_of, reads, records_of, sha256, user)
+from support import (
+    CASES,
+    LANGUAGE,
+    PACKAGE,
+    ROOT,
+    SKILL,
+    TEXT,
+    MEASURED_ENVIRONMENT,
+    AcceptanceCase,
+    case,
+    copy_cases,
+    copy_folder,
+    write_json,
+    inventory,
+    items,
+    json_of,
+    reads,
+    records_of,
+    sha256,
+    user,
+)
 
 SKILL_SECTIONS = ["What the skill produces", "How the skill runs"]
 SKILL_DESCRIPTION = (
     "Documents the current conversation in 7 documents (index, full conversation, simplified conversation, "
     "decisions, implemented functions, pending items and handoff) in the project's docs-by-hopper-documentation "
-    "folder, in Claude Code, Codex, Grok Build and Antigravity, and shows where earlier work stopped. The plugin "
-    "already copies every conversation and writes the other documents by itself when the conversation grows or "
-    "stops, so use this skill only when the user explicitly asks, in any "
-    "language, to document or record this conversation or session, save progress, write a handoff or save what is "
-    "needed to continue in a new session, as in \"documente a conversa\" or \"faça o handoff\", or asks to continue "
-    "or resume work from an earlier conversation or session, as in \"vamos continuar\" or \"onde paramos?\". Do not "
-    "use when the message only mentions, discusses or tests documentation, states a decision, asks to document code, "
-    "asks to go on with a task already in progress in this conversation, or asks to explain, review or edit this "
-    "skill. When in doubt, do not use it.")
-NAMES = {"pt-br": ("1-indice.md", "4-decisoes.md", "conversas"), "en": ("1-index.md", "4-decisions.md", "conversations")}
-WITHOUT_ROOT = os.name == "posix" and os.geteuid() == 0
+    "folder, and shows where earlier work stopped. The plugin already copies every conversation and writes the "
+    "other documents by itself when the conversation grows or stops, so use this skill only when the user "
+    "explicitly asks, in any language, to document or record this conversation or session, save progress, write a"
+    ' handoff or save what is needed to continue in a new session, as in "document this conversation", "documente'
+    ' a conversa" or "faça o handoff", or asks to continue or resume work from an earlier conversation or '
+    'session, as in "where did we stop?", "vamos continuar" or "onde paramos?". Do not use when the message only '
+    "mentions, discusses or tests documentation, states a decision, asks to document code, asks to go on with a "
+    "task already in progress in this conversation, or asks to explain, review or edit this skill. When in doubt,"
+    " do not use it."
+)
+NAMES = {
+    "pt-br": ("1-indice.md", "4-decisoes.md", "conversas"),
+    "en": ("1-index.md", "4-decisions.md", "conversations"),
+}
+RUNNING_AS_ROOT = os.name == "posix" and os.geteuid() == 0
 
 
 class Structure(AcceptanceCase):
@@ -34,12 +58,27 @@ class Structure(AcceptanceCase):
         c = self.sandbox.install("claude-code")
         self.success(self.sandbox.run(c, responses=[self.sandbox.response("responses/claude-code-run")]), "R01")
         conversation = TEXT["conversations"] + "/" + c.date + "-" + c.code + "/"
-        self.assertEqual(self.tree(), sorted([TEXT["d1"], TEXT["d4"], TEXT["d5"], TEXT["d6"], conversation + TEXT["d2"],
-                                                conversation + TEXT["d3"], conversation + TEXT["d7"]]), "R01")
+        self.assertEqual(
+            self.tree(),
+            sorted(
+                [
+                    TEXT["d1"],
+                    TEXT["d4"],
+                    TEXT["d5"],
+                    TEXT["d6"],
+                    conversation + TEXT["d2"],
+                    conversation + TEXT["d3"],
+                    conversation + TEXT["d7"],
+                ]
+            ),
+            "R01",
+        )
         for n in (1, 4, 5, 6):
-            self.assertTrue(reads(self.sandbox.d(n)).startswith("# " + TEXT["title_d" + str(n)] + "\n"), "R01: title " + str(n))
+            self.assertTrue(
+                reads(self.sandbox.d(n)).startswith("# " + TEXT["title_d" + str(n)] + "\n"), "R01: title " + str(n)
+            )
 
-    @unittest.skipIf(WITHOUT_ROOT, "the root user can write to a folder without write permission")
+    @unittest.skipIf(RUNNING_AS_ROOT, "the root user can write to a folder without write permission")
     def test_R01_read_only_project_folder(self):
         """Edge case: the run fails with a reason, nothing is written to the project folder, and the failure goes only
         to the run log."""
@@ -52,7 +91,9 @@ class Structure(AcceptanceCase):
         self.assertNotEqual(r.returncode, 2, "R01")
         self.assertEqual(sorted(os.listdir(str(self.sandbox.project))), [], "R01: the run wrote to the project folder")
         failures = [x for x in self.sandbox.runs() if x.get("result") == TEXT["res_failed"]]
-        self.assertTrue(failures and all(x.get("reason") for x in failures), "R01: failure without a reason in the run log")
+        self.assertTrue(
+            failures and all(x.get("reason") for x in failures), "R01: failure without a reason in the run log"
+        )
 
     def test_R02_conversation_folder_and_documents_3_and_7(self):
         """The conversation folder has the date of the 1st message and document 2. Documents 3 and 7 only come with a
@@ -74,11 +115,18 @@ class Structure(AcceptanceCase):
         """Edge cases: the folder date is the date of the 1st message, in the machine's time zone, not the date of the
         run."""
         session = "aaaa1111-0000-4000-8000-000000000001"
-        c = self.sandbox.claude_conversation(session, [user("n1", "Message close to midnight.", "2026-03-14T23:59:30.000Z"),
-                                              user("n2", "Mensagem do dia seguinte.", "2026-03-15T00:00:30.000Z")])
+        c = self.sandbox.claude_conversation(
+            session,
+            [
+                user("n1", "Message close to midnight.", "2026-03-14T23:59:30.000Z"),
+                user("n2", "Mensagem do dia seguinte.", "2026-03-15T00:00:30.000Z"),
+            ],
+        )
         self.sandbox.run(c)
-        self.assertTrue((self.sandbox.doc / TEXT["conversations"] / "2026-03-14-aaaa1111" / TEXT["d2"]).is_file(),
-                        "R02: " + repr(self.tree()))
+        self.assertTrue(
+            (self.sandbox.doc / TEXT["conversations"] / "2026-03-14-aaaa1111" / TEXT["d2"]).is_file(),
+            "R02: " + repr(self.tree()),
+        )
         self.assertFalse((self.sandbox.doc / TEXT["conversations"] / "2026-03-15-aaaa1111").exists(), "R02")
         sandbox = self.new_environment()
         session = "aaaa2222-0000-4000-8000-000000000002"
@@ -95,14 +143,19 @@ class Structure(AcceptanceCase):
         self.sandbox.run(c)
         self.assertTrue(c.d(2).is_file(), "R02")
         another = "3f9c2a71-abcd-4000-8000-000000000001"
-        new = self.sandbox.claude_conversation(another, [user("col1", "Another conversation with the same start.",
-                                                        "2026-03-15T10:00:00.000Z")], date="2026-03-15")
+        new = self.sandbox.claude_conversation(
+            another,
+            [user("col1", "Another conversation with the same start.", "2026-03-15T10:00:00.000Z")],
+            date="2026-03-15",
+        )
         self.sandbox.run(new)
         folder = self.sandbox.doc / TEXT["conversations"] / "2026-03-15-3f9c2a71abcd"
         self.assertTrue((folder / TEXT["d2"]).is_file(), "R02: " + repr(self.tree()))
         self.assertIn("M1-3f9c2a71abcd", reads(folder / TEXT["d2"]), "R02: message identifier with 12 characters")
-        self.assertTrue(any(x.get("conversation") == another and x.get("notes") for x in self.sandbox.runs()),
-                        "R02: collision without a note")
+        self.assertTrue(
+            any(x.get("conversation") == another and x.get("notes") for x in self.sandbox.runs()),
+            "R02: collision without a note",
+        )
 
     def test_R03_writes_only_to_documentation_and_data_folders(self):
         """1 full run of each adapter, with the fake writer. No file is created or changed outside the documentation
@@ -133,14 +186,19 @@ class Structure(AcceptanceCase):
         protected_before = {str(p): sha256(p) for p in protected_ones}
         before_openai = inventory(openai)
         c = self.sandbox.install("claude-code")
-        self.sandbox.append_claude(c.conversation, records_of(CASES / "copy" / "claude-code" / case("claude-code")["second_run"]))
+        self.sandbox.append_claude(
+            c.conversation, records_of(CASES / "copy" / "claude-code" / case("claude-code")["second_run"])
+        )
         d2_before = c.d(2).read_bytes()
         self.success(self.sandbox.run(c, responses=[self.sandbox.response(upgrade_case["response"])]), "R04")
         d2 = c.d(2).read_bytes()
         self.assertTrue(d2.startswith(d2_before), "R04: the 2.x document 2 changed")
-        new_one = d2[len(d2_before):].decode("utf-8")
-        self.assertEqual(new_one.strip() + "\n", reads(CASES / "copy" / "claude-code" / ("expected-m7-" + LANGUAGE + ".md")).lstrip("\n"),
-                         "R04: document 2 must only get the messages after the anchor")
+        new_one = d2[len(d2_before) :].decode("utf-8")
+        self.assertEqual(
+            new_one.strip() + "\n",
+            reads(CASES / "copy" / "claude-code" / ("expected-m7-" + LANGUAGE + ".md")).lstrip("\n"),
+            "R04: document 2 must only get the messages after the anchor",
+        )
         decisions = [i["id"] for i in items(reads(self.sandbox.d(4)))]
         self.assertIn("D2-" + c.code, decisions, "R04: the new decision continues the numbering")
         self.assertEqual(decisions.count("D1-" + c.code), 1, "R04")
@@ -151,20 +209,32 @@ class Structure(AcceptanceCase):
         for file in upgrade_case["old"]:
             self.assertNotIn(os.path.basename(file), index, "R04: document 1 mentions the old format")
         self.assertNotIn(upgrade_case["openai_folder"], index, "R04")
-        lines = {code: line for line in index.splitlines() for code in (c.code, upgrade_case["codex_code"])
-                  if line.startswith("| [" + code + "]")}
-        self.assertEqual(sorted(lines), sorted([c.code, upgrade_case["codex_code"]]), "R04: conversations of document 1")
+        lines = {
+            code: line
+            for line in index.splitlines()
+            for code in (c.code, upgrade_case["codex_code"])
+            if line.startswith("| [" + code + "]")
+        }
+        self.assertEqual(
+            sorted(lines), sorted([c.code, upgrade_case["codex_code"]]), "R04: conversations of document 1"
+        )
         columns = [x.strip() for x in lines[upgrade_case["codex_code"]].strip("|").split("|")]
         self.assertEqual(columns[1], TEXT["not_reported_f"], "R04: Tool column of the conversation without the line")
-        self.assertEqual(columns[6].rstrip(".").lower(), upgrade_case["codex_subject"][LANGUAGE].lower(),
-                         "R04: subject from the last block of document 3")
+        self.assertEqual(
+            columns[6].rstrip(".").lower(),
+            upgrade_case["codex_subject"][LANGUAGE].lower(),
+            "R04: subject from the last block of document 3",
+        )
         self.assertEqual([x.strip() for x in lines[c.code].strip("|").split("|")][1], c.tool, "R04")
 
     def test_R04_codex_conversation_documented_by_version_2(self):
         """Edge case: a Codex conversation already documented in docs-by-hopper-documentation-openai/ gets a new folder
         in docs-by-hopper-documentation/, copied from the 1st message, and the old folder stays as it is."""
         upgrade_case = json_of(CASES / "structure" / "case.json")
-        copy_folder(CASES / "structure" / LANGUAGE / "project" / upgrade_case["openai_folder"], self.sandbox.project / upgrade_case["openai_folder"])
+        copy_folder(
+            CASES / "structure" / LANGUAGE / "project" / upgrade_case["openai_folder"],
+            self.sandbox.project / upgrade_case["openai_folder"],
+        )
         before = inventory(self.sandbox.project / upgrade_case["openai_folder"])
         c = self.sandbox.install("codex")
         self.sandbox.run(c)
@@ -183,7 +253,7 @@ def yaml_description(header):
         value = m.group(1).strip()
         if value in ("", ">", ">-", "|", "|-"):
             parts = []
-            for next_one in lines[i + 1:]:
+            for next_one in lines[i + 1 :]:
                 if next_one[:1] not in (" ", "\t"):
                     break
                 parts.append(next_one.strip())
@@ -225,12 +295,16 @@ class Language(AcceptanceCase):
                 self.success(sandbox.run(c, responses=[neutral]), "R48")
                 other = "pt-br" if expected == "en" else "en"
                 self.assertLessEqual(set(NAMES[expected]), set(os.listdir(str(sandbox.doc))), "R48: " + expected)
-                self.assertFalse(set(NAMES[other]) & set(os.listdir(str(sandbox.doc))), "R48: documents in both languages")
+                self.assertFalse(
+                    set(NAMES[other]) & set(os.listdir(str(sandbox.doc))), "R48: documents in both languages"
+                )
                 sandbox.default_config["language"] = other
                 sandbox.append_second_run(c)
                 self.success(sandbox.run(c, responses=[neutral]), "R48")
                 self.assertLessEqual(set(NAMES[expected]), set(os.listdir(str(sandbox.doc))), "R48")
-                self.assertFalse(set(NAMES[other]) & set(os.listdir(str(sandbox.doc))), "R48: the folder changed language")
+                self.assertFalse(
+                    set(NAMES[other]) & set(os.listdir(str(sandbox.doc))), "R48: the folder changed language"
+                )
 
 
 class Package(unittest.TestCase):
@@ -242,21 +316,28 @@ class Package(unittest.TestCase):
             base = ROOT / package
             manifests = {}
             for name in (".claude-plugin", ".codex-plugin", ".cursor-plugin", ".antigravity-plugin"):
-                self.assertTrue((base / name / "plugin.json").is_file(), "R50: " + package + "/" + name + "/plugin.json")
+                self.assertTrue(
+                    (base / name / "plugin.json").is_file(), "R50: " + package + "/" + name + "/plugin.json"
+                )
                 manifests[name] = json_of(base / name / "plugin.json")
             for name, m in manifests.items():
                 self.assertEqual(m.get("name"), "hopper-documentation", "R50: " + package + "/" + name)
                 self.assertEqual(m.get("version"), "3.4.0", "R50: " + package + "/" + name)
             self.assertEqual(manifests[".claude-plugin"].get("hooks"), "./hooks/claude-code.json", "R50")
-            self.assertNotIn("hooks", manifests[".codex-plugin"],
-                             "R50: the Codex hook lives in the account's hooks.json, not in the plugin (R63)")
+            self.assertNotIn(
+                "hooks",
+                manifests[".codex-plugin"],
+                "R50: the Codex hook lives in the account's hooks.json, not in the plugin (R63)",
+            )
             self.assertEqual(manifests[".codex-plugin"].get("skills"), "./skills/", "R50")
             self.assertEqual(manifests[".cursor-plugin"].get(editor_field), "./hooks/grok-build-editor.json", "R50")
             self.assertNotIn("hooks", manifests[".antigravity-plugin"], "R50: Antigravity uses the root hooks.json")
             for file in ("hooks.json", "hooks/claude-code.json", "hooks/codex.json", "hooks/grok-build-editor.json"):
                 self.assertTrue((base / file).is_file(), "R50: " + package + "/" + file)
-            for marketplace, destination in ((".agents/plugins/marketplace.json", "./"),
-                                      (".claude-plugin/marketplace.json", "./")):
+            for marketplace, destination in (
+                (".agents/plugins/marketplace.json", "./"),
+                (".claude-plugin/marketplace.json", "./"),
+            ):
                 self.check_marketplace(base / marketplace, destination)
         self.check_marketplace(ROOT / ".agents" / "plugins" / "marketplace.json", "./hopper-documentation")
 
@@ -269,8 +350,11 @@ class Package(unittest.TestCase):
         sources = [p.get("source") for p in plugins]
         paths = [f if isinstance(f, str) else (f or {}).get("path") for f in sources]
         normal = destination.rstrip("/") or "."
-        self.assertIn(normal, [(x or "").rstrip("/") or "." for x in paths],
-                      "R50: " + str(path.relative_to(ROOT)) + " must point to " + destination)
+        self.assertIn(
+            normal,
+            [(x or "").rstrip("/") or "." for x in paths],
+            "R50: " + str(path.relative_to(ROOT)) + " must point to " + destination,
+        )
 
 
 if __name__ == "__main__":

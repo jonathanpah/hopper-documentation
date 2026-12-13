@@ -34,6 +34,26 @@ docs-by-hopper-documentation/
 - **Document 7** is the handoff, rewritten in full when there is relevant new content. Its "Writer" line names the model that wrote it and warns when the tool reports a different model than the one requested.
 - **Document 1** lists the conversations in the folder and what to read to continue each one.
 
+An excerpt of a handoff (document 7):
+
+```markdown
+# Handoff · e4bad083
+
+- Conversation: e4bad083-d7c0-5bd0-8e2a-677c1f7fd7b2
+- Tool: Claude Code
+- Subject: CSV export for the reports page
+- Last covered message: M85-e4bad083
+- Writer: claude-sonnet-5-5, effort high
+
+## Next step
+
+Connect the export button to the new `/reports/export` endpoint, then add the test for an empty report (M83-e4bad083, M85-e4bad083).
+
+## Pending items and commitments
+
+PD3-e4bad083 (choose the date format of the CSV) is still open. The user leans toward ISO 8601 but has not confirmed it (M79-e4bad083).
+```
+
 With `"language": "pt-br"` in `config.json`, names, titles and fixed texts are in Portuguese, such as `1-indice.md` and `conversas/`. A folder that already has documents keeps their language.
 
 | Tool | Default writer model |
@@ -64,14 +84,13 @@ Failures are recorded in document 1 and in the data folder. When the project fol
 
 ## Installation
 
-Clone a release into a fixed folder and point the `current` link at it. The example installs `v3.4.0`.
+Clone a release under `~/.local/share/hopper-documentation/` and point the `current` link at it. Keep this exact location: the Codex hook runs the program through `~/.local/share/hopper-documentation/current`. The example installs `v3.4.0`.
 
 ```sh
 BASE="$HOME/.local/share/hopper-documentation"
 DEST="$BASE/v3.4.0"
-git init -q "$DEST"
-git -C "$DEST" fetch -q --depth 1 https://github.com/jonathanpah/hopper-documentation.git v3.4.0
-git -C "$DEST" checkout -q FETCH_HEAD
+git -c advice.detachedHead=false clone -q --depth 1 --branch v3.4.0 \
+  https://github.com/jonathanpah/hopper-documentation.git "$DEST"
 ln -sfn "$DEST" "$BASE/current"
 PACKAGE="$BASE/current/hopper-documentation"
 ```
@@ -142,7 +161,7 @@ The data folder is `~/.local/state/hopper-documentation/`, or `$XDG_STATE_HOME/h
 
 A change applies from the next check. An invalid value falls back to its default, and the reason goes to the check log. Configuration files written by 3.3.7 and older, with Portuguese keys, are still read.
 
-The data folder also holds `checks.jsonl` (one line per check, with the volume and the result), `runs.jsonl` (one line per run step, with the result and the reason) and these subfolders: `conversations/` (state of each conversation), `inputs/` (hook inputs), `outputs/` (raw writer output of the 200 most recent runs plus any from the last 2 hours, already redacted), `hooks/` (time of each tool's last hook), `journals/` (validated response of each run, used to finish an interrupted write), `locks/` and `tmp/`.
+The data folder also holds `checks.jsonl` (one line per check, with the volume and the result), `runs.jsonl` (one line per run step, with the result and the reason) and these subfolders: `conversations/` (state of each conversation), `inputs/` (hook inputs), `outputs/` (raw writer output of the 200 most recent runs plus any from the last 2 hours, already redacted), `hooks/` (time of each tool's last hook), `journals/` (validated response of each run, used to finish an interrupted write), `locks/` and `tmp/`. On machines with Antigravity, `agy-rules.json` holds the rules that deny the writer's tools.
 
 ## Privacy
 
@@ -152,7 +171,7 @@ The data folder also holds `checks.jsonl` (one line per check, with the volume a
 
 ## Limits and costs
 
-- Each run with new content makes at least one model call through your account and uses your plan's quota. In practice, each conversation makes about one call per 150,000 estimated tokens, plus requests and one call when a conversation with 5,000 or more pending tokens goes idle for 30 minutes. A response with a problem the model can fix, such as a paragraph without its source, gets one more call; a response outside the schema fails the run without another call. The Grok writer costs more. Raise `token_limit` to make fewer calls.
+- Each run with new content makes at least one model call through your account and uses your plan's quota. In practice, each conversation makes about one call per 150,000 estimated tokens, plus requests and one call when a conversation with 5,000 or more pending tokens goes idle for 30 minutes. A response with a problem the model can fix, such as a paragraph without its source, gets one more call; a response outside the schema fails the run without another call. The Grok writer can cost more, because Grok Build keeps tools that cannot be turned off; in early measurements, the time and tokens of a single call varied by up to 4.5 times. Raise `token_limit` to make fewer calls.
 - New content over 300,000 characters is split into parts, with at least one call per part. Each tool's input has a cap, and a message larger than the cap reaches the model truncated, with a notice. Document 2 always keeps the whole message.
 - Tools delete old histories; Claude Code deletes terminal sessions older than 30 days by default. A request for a deleted conversation fails with `history not found`.
 - History formats are internal to each tool and can change. When that happens, the check log records `history format not recognized` and nothing is written to the documents.
@@ -161,14 +180,14 @@ The data folder also holds `checks.jsonl` (one line per check, with the volume a
 
 ## Development
 
-The behavior is specified in [dev/SPEC.md](dev/SPEC.md), with one or more acceptance tests per requirement. Both suites run on Python 3.9+ from the repository root, and `HOPPER_DOCUMENTATION_LANGUAGE` picks the document language (`en` by default, or `pt-br`).
+The behavior is specified in [dev/SPEC.md](dev/SPEC.md), and each requirement names how it is verified; most have automated acceptance tests. Run both suites from the repository root, with Python 3.9 or newer. `HOPPER_DOCUMENTATION_LANGUAGE` picks the document language (`en` by default, or `pt-br`), and the acceptance tests expect `TZ=UTC`.
 
 ```sh
 (cd dev/acceptance/tests && TZ=UTC python3 -m unittest discover -s . -p 'test_*.py')
 python3 -m unittest discover -s dev/tests
 ```
 
-CI runs both suites in both languages on Ubuntu and macOS, with Python 3.9 and 3.13. See [CONTRIBUTING](.github/CONTRIBUTING.md) before opening a pull request, and [docs/index.md](docs/index.md) for a map of the repository.
+CI runs both suites in both languages on Ubuntu and macOS, with Python 3.9 and 3.15, plus a formatting and lint check with [ruff](https://docs.astral.sh/ruff/). See [CONTRIBUTING](.github/CONTRIBUTING.md) before opening a pull request, and [docs/index.md](docs/index.md) for a map of the repository.
 
 This is a personal project, maintained in my spare time. Bug reports and pull requests are welcome; replies may take a few days.
 

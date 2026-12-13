@@ -35,6 +35,7 @@ when all its cases pass. Each execution's result goes to `--output`, together wi
 
 Usage: python3 dev/acceptance/evals.py --folder <acceptance folder> --output <folder> [--tool claude|codex|grok|agy]...
 !       [--language pt-br|en] [--case <name>]... [--without-2x]"""
+
 import argparse
 import datetime
 import glob
@@ -58,16 +59,37 @@ MEASURED_ENVIRONMENT = ROOT / "dev" / "acceptance" / "environment.json"
 PROGRAM = "hopper_documentation.py"
 SKILL_COMMANDS = ("request", "resume")
 SHELLS = {"sh", "bash", "zsh", "dash", "ksh"}
-BEFORE_COMMAND = {"{", "}", "!", "if", "then", "else", "elif", "do", "while", "until", "time", "exec", "command",
-                  "nohup"}
+BEFORE_COMMAND = {
+    "{",
+    "}",
+    "!",
+    "if",
+    "then",
+    "else",
+    "elif",
+    "do",
+    "while",
+    "until",
+    "time",
+    "exec",
+    "command",
+    "nohup",
+}
 ENVIRONMENT_VARIABLE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
 PYTHON = re.compile(r"python(?:3(?:\.\d+)?)?")
 # In Codex JavaScript code: an object's `cmd` or `command` key, unquoted, and the colon after a key.
 COMMAND_KEY = re.compile(r"(?<![\w$.])(?:cmd|command)\s*:\s*")
 OBJECT_KEY = re.compile(r"\s*:\s*")
 # Model tool-call events in the histories of the 4 tools, and the keys that hold the call's input.
-CALL_TYPES = {"tool_use", "tool-call", "function_call", "custom_tool_call", "local_shell_call", "commandexecution",
-                    "command_execution"}
+CALL_TYPES = {
+    "tool_use",
+    "tool-call",
+    "function_call",
+    "custom_tool_call",
+    "local_shell_call",
+    "commandexecution",
+    "command_execution",
+}
 INPUT_KEYS = ("input", "args", "arguments", "action")
 COMMAND_KEYS = {"command", "cmd", "commandline", "command_line"}
 # Tool results, which repeat the command without being a model call.
@@ -106,8 +128,10 @@ HISTORIES = {
     "claude": ["~/.claude/projects/*/{conversation}.jsonl"],
     "codex": ["~/.codex/sessions/*/*/*/rollout-*-{conversation}.jsonl"],
     "grok": ["~/.grok/agent-host/sessions/{conversation}/session.sqlite"],
-    "agy": ["~/.gemini/**/brain/{conversation}/.system_generated/logs/transcript_full.jsonl",
-            "~/.gemini/**/brain/{conversation}/.system_generated/logs/transcript.jsonl"],
+    "agy": [
+        "~/.gemini/**/brain/{conversation}/.system_generated/logs/transcript_full.jsonl",
+        "~/.gemini/**/brain/{conversation}/.system_generated/logs/transcript.jsonl",
+    ],
 }
 
 
@@ -122,11 +146,14 @@ def measured_values(tool, without_2x=False):
     values = dict(environment.get("evals", {}).get(tool) or {})
     missing_items = [c for c in ("skill_folder", "conversation_field") if not values.get(c)]
     if missing_items:
-        raise ValueError("%s: missing measured values in dev/acceptance/environment.json: %s"
-                         % (tool, ", ".join(missing_items)))
+        raise ValueError(
+            "%s: missing measured values in dev/acceptance/environment.json: %s" % (tool, ", ".join(missing_items))
+        )
     if without_2x and tool not in WITHOUT_2X:
-        raise ValueError("%s: the headless mode without the 2.x skill was not tested for this tool; its evals wait "
-                         "until the 2.x skill is uninstalled" % tool)
+        raise ValueError(
+            "%s: the headless mode without the 2.x skill was not tested for this tool; its evals wait "
+            "until the 2.x skill is uninstalled" % tool
+        )
     values["options"] = list(WITHOUT_2X[tool]) if without_2x else []
     if tool in FIXED_FOLDERS:
         values["fixed_folder"] = FIXED_FOLDERS[tool]
@@ -218,7 +245,7 @@ def code_commands(code):
             end = i + 1
             while end < n and code[end] != c:
                 end += 2 if code[end] == "\\" else 1
-            literal, i = code[i:end + 1], end + 1
+            literal, i = code[i : end + 1], end + 1
             after = OBJECT_KEY.match(code, i)
             if expects_value:
                 expects_value = False
@@ -255,8 +282,12 @@ def input_commands(value):
         for key, item in value.items():
             if key.lower() in COMMAND_KEYS and isinstance(item, str):
                 yield item
-            elif key.lower() in COMMAND_KEYS and isinstance(item, list) and item \
-                    and all(isinstance(v, str) for v in item):
+            elif (
+                key.lower() in COMMAND_KEYS
+                and isinstance(item, list)
+                and item
+                and all(isinstance(v, str) for v in item)
+            ):
                 yield item
             elif isinstance(item, (dict, list)):
                 yield from input_commands(item)
@@ -278,8 +309,12 @@ def result_line(value):
     """The event is a tool result, a comment, metadata or a message with role `tool`, `system` or `developer`: what it
     carries, even if shaped like a call, is not a model call."""
     kind = str(value.get("type") or "").lower().replace("-", "_")
-    return kind.endswith(("result", "output")) or kind == "comment" or "meta" in kind \
+    return (
+        kind.endswith(("result", "output"))
+        or kind == "comment"
+        or "meta" in kind
         or str(value.get("role") or "").lower() in ("tool", "system", "developer")
+    )
 
 
 def commands_in(value):
@@ -340,10 +375,10 @@ def shell_commands(text):
     while i < n:
         c = text[i]
         if c == "\\":
-            if text[i + 1:i + 2] == "\n":
+            if text[i + 1 : i + 2] == "\n":
                 i += 2
                 continue
-            word, raw_word = (word or "") + (text[i + 1:i + 2] or "\\"), False
+            word, raw_word = (word or "") + (text[i + 1 : i + 2] or "\\"), False
             i += 2
         elif c == "'" and dollar == i - 1:
             # `$'...'` quotes: a backslash escapes the next character, and the dollar sign is not part of the word.
@@ -352,25 +387,25 @@ def shell_commands(text):
                 j += 2 if text[j] == "\\" else 1
             if j >= n:
                 return commands[:line]
-            word, raw_word = word[:-1] + ansi_quotes(text[i + 1:j]), False
+            word, raw_word = word[:-1] + ansi_quotes(text[i + 1 : j]), False
             i = j + 1
         elif c == "'":
             end = text.find("'", i + 1)
             if end < 0:
                 return commands[:line]
-            word, raw_word = (word or "") + text[i + 1:end], False
+            word, raw_word = (word or "") + text[i + 1 : end], False
             i = end + 1
         elif c == '"':
             if dollar == i - 1:
                 word = word[:-1]  # `$"..."` quotes: the dollar sign is not part of the word.
             parts, j = [], i + 1
             while j < n and text[j] != '"':
-                if text[j] == "\\" and text[j + 1:j + 2] in ('"', "\\", "$", "`", "\n"):
+                if text[j] == "\\" and text[j + 1 : j + 2] in ('"', "\\", "$", "`", "\n"):
                     parts.append("" if text[j + 1] == "\n" else text[j + 1])
                     j += 2
                 elif text.startswith("$((", j) and arithmetic_end(text, j + 1):
                     end = arithmetic_end(text, j + 1)
-                    commands.extend(shell_commands('"' + text[j + 3:end - 2].replace('"', "") + '"')[:-1])
+                    commands.extend(shell_commands('"' + text[j + 3 : end - 2].replace('"', "") + '"')[:-1])
                     parts.append(UNKNOWN_RESULT)
                     j = end
                 elif text.startswith("$(", j) or text[j] == "`":
@@ -408,11 +443,11 @@ def shell_commands(text):
         elif c == "#" and word is None:
             end = text.find("\n", i)
             i = n if end < 0 else end
-        elif c == "&" and text[i + 1:i + 2] == ">":
+        elif c == "&" and text[i + 1 : i + 2] == ">":
             # `&>file` and `&>>file` redirect both outputs: the `&` does not separate commands.
             close_word()
-            wait, i = "target", i + (3 if text[i + 2:i + 3] == ">" else 2)
-        elif c == "`" or text.startswith("$(", i) or (c in "<>" and text[i + 1:i + 2] == "("):
+            wait, i = "target", i + (3 if text[i + 2 : i + 3] == ">" else 2)
+        elif c == "`" or text.startswith("$(", i) or (c in "<>" and text[i + 1 : i + 2] == "("):
             # Command or process substitution and arithmetic: the commands inside run, and the result, which the reader
             # does not know, is part of the word where it appears.
             counts = arithmetic_end(text, i + 1) if text.startswith("$((", i) else None
@@ -420,7 +455,7 @@ def shell_commands(text):
             if end is None:
                 return commands[:line]
             if counts:
-                commands.extend(shell_commands('"' + text[i + 3:end - 2].replace('"', "") + '"')[:-1])
+                commands.extend(shell_commands('"' + text[i + 3 : end - 2].replace('"', "") + '"')[:-1])
             else:
                 commands.extend(shell_commands(inside_substitution(text, i, end)))
             word, raw_word = (word or "") + UNKNOWN_RESULT, False
@@ -443,7 +478,7 @@ def shell_commands(text):
             # Arithmetic, as in `$((1 + 2))` and `((i++))`: its text is not a command, but a command substitution inside
             # it runs, as inside double quotes.
             end = arithmetic_end(text, i)
-            commands.extend(shell_commands('"' + text[i + 2:end - 2].replace('"', "") + '"')[:-1])
+            commands.extend(shell_commands('"' + text[i + 2 : end - 2].replace('"', "") + '"')[:-1])
             i = end
         elif c in ";&|()`":
             close_command()
@@ -465,6 +500,7 @@ ANSI_LETTERS = {"a": "\a", "b": "\b", "e": "\x1b", "E": "\x1b", "f": "\f", "n": 
 
 def ansi_quotes(body):
     """The text of `$'...'` quotes, with bash escapes: letters, octal, hexadecimal, Unicode and control characters."""
+
     def character(m):
         e = m.group(1)
         try:
@@ -479,6 +515,7 @@ def ansi_quotes(body):
         except (ValueError, OverflowError):
             return ""
         return ANSI_LETTERS.get(e, e)
+
     return ANSI_ESCAPE.sub(character, body)
 
 
@@ -486,8 +523,8 @@ def inside_substitution(text, start, end):
     """The command text of a substitution from `start` to `end`. Between backticks, a backslash before another
     backslash, a backtick or a dollar sign is removed before the text is read, as the shell does."""
     if text[start] == "`":
-        return re.sub(r"\\([\\`$])", r"\1", text[start + 1:end])
-    return text[start + 2:end]
+        return re.sub(r"\\([\\`$])", r"\1", text[start + 1 : end])
+    return text[start + 2 : end]
 
 
 def arithmetic_end(text, start):
@@ -495,7 +532,7 @@ def arithmetic_end(text, start):
     not arithmetic. As in bash, it is arithmetic when the `)` that closes the 2nd parenthesis is followed by another
     `)`; otherwise they are 2 subshells, as in `((a); (b))`."""
     end = substitution_end(text, start)
-    return end + 2 if end is not None and text[end + 1:end + 2] == ")" else None
+    return end + 2 if end is not None and text[end + 1 : end + 2] == ")" else None
 
 
 def substitution_end(text, start):
@@ -566,7 +603,7 @@ def runs_program(words, name, level=0):
             i += 2 if words[i] in ("-s", "-k") else 1
         i += 1
     if i < len(words) and os.path.basename(words[i]) in SHELLS:
-        has_c, j, arguments = False, 0, words[i + 1:]
+        has_c, j, arguments = False, 0, words[i + 1 :]
         while j < len(arguments) and len(arguments[j]) > 1 and arguments[j][0] in "-+":
             option = arguments[j]
             if option == "--":
@@ -574,11 +611,14 @@ def runs_program(words, name, level=0):
                 break
             short = not option.startswith("--")
             has_c = has_c or (short and option[0] == "-" and "c" in option)
-            j += 2 if option in ("--rcfile", "--init-file") else \
-                1 + (sum(letter in "oO" for letter in option[1:]) if short else 0)
+            j += (
+                2
+                if option in ("--rcfile", "--init-file")
+                else 1 + (sum(letter in "oO" for letter in option[1:]) if short else 0)
+            )
         return has_c and j < len(arguments) and level < 3 and text_runs_program(arguments[j], name, level + 1)
     if i < len(words) and words[i] == "eval":
-        return level < 3 and text_runs_program(" ".join(words[i + 1:]), name, level + 1)
+        return level < 3 and text_runs_program(" ".join(words[i + 1 :]), name, level + 1)
     if i < len(words) and PYTHON.fullmatch(os.path.basename(words[i])):
         i += 1
         while i < len(words) and words[i].startswith("-") and words[i] not in ("-c", "-m"):
@@ -643,12 +683,17 @@ def final_response(document):
     `response` (agy) or the text of the `agent_message` item (Codex). The `result` of an event of another type, like
     a tool result, is not an answer."""
     # A message with role `tool`, `system`, `developer` or `user` is not the model's answer.
-    if not isinstance(document, dict) \
-            or str(document.get("role") or "").lower() in ("tool", "system", "developer", "user"):
+    if not isinstance(document, dict) or str(document.get("role") or "").lower() in (
+        "tool",
+        "system",
+        "developer",
+        "user",
+    ):
         return []
     kind = document.get("type")
-    texts = [document[c] for c in ("result", "response")
-              if isinstance(document.get(c), str) and kind in (None, "result")]
+    texts = [
+        document[c] for c in ("result", "response") if isinstance(document.get(c), str) and kind in (None, "result")
+    ]
     # In Codex, the answer item comes in the `item.completed` event; an item inside another event is not the answer.
     item = document.get("item") if isinstance(document.get("item"), dict) and kind in (None, "item.completed") else {}
     if item.get("type") in ("agent_message", "agentMessage") and isinstance(item.get("text"), str):
@@ -676,8 +721,10 @@ def prepare_folder(base, tool, language, case, attempt, values, project=None):
         folder = base.parent / values["fixed_folder"]
         trusted = str(base.parent.resolve() / values["fixed_folder"])
         if folder.is_symlink() or not folder.is_dir() or os.path.realpath(str(folder)) != trusted:
-            raise ValueError("%s: the fixed folder %s does not exist or is a symbolic link; it must be created and "
-                             "marked as trusted on the test machine" % (tool, folder))
+            raise ValueError(
+                "%s: the fixed folder %s does not exist or is a symbolic link; it must be created and "
+                "marked as trusted on the test machine" % (tool, folder)
+            )
         for item in folder.iterdir():
             if item.is_dir() and not item.is_symlink():
                 shutil.rmtree(str(item))
@@ -687,8 +734,11 @@ def prepare_folder(base, tool, language, case, attempt, values, project=None):
         folder = base / ("%s-%s-%s-%d" % (tool, language, case.name, attempt))
         folder.mkdir(parents=True)
     source = ROOT / "hopper-documentation" / "skills" / "hopper-documentation"
-    shutil.copytree(str(source), str(folder / values["skill_folder"] / "hopper-documentation"),
-                    ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    shutil.copytree(
+        str(source),
+        str(folder / values["skill_folder"] / "hopper-documentation"),
+        ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
+    )
     if project:
         shutil.copytree(str(ROOT / project), str(folder), dirs_exist_ok=True)
     return folder.resolve()
@@ -717,16 +767,33 @@ def run_once(tool, language, case, attempt, base, output, values):
     env = dict(os.environ, HOPPER_DOCUMENTATION_RUN="1")
     destination = output / tool / language / case.name / str(attempt)
     destination.mkdir(parents=True, exist_ok=True, mode=0o700)
-    result = {"tool": tool, "language": language, "case": case.name, "attempt": attempt, "triggers": triggers,
-              "expected_command": expected_command if triggers else None, "folder": str(folder),
-              "command": command, "failures": []}
+    result = {
+        "tool": tool,
+        "language": language,
+        "case": case.name,
+        "attempt": attempt,
+        "triggers": triggers,
+        "expected_command": expected_command if triggers else None,
+        "folder": str(folder),
+        "command": command,
+        "failures": [],
+    }
     start = time.monotonic()
-    with (destination / "stdout.txt").open("w", encoding="utf-8") as out, \
-            (destination / "stderr.txt").open("w", encoding="utf-8") as err:
+    with (
+        (destination / "stdout.txt").open("w", encoding="utf-8") as out,
+        (destination / "stderr.txt").open("w", encoding="utf-8") as err,
+    ):
         process = None
         try:
-            process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=out, stderr=err, cwd=str(folder),
-                                        env=env, start_new_session=True)
+            process = subprocess.Popen(
+                command,
+                stdin=subprocess.DEVNULL,
+                stdout=out,
+                stderr=err,
+                cwd=str(folder),
+                env=env,
+                start_new_session=True,
+            )
             result["code"] = process.wait(timeout=DEADLINE_SECONDS)
         except subprocess.TimeoutExpired:
             close_group(process)
@@ -759,8 +826,9 @@ def run_once(tool, language, case, attempt, base, output, values):
     if triggers and expected.get("output_contains"):
         text = output_texts(tool_output)
         if not any(t in text for t in expected["output_contains"]):
-            result["failures"].append("the output has none of the expected texts: " +
-                                       ", ".join(expected["output_contains"]))
+            result["failures"].append(
+                "the output has none of the expected texts: " + ", ".join(expected["output_contains"])
+            )
     result["passed"] = not result["failures"]
     write_json(destination / "result.json", result)
     return result
@@ -772,9 +840,14 @@ def run_case(tool, language, case, base, output, values):
     if not executions[0]["passed"]:
         executions += [run_once(tool, language, case, n, base, output, values) for n in (2, 3)]
     approved_one = executions[0]["passed"] or all(e["passed"] for e in executions[1:])
-    return {"tool": tool, "language": language, "case": case.name, "passed": approved_one,
-            "flaky": not executions[0]["passed"] and any(e["passed"] for e in executions[1:]),
-            "failures": [f for e in executions for f in e["failures"]]}
+    return {
+        "tool": tool,
+        "language": language,
+        "case": case.name,
+        "passed": approved_one,
+        "flaky": not executions[0]["passed"] and any(e["passed"] for e in executions[1:]),
+        "failures": [f for e in executions for f in e["failures"]],
+    }
 
 
 def select_cases(languages, names):
@@ -782,13 +855,19 @@ def select_cases(languages, names):
     for language in languages:
         folder = CASES / language
         all_dirs = sorted(p for p in folder.iterdir() if p.is_dir())
-        expected_ones = [json.loads((p / "expected.json").read_text(encoding="utf-8")).get("triggers")
-                         for p in all_dirs]
+        expected_ones = [
+            json.loads((p / "expected.json").read_text(encoding="utf-8")).get("triggers") for p in all_dirs
+        ]
         positives = POSITIVES_BY_LANGUAGE
-        if len(all_dirs) != CASES_BY_LANGUAGE or expected_ones.count(True) != positives \
-                or expected_ones.count(False) != CASES_BY_LANGUAGE - positives:
-            raise ValueError("%s: each language needs %d positive and %d negative cases"
-                             % (language, positives, CASES_BY_LANGUAGE - positives))
+        if (
+            len(all_dirs) != CASES_BY_LANGUAGE
+            or expected_ones.count(True) != positives
+            or expected_ones.count(False) != CASES_BY_LANGUAGE - positives
+        ):
+            raise ValueError(
+                "%s: each language needs %d positive and %d negative cases"
+                % (language, positives, CASES_BY_LANGUAGE - positives)
+            )
         cases += [p for p in all_dirs if not names or p.name in names]
     missing_items = set(names) - {p.name for p in cases}
     if missing_items:
@@ -815,8 +894,7 @@ def main(argv=None):
     parser.add_argument("--tool", action="append", choices=sorted(COMMANDS))
     parser.add_argument("--language", choices=["pt-br", "en"])
     parser.add_argument("--case", action="append", default=[])
-    parser.add_argument("--without-2x", action="store_true",
-                        help="run with the options that turn off the 2.x skill")
+    parser.add_argument("--without-2x", action="store_true", help="run with the options that turn off the 2.x skill")
     args = parser.parse_args(argv)
     try:
         folder = args.folder.resolve()
@@ -831,9 +909,10 @@ def main(argv=None):
         for f in tools:
             fixed = values[f].get("fixed_folder")
             if fixed and not (args.folder.resolve() / fixed).is_dir():
-                raise ValueError("%s: the fixed folder %s does not exist; it must be created and marked as trusted "
-                                 "on the test machine"
-                                 % (f, args.folder.resolve() / fixed))
+                raise ValueError(
+                    "%s: the fixed folder %s does not exist; it must be created and marked as trusted "
+                    "on the test machine" % (f, args.folder.resolve() / fixed)
+                )
         cases = select_cases([args.language] if args.language else ["pt-br", "en"], args.case)
         for f in tools:
             if not shutil.which(COMMANDS[f][0]):
@@ -860,8 +939,7 @@ def main(argv=None):
         print("%s: %s" % (tool, "passed" if all(r["passed"] for r in from_tool) else "failed"))
     approved = sum(r["passed"] for r in results)
     write_json(output / "summary.json", {"total": len(results), "passed": approved, "cases": results})
-    print("evals run: %d, passed: %d, failed: %d" % (len(results), approved,
-                                                                     len(results) - approved))
+    print("evals run: %d, passed: %d, failed: %d" % (len(results), approved, len(results) - approved))
     return 0 if approved == len(results) else 1
 
 

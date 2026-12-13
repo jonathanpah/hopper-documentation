@@ -1,6 +1,7 @@
 """Codex adapter: checks through the `transcript_path` JSONL, copies through the app-server and calls the `codex exec`
 writer. Reading through the app-server and checking the writer's catalog follow the design of the earlier Codex-only
 plugin (2.1.0)."""
+
 import json
 import os
 import re
@@ -11,25 +12,46 @@ import time
 import hopper_documentation as N
 
 ZSTD = b"\x28\xb5\x2f\xfd"
-INJECTED = ("# AGENTS.md instructions", "<environment_context>", "<user_instructions>",
-             "<external_codex_apps_open_page>", "<turn_aborted>", "<subagent_notification>")
-EXCLUDED = {"reasoning", "functionCallOutput", "hookPrompt", "contextCompaction", "subAgentActivity", "sleep",
-             "enteredReviewMode", "exitedReviewMode"}
+INJECTED = (
+    "# AGENTS.md instructions",
+    "<environment_context>",
+    "<user_instructions>",
+    "<external_codex_apps_open_page>",
+    "<turn_aborted>",
+    "<subagent_notification>",
+)
+EXCLUDED = {
+    "reasoning",
+    "functionCallOutput",
+    "hookPrompt",
+    "contextCompaction",
+    "subAgentActivity",
+    "sleep",
+    "enteredReviewMode",
+    "exitedReviewMode",
+}
 REFUSALS = ("aborted by user", "rejected by user")
 READ_FLAGS = ["--disable", "hooks", "--disable", "plugins"]
 CODE_TOOLS = ("exec", "js")
 ESCAPE = re.compile(r"\\(.)", re.S)
 GZIP = b"\x1f\x8b"
 WRITER_TOOL_TYPES = ("command_execution", "mcp_tool_call", "web_search", "file_change")
-DISABLED = ("hooks", "plugins", "apps", "multi_agent", "browser_use", "computer_use", "image_generation",
-              "shell_tool", "unified_exec")
+DISABLED = (
+    "hooks",
+    "plugins",
+    "apps",
+    "multi_agent",
+    "browser_use",
+    "computer_use",
+    "image_generation",
+    "shell_tool",
+    "unified_exec",
+)
 USER_LAYERS = ("user", "sessionFlags")
 # App-server deadlines, in seconds. Startup takes longer than the following requests.
 STARTUP_DEADLINE = 120
 REQUEST_DEADLINE = 30
 END_DEADLINE = 5
-
-
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -52,16 +74,26 @@ class AppServer:
         self.sequence, self.buffer = 0, bytearray()
         environment = dict(os.environ, HOPPER_DOCUMENTATION_RUN="1", PYTHONDONTWRITEBYTECODE="1")
         try:
-            self.process = subprocess.Popen([exe, "app-server", "--listen", "stdio://"] + list(arguments),
-                                             cwd=folder, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                             stderr=subprocess.DEVNULL, env=environment)
+            self.process = subprocess.Popen(
+                [exe, "app-server", "--listen", "stdio://"] + list(arguments),
+                cwd=folder,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                env=environment,
+            )
         except OSError as error:
             raise N.Failure(N.T["reason_executable"].format(name="codex") + f" ({error.strerror or error})")
         self.selector = selectors.DefaultSelector()
         self.selector.register(self.process.stdout, selectors.EVENT_READ)
         try:
-            self.call_method("initialize", {"clientInfo": {"name": "hopper_documentation", "version": N.VERSION},
-                                       "capabilities": {"experimentalApi": True}})
+            self.call_method(
+                "initialize",
+                {
+                    "clientInfo": {"name": "hopper_documentation", "version": N.VERSION},
+                    "capabilities": {"experimentalApi": True},
+                },
+            )
             self.send({"method": "initialized"})
         except BaseException:
             self.close()
@@ -164,8 +196,12 @@ def read_conversation(server, conversation, anchor_turn=None):
     if mode not in ("paginated", "legacy"):
         raise N.UnrecognizedFormat()
     turns, seen, found_it = [], set(), False
-    params = {"threadId": conversation, "sortDirection": "desc", "limit": 100,
-              "itemsView": "notLoaded" if mode == "paginated" else "full"}
+    params = {
+        "threadId": conversation,
+        "sortDirection": "desc",
+        "limit": 100,
+        "itemsView": "notLoaded" if mode == "paginated" else "full",
+    }
     for page in server.pages("thread/turns/list", params):
         for turn in page:
             if not isinstance(turn, dict) or not turn.get("id"):
@@ -272,7 +308,7 @@ def code_text(code):
             end = i + 1
             while end < n and code[end] != c:
                 end += 2 if code[end] == "\\" else 1
-            literal, i = code[i:end + 1], end + 1
+            literal, i = code[i : end + 1], end + 1
             after = COLON.match(code, i)
             if expects_value:
                 expects_value = False
@@ -374,8 +410,9 @@ def read(ident, position, state):
         raise N.HistoryNotFound()
     if not simple_jsonl(start):
         return read_via_app_server(ident, position, state)
-    reader = N.JsonlReader(history, position if state.get("codex_reading", "jsonl") == "jsonl" else 0,
-                           state.get("fingerprint"))
+    reader = N.JsonlReader(
+        history, position if state.get("codex_reading", "jsonl") == "jsonl" else 0, state.get("fingerprint")
+    )
     c = N.Tally()
     requests, refused_ones = [], set()
     project = ""
@@ -392,11 +429,18 @@ def read(ident, position, state):
             item_requests(p, requests, refused_ones)
     if reader.without_json():
         raise N.UnrecognizedFormat()
-    return {"position": reader.position, "lines": reader.lines, "characters": c.characters, "images": c.images,
-            "requests": [code for call, code in requests if call is None or call not in refused_ones],
-            "calls": [[call, code] for call, code in requests if call is None or call not in refused_ones],
-            "refused": sorted(r for r in refused_ones if r), "project": project, "reason": reader.warning(),
-            "extra": {"codex_reading": "jsonl", "fingerprint": reader.fingerprint()}}
+    return {
+        "position": reader.position,
+        "lines": reader.lines,
+        "characters": c.characters,
+        "images": c.images,
+        "requests": [code for call, code in requests if call is None or call not in refused_ones],
+        "calls": [[call, code] for call, code in requests if call is None or call not in refused_ones],
+        "refused": sorted(r for r in refused_ones if r),
+        "project": project,
+        "reason": reader.warning(),
+        "extra": {"codex_reading": "jsonl", "fingerprint": reader.fingerprint()},
+    }
 
 
 def count_item(item, c):
@@ -425,8 +469,11 @@ def read_via_app_server(ident, position, state):
         raise N.UnrecognizedFormat()
     items = [item for turn in turns for item in turn["items"]]
     last_one = next((f"{turn['id']}/{turn['items'][-1]['id']}" for turn in reversed(turns) if turn["items"]), "")
-    start = position if (state.get("codex_reading") == "app-server" and isinstance(position, int)
-                         and 0 <= position <= len(items)) else 0
+    start = (
+        position
+        if (state.get("codex_reading") == "app-server" and isinstance(position, int) and 0 <= position <= len(items))
+        else 0
+    )
     c = N.Tally()
     requests, refused_ones = [], []
     for item in items[start:]:
@@ -440,9 +487,17 @@ def read_via_app_server(ident, position, state):
             if code is not None:
                 requests.append([call, code])
     project = thread.get("cwd") if isinstance(thread.get("cwd"), str) else ""
-    return {"position": len(items), "lines": len(items) - start, "characters": c.characters, "images": c.images,
-            "requests": [code for _, code in requests], "calls": requests, "refused": [r for r in refused_ones if r],
-            "project": project, "extra": {"codex_reading": "app-server", "last_item": last_one}}
+    return {
+        "position": len(items),
+        "lines": len(items) - start,
+        "characters": c.characters,
+        "images": c.images,
+        "requests": [code for _, code in requests],
+        "calls": requests,
+        "refused": [r for r in refused_ones if r],
+        "project": project,
+        "extra": {"codex_reading": "app-server", "last_item": last_one},
+    }
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -466,14 +521,26 @@ def copy_records(ctx):
     for i, turn in enumerate(turns):
         timestamp = turn.get("startedAt")
         for item in turn["items"]:
-            records.append({"_id": f"{turn['id']}/{item['id']}", "_hora": timestamp, "_turno": turn["id"], "item": item})
+            records.append(
+                {"_id": f"{turn['id']}/{item['id']}", "_hora": timestamp, "_turno": turn["id"], "item": item}
+            )
         status = turn.get("status")
         error = turn.get("error") if isinstance(turn.get("error"), dict) else {}
-        finished_at = (i < len(turns) - 1 or type(turn.get("completedAt")) is int
-                     or (status == "failed" and bool(error.get("message"))))
+        finished_at = (
+            i < len(turns) - 1
+            or type(turn.get("completedAt")) is int
+            or (status == "failed" and bool(error.get("message")))
+        )
         if status in ("interrupted", "failed") and finished_at:
-            records.append({"_id": f"{turn['id']}/status", "_hora": timestamp, "_turno": turn["id"],
-                              "status": status, "error": str(error.get("message") or "")})
+            records.append(
+                {
+                    "_id": f"{turn['id']}/status",
+                    "_hora": timestamp,
+                    "_turno": turn["id"],
+                    "status": status,
+                    "error": str(error.get("message") or ""),
+                }
+            )
     return up_to_measured_item(ctx, records)
 
 
@@ -508,7 +575,9 @@ def tool_line_text(item):
         name, target = names[kind], command_text(item.get("command"))
     elif kind == "fileChange":
         name = names[kind]
-        target = ", ".join(str(m.get("path")) for m in listing(item.get("changes")) if isinstance(m, dict) and m.get("path"))
+        target = ", ".join(
+            str(m.get("path")) for m in listing(item.get("changes")) if isinstance(m, dict) and m.get("path")
+        )
     elif kind in ("mcpToolCall", "dynamicToolCall"):
         space = item.get("server" if kind == "mcpToolCall" else "namespace")
         name = (f"{space}." if space else "") + str(item.get("tool") or "")
@@ -519,7 +588,7 @@ def tool_line_text(item):
         name = names[kind]
     else:
         return None
-    target = N.redact(one_line(target))[:N.TARGET_LIMIT]
+    target = N.redact(one_line(target))[: N.TARGET_LIMIT]
     return N.T["tool"] + N.redact(one_line(name)) + (" · " + target if target else "")
 
 
@@ -563,8 +632,11 @@ def status_text(record):
     if record["status"] == "interrupted":
         return N.T["interruption"]
     error = N.redact(one_line(record["error"]))[:200]
-    return N.T["turn_failure"].format(reason=error) + "." if error else \
-        N.T["turn_failure"].format(reason="").rstrip(": ") + "."
+    return (
+        N.T["turn_failure"].format(reason=error) + "."
+        if error
+        else N.T["turn_failure"].format(reason="").rstrip(": ") + "."
+    )
 
 
 def copy_messages_list(records, ctx):
@@ -575,15 +647,29 @@ def copy_messages_list(records, ctx):
     def closes():
         nonlocal current
         if current:
-            messages.append({"author": current["author"], "text": N.redact("\n\n".join(current["parts"]).strip("\n")),
-                              "time": current["time"], "first": current["first"], "last": current["last"]})
+            messages.append(
+                {
+                    "author": current["author"],
+                    "text": N.redact("\n\n".join(current["parts"]).strip("\n")),
+                    "time": current["time"],
+                    "first": current["first"],
+                    "last": current["last"],
+                }
+            )
         current = None
 
     for r in records:
         if "status" in r:
             closes()
-            messages.append({"author": N.T["authors"]["event"], "text": status_text(r), "time": r["_hora"],
-                              "first": r["_id"], "last": r["_id"]})
+            messages.append(
+                {
+                    "author": N.T["authors"]["event"],
+                    "text": status_text(r),
+                    "time": r["_hora"],
+                    "first": r["_id"],
+                    "last": r["_id"],
+                }
+            )
             continue
         author, text = author_and_text(r["item"], ctx)
         if author is None or not text.strip():
@@ -602,9 +688,16 @@ def copy_messages_list(records, ctx):
 # `codex exec` writer (R30).
 # ---------------------------------------------------------------------------------------------------------------------
 def writer_options():
-    options = ["-c", 'web_search="disabled"',
-              "-c", "project_doc_max_bytes=0", "-c", "memories.use_memories=false",
-              "-c", "memories.generate_memories=false"]
+    options = [
+        "-c",
+        'web_search="disabled"',
+        "-c",
+        "project_doc_max_bytes=0",
+        "-c",
+        "memories.use_memories=false",
+        "-c",
+        "memories.generate_memories=false",
+    ]
     for feature in DISABLED:
         options += ["--disable", feature]
     return options
@@ -630,8 +723,11 @@ def marketplace(exe, temporary, folder, extra):
         if not isinstance(line, dict) or line.get("errors") or not isinstance(line.get("skills"), list):
             raise N.Failure(N.T["reason_catalog"])
         for skill in line["skills"]:
-            if not isinstance(skill, dict) or not isinstance(skill.get("path"), str) or \
-                    type(skill.get("enabled")) is not bool:
+            if (
+                not isinstance(skill, dict)
+                or not isinstance(skill.get("path"), str)
+                or type(skill.get("enabled")) is not bool
+            ):
                 raise N.Failure(N.T["reason_catalog"])
             skill_list.append(skill)
     if not isinstance(config.get("layers"), list) or not isinstance(config.get("config"), dict):
@@ -665,9 +761,16 @@ def disable_skills_and_mcp(exe, temporary, folder):
         raise N.Failure(N.T["reason_skill_active"])
     servers |= non_user_servers(config)
     effective = config["config"].get("mcp_servers") if isinstance(config["config"].get("mcp_servers"), dict) else {}
-    active_ones = [n for n in servers if not isinstance(effective.get(n), dict) or effective[n].get("enabled") is not False]
-    active_ones += [s.get("name") for s in statuses if isinstance(s, dict) and s.get("name") in servers and
-               (s.get("runtimeStatus") is not None or s.get("tools") or s.get("resources"))]
+    active_ones = [
+        n for n in servers if not isinstance(effective.get(n), dict) or effective[n].get("enabled") is not False
+    ]
+    active_ones += [
+        s.get("name")
+        for s in statuses
+        if isinstance(s, dict)
+        and s.get("name") in servers
+        and (s.get("runtimeStatus") is not None or s.get("tools") or s.get("resources"))
+    ]
     if active_ones:
         raise N.Failure(N.T["reason_mcp_active"])
     return extra
@@ -680,10 +783,27 @@ def writer_command(exe, model, effort, instruction, schema, files, temporary):
     schema_path = os.path.join(files, "esquema.json")
     with open(schema_path, "w", encoding="utf-8") as file:
         json.dump(schema, file, ensure_ascii=False)
-    return ([exe, "exec", "--ephemeral", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check",
-             "-s", "read-only", "-C", temporary, "-m", model, "-c", f'model_reasoning_effort="{effort}"'] +
-            writer_options() + extra +
-            ["--json", "--output-schema", schema_path, "-o", os.path.join(files, "resposta.json"), "-"])
+    return (
+        [
+            exe,
+            "exec",
+            "--ephemeral",
+            "--ignore-user-config",
+            "--ignore-rules",
+            "--skip-git-repo-check",
+            "-s",
+            "read-only",
+            "-C",
+            temporary,
+            "-m",
+            model,
+            "-c",
+            f'model_reasoning_effort="{effort}"',
+        ]
+        + writer_options()
+        + extra
+        + ["--json", "--output-schema", schema_path, "-o", os.path.join(files, "resposta.json"), "-"]
+    )
 
 
 def writer_environment(environment):

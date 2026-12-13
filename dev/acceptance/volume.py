@@ -15,6 +15,7 @@ divided by the C07 divisor, rounded up, plus 5,000 per image.
 
 This program does not import the plugin's program. It was written from the counting rule, and the field names of the
 other surfaces come from captures of the real tools."""
+
 import argparse
 import json
 import re
@@ -86,6 +87,7 @@ class Tally:
 
 
 # --- JSONL ------------------------------------------------------------------------------------------------------------
+
 
 def jsonl_lines(path, since, until):
     data = Path(path).read_bytes()
@@ -203,7 +205,7 @@ def images_of_image_files(text):
         if a < 0:
             return total
         b = text.find("</image_files>", a)
-        body = text[a + len("<image_files>"):b if b >= 0 else len(text)]
+        body = text[a + len("<image_files>") : b if b >= 0 else len(text)]
         # The block has 1 sentence before and 1 after the list; only the numbered lines ("1. <path>") are files.
         total += sum(1 for line in body.splitlines() if re.match(r"\s*\d+\.\s+\S", line))
         start = b + 1 if b >= 0 else len(text)
@@ -231,6 +233,7 @@ def antigravity(records, c):
 
 
 # --- Grok Build SQLite ------------------------------------------------------------------------------------------------
+
 
 def sqlite_messages(path, since, until):
     # The URI carries the encoded absolute path, so `#`, `?` and `%` in the name do not cut the path.
@@ -290,19 +293,29 @@ def grok_build_terminal(messages, c):
 
 # --- running ----------------------------------------------------------------------------------------------------------
 
+
 def count_volume(path, surface, since=None, until=None):
     c = Tally()
     sqlite = Path(path).suffix == ".sqlite"
     if surface == "grok-build-terminal" or (surface == "grok-build-editor" and sqlite):
         grok_build_terminal(sqlite_messages(path, since, until), c)
     else:
-        reader = {"claude-code": claude_code, "codex": codex, "grok-build-editor": grok_build_editor,
-                  "antigravity": antigravity}[surface]
+        reader = {
+            "claude-code": claude_code,
+            "codex": codex,
+            "grok-build-editor": grok_build_editor,
+            "antigravity": antigravity,
+        }[surface]
         reader(jsonl_lines(path, since, until), c)
     divisor = DIVISORS[surface]
     tokens = math.ceil(c.characters / divisor) + TOKENS_PER_IMAGE * c.images
-    return {"surface": surface, "characters": c.characters, "images": c.images, "divisor": divisor,
-            "estimated_tokens": tokens}
+    return {
+        "surface": surface,
+        "characters": c.characters,
+        "images": c.images,
+        "divisor": divisor,
+        "estimated_tokens": tokens,
+    }
 
 
 def main():

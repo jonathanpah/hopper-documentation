@@ -33,6 +33,26 @@ docs-by-hopper-documentation/
 - O **documento 7** é o handoff, reescrito inteiro quando existe conteúdo novo relevante. A linha "Redator" diz qual modelo escreveu e avisa quando a ferramenta informa um modelo diferente do pedido.
 - O **documento 1** lista as conversas da pasta e diz o que ler para continuar cada uma.
 
+Um trecho de handoff (documento 7) em português:
+
+```markdown
+# Handoff · e4bad083
+
+- Conversa: e4bad083-d7c0-5bd0-8e2a-677c1f7fd7b2
+- Ferramenta: Claude Code
+- Assunto: Exportação em CSV da página de relatórios
+- Última mensagem coberta: M85-e4bad083
+- Redator: claude-sonnet-5-5, esforço high
+
+## Próximo passo
+
+Ligar o botão de exportação ao endpoint novo `/reports/export` e depois criar o teste do relatório vazio (M83-e4bad083, M85-e4bad083).
+
+## Pendências e compromissos
+
+PD3-e4bad083 (escolher o formato de data do CSV) continua aberta. O usuário prefere ISO 8601, mas ainda não confirmou (M79-e4bad083).
+```
+
 | Ferramenta | Modelo redator padrão |
 | --- | --- |
 | Claude Code | `claude-sonnet-5-5`, esforço `high`, pelo `claude` |
@@ -61,14 +81,13 @@ As falhas ficam registradas no documento 1 e na pasta de dados. Quando não dá 
 
 ## Instalação
 
-Clone uma versão em uma pasta fixa e aponte o link `current` para ela. O exemplo instala a `v3.4.0`.
+Clone uma versão dentro de `~/.local/share/hopper-documentation/` e aponte o link `current` para ela. Mantenha exatamente esse local, porque o gatilho do Codex roda o programa por `~/.local/share/hopper-documentation/current`. O exemplo instala a `v3.4.0`.
 
 ```sh
 BASE="$HOME/.local/share/hopper-documentation"
 DEST="$BASE/v3.4.0"
-git init -q "$DEST"
-git -C "$DEST" fetch -q --depth 1 https://github.com/jonathanpah/hopper-documentation.git v3.4.0
-git -C "$DEST" checkout -q FETCH_HEAD
+git -c advice.detachedHead=false clone -q --depth 1 --branch v3.4.0 \
+  https://github.com/jonathanpah/hopper-documentation.git "$DEST"
 ln -sfn "$DEST" "$BASE/current"
 PACKAGE="$BASE/current/hopper-documentation"
 ```
@@ -139,7 +158,7 @@ O `config.json` da pasta de dados aceita 5 chaves, todas opcionais.
 
 Um valor novo vale a partir da próxima verificação. Um valor inválido volta ao padrão, e o motivo vai para o registro das verificações. O `config.json` gravado pela 3.3.7 ou mais antiga, com as chaves em português, continua sendo lido.
 
-A pasta de dados também guarda o `checks.jsonl` (1 linha por verificação, com o volume e o resultado), o `runs.jsonl` (1 linha por etapa de cada rodada, com o resultado e o motivo) e estas subpastas: `conversations/` (estado de cada conversa), `inputs/` (entradas dos gatilhos), `outputs/` (saída bruta do redator nas 200 rodadas mais recentes, mais as das últimas 2 horas, já com os segredos ocultos), `hooks/` (hora do último gatilho de cada ferramenta), `journals/` (resposta validada de cada rodada, que completa uma gravação interrompida), `locks/` e `tmp/`.
+A pasta de dados também guarda o `checks.jsonl` (1 linha por verificação, com o volume e o resultado), o `runs.jsonl` (1 linha por etapa de cada rodada, com o resultado e o motivo) e estas subpastas: `conversations/` (estado de cada conversa), `inputs/` (entradas dos gatilhos), `outputs/` (saída bruta do redator nas 200 rodadas mais recentes, mais as das últimas 2 horas, já com os segredos ocultos), `hooks/` (hora do último gatilho de cada ferramenta), `journals/` (resposta validada de cada rodada, que completa uma gravação interrompida), `locks/` e `tmp/`. Nas máquinas com Antigravity, o `agy-rules.json` guarda as regras que bloqueiam as ferramentas do redator.
 
 ## Privacidade
 
@@ -149,7 +168,7 @@ A pasta de dados também guarda o `checks.jsonl` (1 linha por verificação, com
 
 ## Limites e custos
 
-- Cada rodada com conteúdo novo faz pelo menos 1 chamada ao modelo pela sua conta e usa a cota do seu plano. Na prática, cada conversa faz cerca de 1 chamada a cada 150 mil tokens estimados, mais os pedidos e 1 chamada quando uma conversa com 5 mil tokens pendentes ou mais fica parada por 30 minutos. Uma resposta com um problema que o modelo consegue corrigir, como um parágrafo sem a fonte, ganha mais 1 chamada. Uma resposta fora do esquema faz a rodada falhar, sem outra chamada. O redator do Grok gasta mais. Para fazer menos chamadas, aumente o `token_limit`.
+- Cada rodada com conteúdo novo faz pelo menos 1 chamada ao modelo pela sua conta e usa a cota do seu plano. Na prática, cada conversa faz cerca de 1 chamada a cada 150 mil tokens estimados, mais os pedidos e 1 chamada quando uma conversa com 5 mil tokens pendentes ou mais fica parada por 30 minutos. Uma resposta com um problema que o modelo consegue corrigir, como um parágrafo sem a fonte, ganha mais 1 chamada. Uma resposta fora do esquema faz a rodada falhar, sem outra chamada. O redator do Grok pode gastar mais, porque o Grok Build mantém ferramentas que não podem ser desligadas. Nas primeiras medições, o tempo e os tokens de 1 chamada variaram até 4,5 vezes. Para fazer menos chamadas, aumente o `token_limit`.
 - Um trecho novo com mais de 300 mil caracteres é dividido em partes, com pelo menos 1 chamada por parte. A entrada de cada ferramenta tem um teto, e uma mensagem maior que o teto chega cortada ao modelo, com um aviso. O documento 2 sempre guarda a mensagem inteira.
 - As ferramentas apagam históricos antigos. O Claude Code apaga as sessões de terminal com mais de 30 dias, por padrão. Um pedido para uma conversa apagada falha com o motivo `history not found` (ou `histórico não encontrado`).
 - O formato do histórico é interno de cada ferramenta e pode mudar. Quando isso acontece, o registro das verificações mostra `history format not recognized` (esse valor do registro fica sempre em inglês), e nada é gravado nos documentos.
@@ -158,14 +177,14 @@ A pasta de dados também guarda o `checks.jsonl` (1 linha por verificação, com
 
 ## Desenvolvimento
 
-O comportamento está especificado em [dev/SPEC.md](../dev/SPEC.md), em inglês, com 1 ou mais testes de aceite por requisito. As 2 suítes rodam com Python 3.9 ou mais novo, a partir da raiz do repositório, e a variável `HOPPER_DOCUMENTATION_LANGUAGE` escolhe o idioma dos documentos (`en` por padrão, ou `pt-br`).
+O comportamento está especificado em [dev/SPEC.md](../dev/SPEC.md), em inglês, e cada requisito diz como é verificado. A maioria tem testes de aceite automáticos. Rode as 2 suítes a partir da raiz do repositório, com Python 3.9 ou mais novo. A variável `HOPPER_DOCUMENTATION_LANGUAGE` escolhe o idioma dos documentos (`en` por padrão, ou `pt-br`), e os testes de aceite esperam `TZ=UTC`.
 
 ```sh
 (cd dev/acceptance/tests && TZ=UTC python3 -m unittest discover -s . -p 'test_*.py')
 python3 -m unittest discover -s dev/tests
 ```
 
-A CI roda as 2 suítes nos 2 idiomas, em Ubuntu e macOS, com Python 3.9 e 3.13. Leia o [CONTRIBUTING](../.github/CONTRIBUTING.md) antes de abrir um pull request e o [docs/index.md](index.md) para o mapa do repositório.
+A CI roda as 2 suítes nos 2 idiomas, em Ubuntu e macOS, com Python 3.9 e 3.15, além da checagem de formatação e lint com o [ruff](https://docs.astral.sh/ruff/). Leia o [CONTRIBUTING](../.github/CONTRIBUTING.md) antes de abrir um pull request e o [docs/index.md](index.md) para o mapa do repositório.
 
 Este é um projeto pessoal, mantido no meu tempo livre. Relatos de bugs e pull requests são bem-vindos, e as respostas podem levar alguns dias.
 

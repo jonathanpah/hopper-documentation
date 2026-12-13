@@ -1,5 +1,6 @@
 """Regression tests for the fixes in 3.3.3. Each test repeats the reproduction of the defect it covers. Standard library
 only, Python 3.9."""
+
 import hashlib
 import json
 import unittest
@@ -12,6 +13,8 @@ from test_regressions_3_3_2 import pending_item, last
 
 CODEX = N.load_adapter("codex")
 CLAUDE = N.load_adapter("claude-code")
+
+
 def fingerprint(raw):
     """The expected fingerprint of a call id, computed here, without the program's function."""
     return "h:" + hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
@@ -48,11 +51,16 @@ class Requests(unittest.TestCase):
         abbreviated, and an argument the program does not know makes it exit with an error, without a request.
         `$'...'` quotes have bash escapes, and the program name can be split by quotes."""
         base = 'python3 "%s" request' % PROGRAM
-        for rest, expected in ((" --conversation deadbeef --conversation abcd1111", "abcd1111"),
-                               (" --conv abc12345", "abc12345"),
-                                (" --conversation=abc12345", "abc12345"), (" extra", None), (" --conversa", None),
-                                (" -h", None), (" --conversation abc12345 --force", None),
-                                (" --conversation $'dead\\142eef'", "deadbeef")):
+        for rest, expected in (
+            (" --conversation deadbeef --conversation abcd1111", "abcd1111"),
+            (" --conv abc12345", "abc12345"),
+            (" --conversation=abc12345", "abc12345"),
+            (" extra", None),
+            (" --conversa", None),
+            (" -h", None),
+            (" --conversation abc12345 --force", None),
+            (" --conversation $'dead\\142eef'", "deadbeef"),
+        ):
             self.assertEqual(N.request_code(base + rest), expected, rest)
         self.assertEqual(N.request_code("python3 '%s' $'req\\x75est'" % PROGRAM), "")
         split = PROGRAM.replace("hopper_documentation.py", 'hopper_"documentation".py')
@@ -77,8 +85,9 @@ class Requests(unittest.TestCase):
         self.assertEqual(call.call_count, 1)
         self.assertEqual(scene.state()["requests_done"], [fingerprint("t-p1"), fingerprint(fingerprint("t-p1"))])
         # State written by 3.3.1 has the id without a fingerprint, and the current state has the fingerprint.
-        self.assertEqual(N.calls_made({"requests_done": ["t-p1", fingerprint("t-p2")]}),
-                         [fingerprint("t-p1"), fingerprint("t-p2")])
+        self.assertEqual(
+            N.calls_made({"requests_done": ["t-p1", fingerprint("t-p2")]}), [fingerprint("t-p1"), fingerprint("t-p2")]
+        )
 
     def test_request_without_identifier_arriving_later_stays(self):
         """C03: in the Grok Build editor and in Antigravity the request has no id. An identical request that arrives
@@ -98,7 +107,7 @@ class Requests(unittest.TestCase):
         scene.check()
         pair = [fingerprint("t-x"), "deadbeef"]
         line = N.new_check_line()
-        line["limit"] = 10 ** 9
+        line["limit"] = 10**9
         with mock.patch.object(N, "request_run", return_value="") as another:
             N.decide_and_run(scene.state(), [pair], scene.config, line)
             self.assertEqual(another.call_count, 0)
@@ -117,6 +126,7 @@ class Requests(unittest.TestCase):
                 arrived.append(1)
                 scene.append(record("d9", "MESSAGE THAT ARRIVED LATER"))
             return original(ctx)
+
         with mock.patch.object(N, "copy_messages", side_effect=backup):
             scene.check()
         document = scene.folder() / N.T["d2"]
@@ -136,8 +146,18 @@ class Recovery(unittest.TestCase):
         n = last(scene)
         response = relevant(n, items=[pending_item()])
         old_one = N.subfolder("journals") / ("%s-M1-M%d.json" % (N.safe_name(CONVERSATION), n + 5))
-        old_one.write_text(json.dumps({"response": response, "map": {"N1": "PD1-" + CODE}, "models": {},
-                                      "executable": "simulated", "attempts": ""}), encoding="utf-8")
+        old_one.write_text(
+            json.dumps(
+                {
+                    "response": response,
+                    "map": {"N1": "PD1-" + CODE},
+                    "models": {},
+                    "executable": "simulated",
+                    "attempts": "",
+                }
+            ),
+            encoding="utf-8",
+        )
         with mock.patch.object(N, "call_writer", return_value=(neutral(), INFO)) as call:
             self.assertEqual(N.do_run(scene.state(), "request", scene.config), "")
         self.assertEqual(call.call_count, 1)
@@ -155,7 +175,10 @@ class Recovery(unittest.TestCase):
         scene.append(record("n1", "Pode encerrar."), record("n2", "Melhor reabrir."))
         a = last(scene) + 1
         target, m1, m2 = "PD1-" + CODE, "M%d-%s" % (a, CODE), "M%d-%s" % (a + 1, CODE)
-        changes = [{"id": target, "status": closed + m1, "source": [m1]}, {"id": target, "status": open_one, "source": [m2]}]
+        changes = [
+            {"id": target, "status": closed + m1, "source": [m1]},
+            {"id": target, "status": open_one, "source": [m2]},
+        ]
         with writer(relevant(a, a + 1, changes=changes)):
             self.assertEqual(N.do_run(scene.state(), "request", scene.config), "")
         block = dict(N.item_blocks((scene.doc / N.T["d6"]).read_text(encoding="utf-8")))[target]
@@ -176,8 +199,11 @@ class Recovery(unittest.TestCase):
         n = last(scene) + 1
         target, source = "PD1-" + CODE, "M%d-%s" % (n, CODE)
         change = {"id": target, "status": closed + source, "source": [source]}
-        with mock.patch.object(N, "mark_journal", side_effect=KeyboardInterrupt), \
-                writer(relevant(n, changes=[change])), self.assertRaises(KeyboardInterrupt):
+        with (
+            mock.patch.object(N, "mark_journal", side_effect=KeyboardInterrupt),
+            writer(relevant(n, changes=[change])),
+            self.assertRaises(KeyboardInterrupt),
+        ):
             N.do_run(scene.state(), "request", scene.config)
         d6 = scene.doc / N.T["d6"]
         self.assertIn(change["status"], d6.read_text(encoding="utf-8"))
@@ -195,9 +221,15 @@ class Recovery(unittest.TestCase):
         scene.check()
         ctx = N.Context(scene.state(), "request", scene.config)
         N.use_language(LANGUAGE)
-        line = {"date": N.iso(N.now()), "conversation": CONVERSATION, "tool": ctx.tool, "stage": "writing",
-                 "project_folder": str(scene.project) + "-other", "result": N.T["res_done"],
-                 "range": N.range_of(CODE, 1, 6)}
+        line = {
+            "date": N.iso(N.now()),
+            "conversation": CONVERSATION,
+            "tool": ctx.tool,
+            "stage": "writing",
+            "project_folder": str(scene.project) + "-other",
+            "result": N.T["res_done"],
+            "range": N.range_of(CODE, 1, 6),
+        }
         N.append_log("runs.jsonl", line)
         self.assertFalse(N.logged_completion(ctx, 1, 6))
         N.append_log("runs.jsonl", dict(line, tool="Another tool", project_folder=str(scene.project)))
@@ -214,8 +246,16 @@ class Recovery(unittest.TestCase):
         current_one = N.T["statuses"]["D"][0]
 
         def decision(ref, source):
-            return {"ref": ref, "kind": "D", "text": "Usar a cor azul no painel.", "source": source, "status": current_one,
-                    "recommendation": "", "depends_on": ""}
+            return {
+                "ref": ref,
+                "kind": "D",
+                "text": "Usar a cor azul no painel.",
+                "source": source,
+                "status": current_one,
+                "recommendation": "",
+                "depends_on": "",
+            }
+
         m1 = "M1-" + CODE
         with writer(relevant(1, items=[decision("N1", [m1, "N2"]), decision("N2", [m1])])):
             self.assertEqual(N.do_run(scene.state(), "request", scene.config), "")
@@ -234,11 +274,16 @@ class Redaction(unittest.TestCase):
         backtick after an already closed label opens the value, which is removed whole. A label with the name in
         quotes inside the bold and a tab written as an escape in the raw output also count."""
         field, m = "sen" + "ha", "**"
-        for text in (m + field + m + ": `primeira SEGUNDA` resto", m + field + ":" + m + "`primeira SEGUNDA` resto",
-                      "__" + field + ":__`primeira SEGUNDA` resto", "__" + field + "__: `primeira SEGUNDA` resto",
-                      "`" + field + "`: `primeira SEGUNDA` resto", m + '"' + field + '":' + m + ' "primeira SEGUNDA" resto',
-                      json.dumps({"text": m + field + ":" + m + '\t"primeira SEGUNDA" resto'}),
-                      json.dumps({"text": "__" + field + ':__ "primeira SEGUNDA" resto'})):
+        for text in (
+            m + field + m + ": `primeira SEGUNDA` resto",
+            m + field + ":" + m + "`primeira SEGUNDA` resto",
+            "__" + field + ":__`primeira SEGUNDA` resto",
+            "__" + field + "__: `primeira SEGUNDA` resto",
+            "`" + field + "`: `primeira SEGUNDA` resto",
+            m + '"' + field + '":' + m + ' "primeira SEGUNDA" resto',
+            json.dumps({"text": m + field + ":" + m + '\t"primeira SEGUNDA" resto'}),
+            json.dumps({"text": "__" + field + ':__ "primeira SEGUNDA" resto'}),
+        ):
             hidden = N.redact(text)
             self.assertNotIn("SEGUNDA", hidden, text)
             self.assertNotIn("primeira", hidden, text)

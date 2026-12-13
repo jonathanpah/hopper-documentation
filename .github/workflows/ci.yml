@@ -1,9 +1,11 @@
-# Runs on every push and pull request.
+# Runs on pull requests, on pushes to main and on release tags.
 # This file is a pinned file: see "Change control" in dev/SPEC.md.
 name: ci
 
 on:
   push:
+    branches: [main]
+    tags: ["v*"]
   pull_request:
 
 permissions:
@@ -14,7 +16,7 @@ jobs:
     name: pinned files
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           fetch-depth: 0
       - name: Check dev/acceptance/MANIFEST.sha256
@@ -46,21 +48,36 @@ jobs:
             if [ -n "$changed" ]; then printf -- '- `%s`\n' $changed; else echo "None."; fi
           } >> "$GITHUB_STEP_SUMMARY"
 
+  lint:
+    name: lint
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.15"
+      - name: Install ruff
+        run: python3 -m pip install ruff==0.17.7
+      - name: Check formatting and lint (settings in pyproject.toml)
+        run: |
+          python3 -m ruff format --check hopper-documentation dev
+          python3 -m ruff check hopper-documentation dev
+
   test:
     name: test (${{ matrix.os }}, Python ${{ matrix.python }}, ${{ matrix.language }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-latest]
-        python: ["3.9", "3.13"]
+        os: [ubuntu-24.04, macos-15]
+        python: ["3.9", "3.15"]
         language: [en, pt-br]
     env:
       HOPPER_DOCUMENTATION_LANGUAGE: ${{ matrix.language }}
       TZ: UTC
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python }}
       - name: Acceptance tests
@@ -69,6 +86,7 @@ jobs:
           set -o pipefail
           cd dev/acceptance/tests
           python3 -m unittest discover -s . -p 'test_*.py' -v 2>&1 | tee "$RUNNER_TEMP/acceptance.log"
+          grep -Eq '^Ran [1-9][0-9]* tests? in ' "$RUNNER_TEMP/acceptance.log"
       - name: Unit tests
         if: always()
         shell: bash

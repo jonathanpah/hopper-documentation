@@ -4,7 +4,7 @@ Notable changes to this project. The format follows [Keep a Changelog](https://k
 
 ## [3.4.0] - 2026-12-13
 
-The project now uses English throughout: commands, options, configuration keys, data folder, logs, specification and tests. Documents are still available in Portuguese with `"language": "pt-br"`. Behavior is unchanged, and an installation set up with 3.3.7 keeps working without changes.
+The project now uses English throughout: commands, options, configuration keys, data folder, logs, specification and tests. Documents are still available in Portuguese with `"language": "pt-br"`. Documentation runs work as before. The names listed below changed, and an installation set up with 3.3.7 keeps working without changes.
 
 ### Changed
 
@@ -15,6 +15,12 @@ The project now uses English throughout: commands, options, configuration keys, 
 - The install link is now `current`. The Codex hook installed by 3.3.7 goes through the old `atual` link and keeps working while that link points at the installed version.
 - The Portuguese writing rules and templates are now `writing-rules.pt-br.md` and `templates.pt-br.md`.
 - CI verifies the pinned specification and acceptance files against `dev/acceptance/MANIFEST.sha256` instead of release-criteria tags.
+- CI also checks formatting and lint with ruff, and tests Python 3.9 and 3.15.
+- The skill's request examples include English phrases next to the Portuguese ones.
+
+### Fixed
+
+- The Grok Build editor reader closes its database connection when the schema check fails.
 
 ### Upgrade notes
 
@@ -67,7 +73,7 @@ The fix releases 3.3.0 to 3.3.7, published between 2026-12-12 and 2026-12-13 aft
 
 ## 2.x
 
-Versions 2.x were released from the `jonathanpah/hopper-documentation-anth` and `jonathanpah/hopper-documentation-openai` repositories, each with its own changelog.
+Versions 2.x were released from [hopper-documentation-anth](https://github.com/jonathanpah/hopper-documentation-anth) and [hopper-documentation-openai](https://github.com/jonathanpah/hopper-documentation-openai), each with its own changelog.
 
 ## [0.1.1] - 2026-09-29
 

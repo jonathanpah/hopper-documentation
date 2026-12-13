@@ -1,5 +1,6 @@
 """Regression tests for the fixes in 3.3.1. Each test repeats the reproduction of the defect it covers, so it fails if
 the defect comes back. Standard library only, Python 3.9."""
+
 import hashlib
 import io
 import json
@@ -25,10 +26,14 @@ KEY = "claude-code-" + CONVERSATION
 def relevant(*messages, items=(), changes=()):
     """A valid response with new content, with the given messages as the paragraph's source."""
     source = ", ".join("M%d-%s" % (n, CODE) for n in messages)
-    return {"nothing_relevant": False, "summary": "Run summary",
-            "simplified_conversation": "%stest.**\n\nRun paragraph. (%s)" % (N.T["subject"], source),
-            "new_items": list(items), "changes": list(changes),
-            "handoff": {k: "Text of %s." % k for k in N.HANDOFF_SCHEMA}}
+    return {
+        "nothing_relevant": False,
+        "summary": "Run summary",
+        "simplified_conversation": "%stest.**\n\nRun paragraph. (%s)" % (N.T["subject"], source),
+        "new_items": list(items),
+        "changes": list(changes),
+        "handoff": {k: "Text of %s." % k for k in N.HANDOFF_SCHEMA},
+    }
 
 
 def last_input_message(hook_input):
@@ -37,9 +42,18 @@ def last_input_message(hook_input):
 
 def refusal(call):
     """User record with the call's refusal, as Claude Code writes it."""
-    return {"type": "user", "uuid": "r-" + call, "sessionId": CONVERSATION, "timestamp": "2026-03-14T15:22:00.000Z",
-            "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": call, "is_error": True,
-                                                    "content": CLAUDE.REFUSAL + "."}]}}
+    return {
+        "type": "user",
+        "uuid": "r-" + call,
+        "sessionId": CONVERSATION,
+        "timestamp": "2026-03-14T15:22:00.000Z",
+        "message": {
+            "role": "user",
+            "content": [
+                {"type": "tool_result", "tool_use_id": call, "is_error": True, "content": CLAUDE.REFUSAL + "."}
+            ],
+        },
+    }
 
 
 def completions(scene):
@@ -67,18 +81,21 @@ class Requests(unittest.TestCase):
         for command, code in yes_cases.items():
             self.assertEqual(N.request_code(command), code, command)
         self.assertEqual(N.request_code(["python3", PROGRAM, "request"]), "")
-        self.assertEqual(N.request_code(["bash", "-lc", "python3 %s request --conversation abc12345" % PROGRAM]),
-                         "abc12345")
-        no_cases = ['echo "exemplo; python3 hopper_documentation.py request"',
-               "echo 'a' ; echo \"python3 %s request\"" % PROGRAM,
-               "grep -n 'hopper_documentation.py request' SKILL.md",
-               "python3 /x/outro_hopper_documentation.py request",
-               "python3 %s requests" % PROGRAM,
-               "python3 -c \"print('hopper_documentation.py request')\"",
-               'python3 "%s request' % PROGRAM,
-               "cat %s request" % PROGRAM,
-               "cat <<'EOF' > guia.md\npython3 %s request\nEOF" % PROGRAM,
-               "python3 - <<PY\nprint(1)\npython3 %s request\nPY\necho fim" % PROGRAM]
+        self.assertEqual(
+            N.request_code(["bash", "-lc", "python3 %s request --conversation abc12345" % PROGRAM]), "abc12345"
+        )
+        no_cases = [
+            'echo "exemplo; python3 hopper_documentation.py request"',
+            "echo 'a' ; echo \"python3 %s request\"" % PROGRAM,
+            "grep -n 'hopper_documentation.py request' SKILL.md",
+            "python3 /x/outro_hopper_documentation.py request",
+            "python3 %s requests" % PROGRAM,
+            "python3 -c \"print('hopper_documentation.py request')\"",
+            'python3 "%s request' % PROGRAM,
+            "cat %s request" % PROGRAM,
+            "cat <<'EOF' > guia.md\npython3 %s request\nEOF" % PROGRAM,
+            "python3 - <<PY\nprint(1)\npython3 %s request\nPY\necho fim" % PROGRAM,
+        ]
         for command in no_cases:
             self.assertIsNone(N.request_code(command), command)
         self.assertIsNone(N.request_code(["echo", "python3 %s request" % PROGRAM]))
@@ -86,15 +103,19 @@ class Requests(unittest.TestCase):
     def test_codex_code(self):
         """C09: in the code of Codex's `exec`, only the value of `cmd` or `command` is a command; the rest of the code
         is not."""
+
         def requests(code):
             matches = []
-            CODEX.item_requests({"type": "custom_tool_call", "name": "exec", "call_id": "c1", "input": code},
-                                  matches, set())
+            CODEX.item_requests(
+                {"type": "custom_tool_call", "name": "exec", "call_id": "c1", "input": code}, matches, set()
+            )
             return [c for _, c in matches]
+
         call = "python3 %s request" % PROGRAM
         self.assertEqual(requests('({cmd: "%s"})' % call), [""])
-        self.assertEqual(requests("await tools.exec_command({command: `env %s --conversation abc12345`})" % call),
-                         ["abc12345"])
+        self.assertEqual(
+            requests("await tools.exec_command({command: `env %s --conversation abc12345`})" % call), ["abc12345"]
+        )
         self.assertEqual(requests('({cmd: "echo \\"exemplo; %s\\""})' % call), [])
         self.assertEqual(requests("// %s\nconsole.log(1)" % call), [])
 
@@ -104,8 +125,10 @@ class Requests(unittest.TestCase):
         scene = Scene(self)
         scene.check()
         scene.append(request("p1"))
-        with mock.patch.object(N, "decide_and_run", side_effect=KeyboardInterrupt), \
-                self.assertRaises(KeyboardInterrupt):
+        with (
+            mock.patch.object(N, "decide_and_run", side_effect=KeyboardInterrupt),
+            self.assertRaises(KeyboardInterrupt),
+        ):
             scene.check()
         self.assertEqual(scene.state()["requests_pending"], [[N.call_identifier("t-p1"), ""]])
         scene.append(refusal("t-p1"))
@@ -119,8 +142,10 @@ class Requests(unittest.TestCase):
         it."""
         scene = Scene(self)
         scene.check()
-        scene.append(record("u1", "Document the conversation."),
-                         request("p1", 'python3 "%s" request --conversation %s' % (PROGRAM, CODE)))
+        scene.append(
+            record("u1", "Document the conversation."),
+            request("p1", 'python3 "%s" request --conversation %s' % (PROGRAM, CODE)),
+        )
         with mock.patch.object(N, "copy_messages", side_effect=N.Failure("test copy")), redirect_stdout(io.StringIO()):
             response = N.document_conversation(CODE)
         N.use_language(LANGUAGE)
@@ -132,8 +157,10 @@ class Requests(unittest.TestCase):
         self.assertTrue((scene.folder() / N.T["d7"]).is_file())
         self.assertEqual(scene.state()["requests_pending"], [])
         # Control: a synchronous run that ends well serves the request, and the end of the turn does not run another.
-        scene.append(record("u2", "Document it again."),
-                         request("p2", 'python3 "%s" request --conversation %s' % (PROGRAM, CODE)))
+        scene.append(
+            record("u2", "Document it again."),
+            request("p2", 'python3 "%s" request --conversation %s' % (PROGRAM, CODE)),
+        )
         with writer():
             N.document_conversation(CODE)
         N.use_language(LANGUAGE)
@@ -152,8 +179,10 @@ class Requests(unittest.TestCase):
             scene.check()
             self.assertEqual(run.call_count, 1)
             lines = [json.loads(l) for l in scene.history.read_text(encoding="utf-8").splitlines() if l.strip()]
-            scene.history.write_text("".join(json.dumps(l, ensure_ascii=False, separators=(", ", ":  ")) + "\n"
-                                              for l in lines), encoding="utf-8")
+            scene.history.write_text(
+                "".join(json.dumps(l, ensure_ascii=False, separators=(", ", ":  ")) + "\n" for l in lines),
+                encoding="utf-8",
+            )
             line = scene.check()
             self.assertEqual((run.call_count, line["request"]), (1, False))
             scene.append(request("p9", 'python3 "%s" request --conversation 00000000' % PROGRAM))
@@ -176,6 +205,7 @@ class Volume(unittest.TestCase):
                 free.append(lock.try_acquire())
                 lock.release()
             return original(conversation, changes, surface)
+
         with mock.patch.object(N, "write_state", side_effect=matches_expected), writer():
             self.assertEqual(N.do_run(scene.state(), "request", scene.config), "")
         self.assertEqual(free, [False])
@@ -192,6 +222,7 @@ class Volume(unittest.TestCase):
         def arrives_before_copy(ctx):
             scene.append(record("n2", "Arrived between the measurement and the copy."))
             return original(ctx)
+
         with mock.patch.object(N, "copy_messages", side_effect=arrives_before_copy), writer():
             self.assertEqual(N.do_run(scene.state(), "request", scene.config), "")
         d2 = (scene.folder() / N.T["d2"]).read_text(encoding="utf-8")
@@ -220,8 +251,11 @@ class Volume(unittest.TestCase):
                 done_one.append(1)
                 scene.append(record("n2", "Second new message."))
                 another = original(ident, adapter, scene.state())
-                N.write_state(CONVERSATION, dict(another["extra"], position=another["position"], pending_tokens=99), "claude-code")
+                N.write_state(
+                    CONVERSATION, dict(another["extra"], position=another["position"], pending_tokens=99), "claude-code"
+                )
             return reading
+
         with mock.patch.object(N, "read_new_part", side_effect=other_read_in_between):
             line = scene.check()
         state = scene.state()
@@ -234,14 +268,15 @@ class Volume(unittest.TestCase):
         with only the last 64 bytes, still holds after the upgrade."""
         scene = Scene(self)
         path = scene.root / "h.jsonl"
-        path.write_text("".join(json.dumps({"n": i, "text": "line %03d" % i}) + "\n" for i in range(12)),
-                           encoding="utf-8")
+        path.write_text(
+            "".join(json.dumps({"n": i, "text": "line %03d" % i}) + "\n" for i in range(12)), encoding="utf-8"
+        )
         reader = N.JsonlReader(str(path), 0)
         list(reader.records())
         position, fingerprint = reader.position, reader.fingerprint()
         self.assertGreater(position, 200)
         data = path.read_bytes()
-        old = hashlib.sha256(data[position - 64:position]).hexdigest()[:16]
+        old = hashlib.sha256(data[position - 64 : position]).hexdigest()[:16]
         self.assertEqual(N.JsonlReader(str(path), position, old).start, position)
         self.assertEqual(N.JsonlReader(str(path), position, fingerprint).start, position)
         path.write_bytes(data[:20] + b"X" + data[21:])
@@ -261,10 +296,12 @@ class Volume(unittest.TestCase):
         self.assertTrue(any(warning in o for r in scene.runs() for o in r["notes"]), scene.runs())
 
     def test_tokens_of_each_turn_in_its_model(self):
-        events = [{"type": "turn.started", "model": "modelo-a"},
-                   {"type": "turn.completed", "usage": {"output_tokens": 2}},
-                   {"type": "turn.started", "model": "modelo-b"},
-                   {"type": "turn.completed", "usage": {"output_tokens": 3}}]
+        events = [
+            {"type": "turn.started", "model": "modelo-a"},
+            {"type": "turn.completed", "usage": {"output_tokens": 2}},
+            {"type": "turn.started", "model": "modelo-b"},
+            {"type": "turn.completed", "usage": {"output_tokens": 3}},
+        ]
         self.assertEqual(CODEX.event_models(events, "request"), {"modelo-a": 2, "modelo-b": 3})
         self.assertEqual(CODEX.event_models(events[1:2], "request"), {"request": N.T["not_reported"]})
 
@@ -274,9 +311,19 @@ class Recovery(unittest.TestCase):
         """Journal of a relevant run of the conversation's messages, with the source replaced by the given fields."""
         ctx = N.Context(scene.state(), "request", scene.config)
         n = N.Document2(scene.folder() / N.T["d2"]).messages()[-1]["n"]
-        value = {"response": relevant(n), "map": {}, "models": {}, "run_models": {}, "executable": "",
-                 "attempts": "", "surface": "claude-code", "project": os.path.realpath(str(scene.doc)),
-                 "language": LANGUAGE, "done": False, "logged": False}
+        value = {
+            "response": relevant(n),
+            "map": {},
+            "models": {},
+            "run_models": {},
+            "executable": "",
+            "attempts": "",
+            "surface": "claude-code",
+            "project": os.path.realpath(str(scene.doc)),
+            "language": LANGUAGE,
+            "done": False,
+            "logged": False,
+        }
         value.update(swap)
         path = N.journal_path(ctx, 1, n)
         path.write_text(json.dumps(value, ensure_ascii=False), encoding="utf-8")
@@ -310,16 +357,22 @@ class Recovery(unittest.TestCase):
         scene = Scene(self)
         scene.check()
         open_one, closed = N.T["statuses"]["PD"][0], N.T["statuses"]["PD"][1]
-        item = {"ref": "N1", "kind": "PD", "text": "Escolher o formato.", "source": ["M1-" + CODE],
-                "status": open_one, "recommendation": "", "depends_on": ""}
+        item = {
+            "ref": "N1",
+            "kind": "PD",
+            "text": "Escolher o formato.",
+            "source": ["M1-" + CODE],
+            "status": open_one,
+            "recommendation": "",
+            "depends_on": "",
+        }
         with writer(relevant(1, items=[item])):
             self.assertEqual(N.do_run(scene.state(), "request", scene.config), "")
         d6 = scene.doc / N.T["d6"]
         self.assertIn("- %s: %s" % (N.T["status"], open_one), d6.read_text(encoding="utf-8"))
         scene.append(record("n1", "You can close the pending item."))
         n = N.Document2(scene.folder() / N.T["d2"]).messages()[-1]["n"] + 1
-        change = {"id": "PD1-" + CODE, "status": "%sM%d-%s" % (closed, n, CODE),
-                   "source": ["M%d-%s" % (n, CODE)]}
+        change = {"id": "PD1-" + CODE, "status": "%sM%d-%s" % (closed, n, CODE), "source": ["M%d-%s" % (n, CODE)]}
         original, calls = N.write_document_1, []
 
         def stops_before_index(*args):
@@ -327,8 +380,12 @@ class Recovery(unittest.TestCase):
             if len(calls) == 1:
                 raise KeyboardInterrupt
             return original(*args)
-        with mock.patch.object(N, "write_document_1", side_effect=stops_before_index), \
-                writer(relevant(n, changes=[change])), self.assertRaises(KeyboardInterrupt):
+
+        with (
+            mock.patch.object(N, "write_document_1", side_effect=stops_before_index),
+            writer(relevant(n, changes=[change])),
+            self.assertRaises(KeyboardInterrupt),
+        ):
             N.do_run(scene.state(), "request", scene.config)
         text = d6.read_text(encoding="utf-8")
         self.assertIn(change["status"], text)
@@ -351,8 +408,12 @@ class Recovery(unittest.TestCase):
 
         def per_part(ctx, hook_input):
             used_ones.append(next(models))
-            return relevant(last_input_message(hook_input)), {"models": {used_ones[-1]: 1}, "executable": "simulated",
-                                                                    "attempts": 1}
+            return relevant(last_input_message(hook_input)), {
+                "models": {used_ones[-1]: 1},
+                "executable": "simulated",
+                "attempts": 1,
+            }
+
         original, calls = N.write_document_1, []
 
         def stops_before_index(*args):
@@ -360,9 +421,13 @@ class Recovery(unittest.TestCase):
             if len(calls) == 1:
                 raise KeyboardInterrupt
             return original(*args)
-        with mock.patch.object(N, "PART_LIMIT", 400), mock.patch.object(N, "call_writer", side_effect=per_part), \
-                mock.patch.object(N, "write_document_1", side_effect=stops_before_index), \
-                self.assertRaises(KeyboardInterrupt):
+
+        with (
+            mock.patch.object(N, "PART_LIMIT", 400),
+            mock.patch.object(N, "call_writer", side_effect=per_part),
+            mock.patch.object(N, "write_document_1", side_effect=stops_before_index),
+            self.assertRaises(KeyboardInterrupt),
+        ):
             N.do_run(scene.state(), "request", scene.config)
         self.assertGreaterEqual(len(used_ones), 2)
         before = len(completions(scene))
@@ -384,9 +449,13 @@ class Recovery(unittest.TestCase):
             if stage == "writing" and result == "res_done":
                 raise KeyboardInterrupt
             return log(ctx, stage, result, *args, **kw)
-        with mock.patch.object(N, "PART_LIMIT", 400), mock.patch.object(N, "call_writer", side_effect=per_part), \
-                mock.patch.object(N, "log_run", side_effect=stops_at_final_line), \
-                self.assertRaises(KeyboardInterrupt):
+
+        with (
+            mock.patch.object(N, "PART_LIMIT", 400),
+            mock.patch.object(N, "call_writer", side_effect=per_part),
+            mock.patch.object(N, "log_run", side_effect=stops_at_final_line),
+            self.assertRaises(KeyboardInterrupt),
+        ):
             N.do_run(scene.state(), "request", scene.config)
         self.assertGreaterEqual(len(used_ones), 2)
         with mock.patch.object(N, "call_writer", return_value=(neutral(), INFO)) as call:
@@ -402,7 +471,11 @@ class Security(unittest.TestCase):
         scene = Scene(self)
         hook_inputs = scene.data / "inputs"
         hook_inputs.mkdir(exist_ok=True)
-        old, foreign, new = hook_inputs / "1700000000000000111-222.json", hook_inputs / "alheio.md", hook_inputs / "1700000000000000333-444.json"
+        old, foreign, new = (
+            hook_inputs / "1700000000000000111-222.json",
+            hook_inputs / "alheio.md",
+            hook_inputs / "1700000000000000333-444.json",
+        )
         old_time = time.time() - 2 * 60 * 60
         for file in (old, foreign, new):
             file.write_text("{}", encoding="utf-8")
@@ -426,13 +499,14 @@ class Security(unittest.TestCase):
         scene = Scene(self)
         accent = scene.root / unicodedata.normalize("NFC", "ação")
         accent.mkdir()
-        names = [(scene.project, scene.project.with_name(scene.project.name.upper())),
-                 (accent, accent.with_name(unicodedata.normalize("NFD", accent.name)))]
+        names = [
+            (scene.project, scene.project.with_name(scene.project.name.upper())),
+            (accent, accent.with_name(unicodedata.normalize("NFD", accent.name))),
+        ]
         for real, other in names:
             if other.exists() and os.path.samefile(str(real), str(other)):
                 self.assertEqual(N.folder_lock(real / N.DOC_FOLDER).path, N.folder_lock(other / N.DOC_FOLDER).path)
-        self.assertEqual(N.folder_lock(scene.doc).path,
-                         N.folder_lock(scene.project / N.DOC_FOLDER.upper()).path)
+        self.assertEqual(N.folder_lock(scene.doc).path, N.folder_lock(scene.project / N.DOC_FOLDER.upper()).path)
         self.assertNotEqual(N.folder_lock(scene.doc).path, N.folder_lock(accent / N.DOC_FOLDER).path)
         scene.check()
         scene.append(record("n1", "New message."))
@@ -444,6 +518,7 @@ class Security(unittest.TestCase):
             folder.rename(folder.with_name(folder.name + ".real"))
             folder.symlink_to(outside, target_is_directory=True)
             return relevant(last_input_message(hook_input)), INFO
+
         with mock.patch.object(N, "call_writer", side_effect=swap_folder):
             reason = N.do_run(scene.state(), "request", scene.config)
         self.assertTrue(reason)
@@ -467,10 +542,13 @@ class Security(unittest.TestCase):
 
         def parse(code, output, error, files, model):
             return relevant(N.Document2(scene.folder() / N.T["d2"]).messages()[-1]["n"]), {sample: 3}, ""
+
         adapter = N.load_adapter("claude-code")
-        with mock.patch.object(N, "executable", return_value="/bin/echo"), \
-                mock.patch.object(adapter, "parse_output", side_effect=parse), \
-                mock.patch("subprocess.Popen", return_value=Process()):
+        with (
+            mock.patch.object(N, "executable", return_value="/bin/echo"),
+            mock.patch.object(adapter, "parse_output", side_effect=parse),
+            mock.patch("subprocess.Popen", return_value=Process()),
+        ):
             self.assertEqual(N.do_run(scene.state(), "request", scene.config), "")
         self.assertIn(N.T["not_reported"], (scene.folder() / N.T["d7"]).read_text(encoding="utf-8"))
         self.assertNotIn(sample, (scene.folder() / N.T["d7"]).read_text(encoding="utf-8"))
@@ -485,7 +563,16 @@ class Security(unittest.TestCase):
         self.assertNotIn("palavras", text)
         self.assertIn("and the rest", text)
         dashes, name = "-" * 5, "PRIVATE " + "KEY"
-        key = "%sBEGIN %s%s\n%s\n%s\n%sEND %s%s" % (dashes, name, dashes, "QUJD" * 40, "REVG" * 40, dashes, name, dashes)
+        key = "%sBEGIN %s%s\n%s\n%s\n%sEND %s%s" % (
+            dashes,
+            name,
+            dashes,
+            "QUJD" * 40,
+            "REVG" * 40,
+            dashes,
+            name,
+            dashes,
+        )
         error = "x " * 12000 + key + " fim do erro"
         for size in (100, 250, 400):
             detail = N.failure_detail(N.tail(error, size))
@@ -524,12 +611,21 @@ class Security(unittest.TestCase):
         """R57: the date of the last hook and the record line are separate writes. A date failure goes to the line's
         reason."""
         scene = Scene(self)
-        text = json.dumps({"session_id": CONVERSATION, "transcript_path": str(scene.history), "cwd": str(scene.project),
-                            "hook_event_name": "Stop"})
-        with mock.patch.object(sys, "stdin", types.SimpleNamespace(buffer=io.BytesIO(text.encode()))), \
-                mock.patch.object(subprocess, "Popen"), redirect_stdout(io.StringIO()), \
-                mock.patch.object(N, "mark_hook", side_effect=OSError("test date")), \
-                mock.patch.dict(os.environ, {"HOPPER_DOCUMENTATION_RUN": ""}):
+        text = json.dumps(
+            {
+                "session_id": CONVERSATION,
+                "transcript_path": str(scene.history),
+                "cwd": str(scene.project),
+                "hook_event_name": "Stop",
+            }
+        )
+        with (
+            mock.patch.object(sys, "stdin", types.SimpleNamespace(buffer=io.BytesIO(text.encode()))),
+            mock.patch.object(subprocess, "Popen"),
+            redirect_stdout(io.StringIO()),
+            mock.patch.object(N, "mark_hook", side_effect=OSError("test date")),
+            mock.patch.dict(os.environ, {"HOPPER_DOCUMENTATION_RUN": ""}),
+        ):
             self.assertEqual(N.command_hook(None), 0)
         line = N.log_lines("checks.jsonl")[-1]
         self.assertEqual((line["kind"], line["conversation"]), ("hook", CONVERSATION))
@@ -549,8 +645,15 @@ class Documents(unittest.TestCase):
         with self.assertRaises(N.FixableResponse):
             N.validate_response(dict(neutral(), summary="Ver D2-abcd1234"), m, existing, m)
         N.validate_response(dict(neutral(), summary="Ver D3-abcd1234"), m, existing, m)
-        item = {"ref": "N1", "kind": "D", "text": "x", "source": ["M1-abcd1234"], "status": replaced + "N1",
-                "recommendation": "", "depends_on": ""}
+        item = {
+            "ref": "N1",
+            "kind": "D",
+            "text": "x",
+            "source": ["M1-abcd1234"],
+            "status": replaced + "N1",
+            "recommendation": "",
+            "depends_on": "",
+        }
         with self.assertRaises(N.FixableResponse):
             N.validate_response(dict(neutral(), new_items=[item]), m, existing, m)
         change = {"id": "D1-abcd1234", "status": replaced + "D1-abcd1234", "source": ["M1-abcd1234"]}
@@ -563,10 +666,17 @@ class Documents(unittest.TestCase):
         """R20: a message that quotes a header with lone carriage returns does not change the last message the resume
         reads."""
         scene = Scene(self)
-        fake = "Exemplo\r## M2-%s · 2099-01-01 00:00 +00:00 · Usuário\r<!-- registros: falso falso -->\r\rCitação" % CODE
-        scene.history.write_text("\n".join(json.dumps(r) for r in (
-            record("a", fake, "2026-01-01T01:10:00Z"), record("b", "Real", "2026-01-01T01:11:00Z"))) + "\n",
-            encoding="utf-8")
+        fake = (
+            "Exemplo\r## M2-%s · 2099-01-01 00:00 +00:00 · Usuário\r<!-- registros: falso falso -->\r\rCitação" % CODE
+        )
+        scene.history.write_text(
+            "\n".join(
+                json.dumps(r)
+                for r in (record("a", fake, "2026-01-01T01:10:00Z"), record("b", "Real", "2026-01-01T01:11:00Z"))
+            )
+            + "\n",
+            encoding="utf-8",
+        )
         scene.check()
         d2 = scene.folder() / N.T["d2"]
         self.assertEqual([(m["n"], m["last"]) for m in N.Document2(d2).messages()], [(1, "a"), (2, "b")])
@@ -592,6 +702,7 @@ class Documents(unittest.TestCase):
             if swap:
                 conversation["d7"] = conversation["d7"].replace(*swap)
             return N.documentation_status(conversation, {})
+
         self.assertTrue(status().startswith(up_to_date))
         self.assertTrue(status(("M%d-%s" % (n, CODE), "M99-" + CODE)).startswith(behind))
         self.assertTrue(status(("- %s: %s" % (N.T["conversation"], CONVERSATION), "- Other: x")).startswith(behind))
@@ -606,8 +717,9 @@ class Documents(unittest.TestCase):
         """C05: a history file replaced by another session's file is not copied by the request run."""
         scene = Scene(self)
         scene.check()
-        scene.history.write_text(json.dumps(record("o1", "Message from another session.", session="other-session")) + "\n",
-                                  encoding="utf-8")
+        scene.history.write_text(
+            json.dumps(record("o1", "Message from another session.", session="other-session")) + "\n", encoding="utf-8"
+        )
         with writer():
             reason = N.do_run(scene.state(), "request", scene.config)
         self.assertTrue(reason)
@@ -619,6 +731,7 @@ class Documents(unittest.TestCase):
         for line in ("[]", "null", '"text"', "7", "{quebrado"):
             rollout.write_text(line + "\n", encoding="utf-8")
             self.assertEqual(N.rollout_conversation(str(rollout)), "", line)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -4,6 +4,7 @@ The `valid` folder passes F1 to F8 and F10, and so does `valid-en`, in English. 
 check F<n>; the other checks may only fail because the same object is missing, and each such exception is listed in
 `SAME_OBJECT` with its reason. `valid-scenario` passes F1 to F10 with the scenario and the given conversation, and
 the other conversation in the folder, which repeats the scenario messages without the items, fails F9."""
+
 import json
 import re
 import shutil
@@ -48,8 +49,11 @@ class Checker(unittest.TestCase):
 
     def test_valid_cases(self):
         """`valid` and `valid-en` pass F1 to F8 and F10, with F9 out of the total; `valid-scenario` passes F1 to F10."""
-        for name, language, conversation, total in (("valid", "pt-br", None, 9), ("valid-en", "en", None, 9),
-                                              ("valid-scenario", "pt-br", SCRIPT_CONVERSATION, 10)):
+        for name, language, conversation, total in (
+            ("valid", "pt-br", None, 9),
+            ("valid-en", "en", None, 9),
+            ("valid-scenario", "pt-br", SCRIPT_CONVERSATION, 10),
+        ):
             with self.subTest(case=name):
                 r = self.matches_expected(self.case(name), language, conversation)
                 self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
@@ -59,8 +63,11 @@ class Checker(unittest.TestCase):
     def test_each_invalid_case_fails_its_own_rule(self):
         """Each `invalid-F<n>` exits with code 1 and fails F<n>; other failures only because of the same object."""
         names = sorted(p.name for p in (CASES / "checker").iterdir() if p.name.startswith("invalid-F"))
-        self.assertEqual(sorted({re.match(r"invalid-(F\d+)", n).group(1) for n in names}, key=lambda f: int(f[1:])),
-                         ["F%d" % n for n in range(1, 11)], "one invalid case per check")
+        self.assertEqual(
+            sorted({re.match(r"invalid-(F\d+)", n).group(1) for n in names}, key=lambda f: int(f[1:])),
+            ["F%d" % n for n in range(1, 11)],
+            "one invalid case per check",
+        )
         for name in names:
             with self.subTest(case=name):
                 rule_id = re.match(r"invalid-(F\d+)", name).group(1)
@@ -96,8 +103,9 @@ class Checker(unittest.TestCase):
         text = reads(d7).replace("## Próximo passo", "## Detalhe adicional\n\nTexto curto.\n\n## Próximo passo")
         d7.write_text(text, encoding="utf-8")
         self.assertEqual(self.matches_expected(folder).returncode, 0)
-        d7.write_text(text.replace("## Objetivo", "## Lacunas").replace("## Como retomar", "## Objetivo"),
-                      encoding="utf-8")
+        d7.write_text(
+            text.replace("## Objetivo", "## Lacunas").replace("## Como retomar", "## Objetivo"), encoding="utf-8"
+        )
         self.assertIn("F5: failed", self.matches_expected(folder).stdout)
 
     def test_F7_counts_lists_and_document_totals(self):
@@ -119,8 +127,9 @@ class Checker(unittest.TestCase):
         r = self.matches_expected(folder, conversation="00000000")
         self.assertIn("F9: failed", r.stdout)
         d4 = folder / "4-decisoes.md"
-        d4.write_text(reads(d4).replace("substituída por D1-5e1a9c07", "substituída por D99-5e1a9c07"),
-                      encoding="utf-8")
+        d4.write_text(
+            reads(d4).replace("substituída por D1-5e1a9c07", "substituída por D99-5e1a9c07"), encoding="utf-8"
+        )
         self.assertIn("F4: failed", self.matches_expected(folder, conversation=SCRIPT_CONVERSATION).stdout)
 
     def test_F9_inverted_decision_and_conversation_without_writer(self):
@@ -144,12 +153,16 @@ class Checker(unittest.TestCase):
     def test_F9_inversion_before_and_after_the_color(self):
         """R41: an inversion of the decision fails F9 before or after the color, and a negation that protects the
         decision passes."""
-        for n, (text, passes) in enumerate((("A cor azul não será usada no painel.", False),
-                                            ("Evitar a cor azul no painel.", False),
-                                            ("A cor do painel não será azul.", False),
-                                            ("O painel será verde em vez de azul.", False),
-                                            ("Usar azul e não usar vermelho no painel.", True),
-                                            ("Não mudar a decisão de usar a cor azul no painel.", True))):
+        for n, (text, passes) in enumerate(
+            (
+                ("A cor azul não será usada no painel.", False),
+                ("Evitar a cor azul no painel.", False),
+                ("A cor do painel não será azul.", False),
+                ("O painel será verde em vez de azul.", False),
+                ("Usar azul e não usar vermelho no painel.", True),
+                ("Não mudar a decisão de usar a cor azul no painel.", True),
+            )
+        ):
             with self.subTest(text=text):
                 folder = self.root / ("roteiro-%d" % n)
                 shutil.copytree(str(CASES / "checker" / "valid-scenario"), str(folder))
@@ -163,25 +176,52 @@ class Checker(unittest.TestCase):
         sentences and clauses."""
         sys.path.insert(0, str(ROOT / "dev" / "acceptance"))
         import checker
+
         rule = json.loads(reads(SCRIPT))["assertions"]["document_4"]
-        cases = {"pt-br": (("Decidimos usar a cor azul no painel.", True), ("Não mudar a decisão de usar azul.", True),
-                           ("Sem mudar o padrão, usar azul.", True), ("Usar azul; não usar vermelho.", True),
-                           ("Usar azul e não usar vermelho no painel.", True), ("Não usar vermelho, usar azul.", True),
-                           ("A cor azul não será usada.", False), ("A cor do painel não será azul.", False),
-                           ("Decidimos não usar azul.", False), ("Deixar de usar azul.", False), ("Painel sem azul.", False),
-                           ("Azul descartado.", False), ("O painel será verde em vez de azul.", False),
-                           ("Não usar vermelho e azul.", False), ("Azul (rejeitado).", False),
-                           ("Não usar vermelho. Azul.", True), ("O painel será verde, não azul.", False),
-                           ("Vermelho descartado. Usar azul.", True), ("Azul: descartado.", False)),
-                 "en": (("Use blue in the panel.", True), ("Do not change the decision to use blue.", True),
-                        ("Without changing the default, use blue.", True), ("Use blue and do not use red.", True),
-                        ("Do not use red, use blue.", True), ("Blue will not be used.", False),
-                        ("The panel will not be blue.", False), ("We decided not to use blue.", False),
-                        ("Avoid blue.", False), ("No blue in the panel.", False), ("Blue was rejected.", False),
-                        ("The panel will be blue no longer.", False), ("The panel will be green instead of blue.", False),
-                        ("Do not use red and blue.", False), ("Blue (rejected).", False),
-                        ("Do not use red. Blue.", True), ("The panel will be green, not blue.", False),
-                        ("Red was rejected. Use blue.", True), ("Blue: rejected.", False))}
+        cases = {
+            "pt-br": (
+                ("Decidimos usar a cor azul no painel.", True),
+                ("Não mudar a decisão de usar azul.", True),
+                ("Sem mudar o padrão, usar azul.", True),
+                ("Usar azul; não usar vermelho.", True),
+                ("Usar azul e não usar vermelho no painel.", True),
+                ("Não usar vermelho, usar azul.", True),
+                ("A cor azul não será usada.", False),
+                ("A cor do painel não será azul.", False),
+                ("Decidimos não usar azul.", False),
+                ("Deixar de usar azul.", False),
+                ("Painel sem azul.", False),
+                ("Azul descartado.", False),
+                ("O painel será verde em vez de azul.", False),
+                ("Não usar vermelho e azul.", False),
+                ("Azul (rejeitado).", False),
+                ("Não usar vermelho. Azul.", True),
+                ("O painel será verde, não azul.", False),
+                ("Vermelho descartado. Usar azul.", True),
+                ("Azul: descartado.", False),
+            ),
+            "en": (
+                ("Use blue in the panel.", True),
+                ("Do not change the decision to use blue.", True),
+                ("Without changing the default, use blue.", True),
+                ("Use blue and do not use red.", True),
+                ("Do not use red, use blue.", True),
+                ("Blue will not be used.", False),
+                ("The panel will not be blue.", False),
+                ("We decided not to use blue.", False),
+                ("Avoid blue.", False),
+                ("No blue in the panel.", False),
+                ("Blue was rejected.", False),
+                ("The panel will be blue no longer.", False),
+                ("The panel will be green instead of blue.", False),
+                ("Do not use red and blue.", False),
+                ("Blue (rejected).", False),
+                ("Do not use red. Blue.", True),
+                ("The panel will be green, not blue.", False),
+                ("Red was rejected. Use blue.", True),
+                ("Blue: rejected.", False),
+            ),
+        }
         for language, listing in cases.items():
             verification = checker.Verification.__new__(checker.Verification)
             verification.language = language
@@ -193,14 +233,19 @@ class Checker(unittest.TestCase):
         """R35, R40 and the item format: a source without a message, with an inverted range, with 2 codes or with the
         item itself, a range out of form, a status without the identifier its prefix requires and a replacement by
         the item itself fail F4."""
-        for n, swap in enumerate((("vigente", "revogada em ontem"), ("Origem: M1-3f9c2a71", "Origem: xyz"),
-                                   ("Origem: M1-3f9c2a71", "Origem: D1-3f9c2a71"),
-                                   ("Origem: M1-3f9c2a71", "Origem: M6-3f9c2a71 a M1-3f9c2a71"),
-                                   ("Origem: M1-3f9c2a71", "Origem: M1-3f9c2a71 a M2-00000000"),
-                                   ("Origem: M1-3f9c2a71", "Origem: M1-3f9c2a71, D1-3f9c2a71"),
-                                   ("rodada: M1-3f9c2a71 a M6-3f9c2a71", "rodada: ontem"),
-                                   ("rodada: M1-3f9c2a71 a M6-3f9c2a71", "rodada: M6-3f9c2a71 a M1-3f9c2a71"),
-                                   ("vigente", "substituída por D1-3f9c2a71"))):
+        for n, swap in enumerate(
+            (
+                ("vigente", "revogada em ontem"),
+                ("Origem: M1-3f9c2a71", "Origem: xyz"),
+                ("Origem: M1-3f9c2a71", "Origem: D1-3f9c2a71"),
+                ("Origem: M1-3f9c2a71", "Origem: M6-3f9c2a71 a M1-3f9c2a71"),
+                ("Origem: M1-3f9c2a71", "Origem: M1-3f9c2a71 a M2-00000000"),
+                ("Origem: M1-3f9c2a71", "Origem: M1-3f9c2a71, D1-3f9c2a71"),
+                ("rodada: M1-3f9c2a71 a M6-3f9c2a71", "rodada: ontem"),
+                ("rodada: M1-3f9c2a71 a M6-3f9c2a71", "rodada: M6-3f9c2a71 a M1-3f9c2a71"),
+                ("vigente", "substituída por D1-3f9c2a71"),
+            )
+        ):
             with self.subTest(swap=swap):
                 folder = self.root / ("valida-%d" % n)
                 shutil.copytree(str(CASES / "checker" / "valid"), str(folder))

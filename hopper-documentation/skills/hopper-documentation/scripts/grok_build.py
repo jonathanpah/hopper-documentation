@@ -4,6 +4,7 @@ protections.
 
 Neither history has a time per line: each record's time is that of the 1st check that read it (R28), from the times
 the core keeps in the state (`read_times`)."""
+
 import json
 import os
 import re
@@ -14,7 +15,8 @@ from pathlib import Path
 import hopper_documentation as N
 
 MARKERS_WITH_CONTENT = re.compile(
-    r"<(system[-_]reminder|timestamp|image_files|ADDITIONAL_METADATA|USER_SETTINGS_CHANGE)>.*?</\1>", re.S)
+    r"<(system[-_]reminder|timestamp|image_files|ADDITIONAL_METADATA|USER_SETTINGS_CHANGE)>.*?</\1>", re.S
+)
 MARKERS_WITHOUT_CONTENT = re.compile(r"</?(?:user_query|USER_REQUEST)>")
 IMAGE_FILES = re.compile(r"<image_files>(.*?)(?:</image_files>|\Z)", re.S)
 IMAGE_ITEM = re.compile(r"\s*\d+\.\s+\S")
@@ -24,23 +26,33 @@ INTERRUPTED = "composer_abort_controller_aborted"
 VOLUME_ROLES = ("user", "assistant", "tool")
 
 # Writer: tools removed by the name the service uses and by the call id, checked against grok 2.0.16.
-SERVICE_NAMES = ("Shell,Execute,StrReplace,Delete,Write,Read,Grep,Glob,AskQuestion,GetDynamicTools,CallDynamicTool,"
-                    "SendToCall,SendToAgent,CreateGoal,EditNotebook,FetchMcpResource,GenerateImage,GenerateVideo,"
-                    "ReadLints,SendFeedback,SwitchMode,Task,UpdateGoal,XSearch,GetMcpTools,CallMcpTool")
-IDENTIFIERS = ("shell_tool_call,read_tool_call,edit_tool_call,mcp_tool_call,grep_tool_call,glob_tool_call,"
-                   "ls_tool_call,delete_tool_call,sem_search_tool_call,read_lints_tool_call,web_search_tool_call,"
-                   "web_fetch_tool_call,update_todos_tool_call,connect_scm_tool_call,send_to_agent_tool_call")
+SERVICE_NAMES = (
+    "Shell,Execute,StrReplace,Delete,Write,Read,Grep,Glob,AskQuestion,GetDynamicTools,CallDynamicTool,"
+    "SendToCall,SendToAgent,CreateGoal,EditNotebook,FetchMcpResource,GenerateImage,GenerateVideo,"
+    "ReadLints,SendFeedback,SwitchMode,Task,UpdateGoal,XSearch,GetMcpTools,CallMcpTool"
+)
+IDENTIFIERS = (
+    "shell_tool_call,read_tool_call,edit_tool_call,mcp_tool_call,grep_tool_call,glob_tool_call,"
+    "ls_tool_call,delete_tool_call,sem_search_tool_call,read_lints_tool_call,web_search_tool_call,"
+    "web_fetch_tool_call,update_todos_tool_call,connect_scm_tool_call,send_to_agent_tool_call"
+)
 DENY_RULES = ("Read", "Write", "Edit", "Bash", "Grep", "WebFetch", "MCPTool")
-DISABLED_VARIABLES = ("GROK_VOICE_MODE", "GROK_WORKFLOWS", "GROK_BACKEND_SEARCH", "GROK_SEND_FEEDBACK_TOOL",
-                        "GROK_LSP_TOOLS", "GROK_MANAGED_MCP_GATEWAY_TOOLS_ENABLED")
+DISABLED_VARIABLES = (
+    "GROK_VOICE_MODE",
+    "GROK_WORKFLOWS",
+    "GROK_BACKEND_SEARCH",
+    "GROK_SEND_FEEDBACK_TOOL",
+    "GROK_LSP_TOOLS",
+    "GROK_MANAGED_MCP_GATEWAY_TOOLS_ENABLED",
+)
 TEXT_FIELD = "result"
 OBJECT_END = re.compile(r"[\s}\]]*")
 # The user's refusal in a call's result (C09). No real Grok Build refusal has been captured; the words come from the
 # Codex text (`aborted by user`).
-REFUSAL = re.compile(r"\b(?:rejected|declined|denied|aborted)\b.{0,40}\buser\b|\buser\b.{0,40}\b(?:rejected|declined|denied|aborted)\b",
-                    re.I | re.S)
-
-
+REFUSAL = re.compile(
+    r"\b(?:rejected|declined|denied|aborted)\b.{0,40}\buser\b|\buser\b.{0,40}\b(?:rejected|declined|denied|aborted)\b",
+    re.I | re.S,
+)
 
 
 def editor(ident_or_ctx):
@@ -138,23 +150,38 @@ def new_messages():
 
     def closes():
         if current.get("parts"):
-            messages.append({"author": current["author"], "text": N.redact("\n\n".join(current["parts"])),
-                              "time": current["time"], "first": current["first"], "last": current["last"]})
+            messages.append(
+                {
+                    "author": current["author"],
+                    "text": N.redact("\n\n".join(current["parts"])),
+                    "time": current["time"],
+                    "first": current["first"],
+                    "last": current["last"],
+                }
+            )
         current.clear()
 
     def adds(author, record, parts):
         if not parts:
             return
         if not current:
-            current.update({"author": author, "parts": [], "time": record["_hora"] or record["_hora_lida"],
-                          "first": record["_id"]})
+            current.update(
+                {"author": author, "parts": [], "time": record["_hora"] or record["_hora_lida"], "first": record["_id"]}
+            )
         current["parts"].extend(parts)
         current["last"] = record["_id"]
 
     def alone(author, record, text):
         closes()
-        messages.append({"author": author, "text": N.redact(text), "time": record["_hora"] or record["_hora_lida"],
-                          "first": record["_id"], "last": record["_id"]})
+        messages.append(
+            {
+                "author": author,
+                "text": N.redact(text),
+                "time": record["_hora"] or record["_hora_lida"],
+                "first": record["_id"],
+                "last": record["_id"],
+            }
+        )
 
     return messages, closes, adds, alone
 
@@ -177,11 +204,15 @@ def sqlite_error(error):
 def open_sqlite(path):
     if not path or not os.path.isfile(path):
         raise N.HistoryNotFound()
+    database = None
     try:
-        database = sqlite3.connect(f"file:{urllib.parse.quote(os.path.abspath(path))}?mode=ro", uri=True,
-                                timeout=LOCK_TIME)
+        database = sqlite3.connect(
+            f"file:{urllib.parse.quote(os.path.abspath(path))}?mode=ro", uri=True, timeout=LOCK_TIME
+        )
         columns = {line[1] for line in database.execute("PRAGMA table_info(cursorDiskKV)")}
     except sqlite3.Error as error:
+        if database is not None:
+            database.close()
         raise sqlite_error(error)
     if not {"key", "value"} <= columns:
         database.close()
@@ -199,8 +230,9 @@ def sqlite_lines(path, since=0):
         larger = database.execute("SELECT max(rowid) FROM cursorDiskKV").fetchone()[0] or 0
         since = since if 0 <= since <= larger else 0
         last_one = since
-        for rowid, value in database.execute("SELECT rowid, value FROM cursorDiskKV WHERE rowid > ? ORDER BY rowid",
-                                          (since,)):
+        for rowid, value in database.execute(
+            "SELECT rowid, value FROM cursorDiskKV WHERE rowid > ? ORDER BY rowid", (since,)
+        ):
             last_one = max(last_one, rowid)
             new_ones += 1
             if isinstance(value, bytes):
@@ -312,22 +344,25 @@ def terminal_refusals(message):
         return set()
     options = message.get("providerOptions") if isinstance(message.get("providerOptions"), dict) else {}
     cursor = options.get("cursor") if isinstance(options.get("cursor"), dict) else {}
-    high_level = cursor.get("highLevelToolCallResult") if isinstance(cursor.get("highLevelToolCallResult"), dict) else {}
+    high_level = (
+        cursor.get("highLevelToolCallResult") if isinstance(cursor.get("highLevelToolCallResult"), dict) else {}
+    )
     refusals = set()
     for block in message["content"]:
         if not isinstance(block, dict) or block.get("type") != "tool-result":
             continue
         error = high_level.get("isError") is True or block.get("isError") is True
-        text = json.dumps([block.get("result", block.get("output")), high_level.get("output"), high_level.get("rawErrorMessages")],
-                           ensure_ascii=False)
+        text = json.dumps(
+            [block.get("result", block.get("output")), high_level.get("output"), high_level.get("rawErrorMessages")],
+            ensure_ascii=False,
+        )
         if error and REFUSAL.search(text):
             refusals.add(N.call_fingerprint(block.get("toolCallId")))
     return refusals
 
 
 def real_user(message):
-    return message.get("role") == "user" and not tool_context(message) and \
-        bool(user_text(message.get("content")))
+    return message.get("role") == "user" and not tool_context(message) and bool(user_text(message.get("content")))
 
 
 def sqlite_volume(path, since):
@@ -351,10 +386,19 @@ def read_terminal(ident, position, state):
     refused = set().union(*[terminal_refusals(message) for _, message in messages])
     accepted_calls = [[call, code] for call, code in calls if call is None or call not in refused]
     users = sum(1 for _, message in messages if real_user(message))
-    return {"position": last_one, "lines": len(messages), "characters": c.characters, "images": c.images,
-            "requests": [code for _, code in accepted_calls], "calls": accepted_calls,
-            "refused": sorted(r for r in refused if r), "project": "", "time_from": since, "time_to": last_one,
-            "reason": late_read(users, since != position)}
+    return {
+        "position": last_one,
+        "lines": len(messages),
+        "characters": c.characters,
+        "images": c.images,
+        "requests": [code for _, code in accepted_calls],
+        "calls": accepted_calls,
+        "refused": sorted(r for r in refused if r),
+        "project": "",
+        "time_from": since,
+        "time_to": last_one,
+        "reason": late_read(users, since != position),
+    }
 
 
 def terminal_records(ctx):
@@ -364,8 +408,13 @@ def terminal_records(ctx):
         # A run's copy stops at the line the run measured (C06).
         messages = [(rowid, message) for rowid, message in messages if rowid <= limit]
     times = ctx.state.get("read_times")
-    return copy_times(ctx, [{"_id": str(rowid), "_hora": None, "_hora_lida": read_time(times, rowid),
-                                 "message": message} for rowid, message in messages])
+    return copy_times(
+        ctx,
+        [
+            {"_id": str(rowid), "_hora": None, "_hora_lida": read_time(times, rowid), "message": message}
+            for rowid, message in messages
+        ],
+    )
 
 
 def grok_parts(content, call_type, name_field, call_input):
@@ -397,8 +446,11 @@ def terminal_messages(records, ctx):
             if text:
                 alone(N.T["authors"]["user"], r, text)
         elif role == "assistant":
-            adds(ctx.author, r, grok_parts(message.get("content"), "tool-call", "toolName",
-                                                    lambda b: b.get("args", b.get("input"))))
+            adds(
+                ctx.author,
+                r,
+                grok_parts(message.get("content"), "tool-call", "toolName", lambda b: b.get("args", b.get("input"))),
+            )
     closes()
     return messages
 
@@ -419,8 +471,9 @@ def positions(position):
 
 
 def editor_format(record):
-    return isinstance(record, dict) and (("role" in record and isinstance(record.get("message"), dict))
-                                           or record.get("type") == "turn_ended")
+    return isinstance(record, dict) and (
+        ("role" in record and isinstance(record.get("message"), dict)) or record.get("type") == "turn_ended"
+    )
 
 
 def editor_content(record):
@@ -519,11 +572,20 @@ def read_editor(ident, position, state):
         # How far the JSONL already had its volume counted by the database, so switching sources does not lose what came
         # after.
         new_position["counted"] = counted_until
-    return {"position": new_position, "lines": reader.lines,
-            "characters": c.characters, "images": c.images, "requests": requests, "project": "",
-            "time_from": reader.start, "time_to": reader.position, "extra": {"fingerprint": reader.fingerprint()},
-            "reason": N.join_reasons(late_read(users, reader.start != jsonl),
-                                       N.T["reason_busy"] if busy else "", reader.warning())}
+    return {
+        "position": new_position,
+        "lines": reader.lines,
+        "characters": c.characters,
+        "images": c.images,
+        "requests": requests,
+        "project": "",
+        "time_from": reader.start,
+        "time_to": reader.position,
+        "extra": {"fingerprint": reader.fingerprint()},
+        "reason": N.join_reasons(
+            late_read(users, reader.start != jsonl), N.T["reason_busy"] if busy else "", reader.warning()
+        ),
+    }
 
 
 def editor_records(ctx):
@@ -536,8 +598,14 @@ def editor_records(ctx):
             raise N.UnrecognizedFormat()
         first_one = False
         if isinstance(record, dict):
-            records.append({"_id": f"L{reader.lines}", "_hora": None,
-                              "_hora_lida": read_time(times, reader.position), "line": record})
+            records.append(
+                {
+                    "_id": f"L{reader.lines}",
+                    "_hora": None,
+                    "_hora_lida": read_time(times, reader.position),
+                    "line": record,
+                }
+            )
     if reader.without_json():
         raise N.UnrecognizedFormat()
     return copy_times(ctx, records)
@@ -584,9 +652,24 @@ def copy_messages_list(records, ctx):
 # ---------------------------------------------------------------------------------------------------------------------
 def writer_command(exe, model, effort, instruction, schema, files, temporary):
     """The instruction and the schema go in the input: a system instruction did not take effect in testing."""
-    argv = [exe, "-p", "-m", model, "--effort", effort, "--disable-web-search", "--no-subagents",
-            "--output-format", "json", "--tools", "", "--disallowed-tools", SERVICE_NAMES,
-            "--disallowed-tools", IDENTIFIERS]
+    argv = [
+        exe,
+        "-p",
+        "-m",
+        model,
+        "--effort",
+        effort,
+        "--disable-web-search",
+        "--no-subagents",
+        "--output-format",
+        "json",
+        "--tools",
+        "",
+        "--disallowed-tools",
+        SERVICE_NAMES,
+        "--disallowed-tools",
+        IDENTIFIERS,
+    ]
     for rule in DENY_RULES:
         argv += ["--deny", rule]
     return argv + ["--permission-mode", "dontAsk"]
@@ -604,8 +687,10 @@ input_size = size_in_text = len
 
 
 def full_input(hook_input, instruction, schema):
-    return (f"<instruction>{instruction}</instruction>\n\n<schema>{json.dumps(schema, ensure_ascii=False)}</schema>\n\n"
-            f"{hook_input}\n\n{N.T['respond']}")
+    return (
+        f"<instruction>{instruction}</instruction>\n\n<schema>{json.dumps(schema, ensure_ascii=False)}</schema>\n\n"
+        f"{hook_input}\n\n{N.T['respond']}"
+    )
 
 
 def output_envelope(output):
@@ -660,7 +745,7 @@ def parse_output(code, output, error, files, model):
         raise N.Failure(N.T["reason_schema"])
     models = {}
     uso = envelope.get("modelUsage")
-    for name, value in (uso.items() if isinstance(uso, dict) else []):
+    for name, value in uso.items() if isinstance(uso, dict) else []:
         tokens = value.get("outputTokens") if isinstance(value, dict) else None
         try:
             models[name] = int(tokens)

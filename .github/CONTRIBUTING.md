@@ -40,7 +40,7 @@ The plugin is in `hopper-documentation/`. The specification (`dev/SPEC.md`), the
 3. Add or update tests for the behavior you change. The specification and the acceptance tests are pinned by `dev/acceptance/MANIFEST.sha256`. If your change needs a new or different requirement, update `dev/SPEC.md` and the acceptance tests together, regenerate the manifest (SPEC, section 11) and say why in the pull request. When an acceptance test fails, fix the program, not the test.
 4. Open a pull request to `main` using the template: the problem, the resulting behavior, how you verified it and any limitations.
 
-Write code, comments and commit messages in English.
+Format and lint the code with [ruff](https://docs.astral.sh/ruff/) (`ruff format` and `ruff check`, settings in `pyproject.toml`), as CI does. Write code, comments and commit messages in English.
 
 ## Verification
 

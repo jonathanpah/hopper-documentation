@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Instructions for people and AI coding assistants who change this repository. Read [dev/SPEC.md](dev/SPEC.md) before changing behavior: it is the source of truth, and every requirement there has acceptance tests.
+Instructions for people and AI coding assistants who change this repository. Read [dev/SPEC.md](dev/SPEC.md) before changing behavior: it is the source of truth, and each requirement there names how it is verified.
 
 ## Layout
 
@@ -17,15 +17,15 @@ Instructions for people and AI coding assistants who change this repository. Rea
   - `dev/HISTORY.md`, the detailed notes of every release up to 3.3.7.
 - `.github/` holds CI, the issue and pull request templates, and the contributing guide, security policy and code of conduct.
 - `docs/` holds the Portuguese README and the repository map (`docs/index.md`).
-- The root holds only the package, `README.md`, `LICENSE`, `CHANGELOG.md`, this file, `.gitignore` and the folders above. A new file goes in the folder for its purpose, never in the root.
+- The root holds only the package, `README.md`, `LICENSE`, `CHANGELOG.md`, this file, `.gitignore`, `pyproject.toml` (ruff settings only) and the folders above. A new file goes in the folder for its purpose, never in the root.
 
 ## Rules
 
 - **Pinned files.** `dev/SPEC.md`, `dev/acceptance/` and `.github/workflows/ci.yml` are pinned by `dev/acceptance/MANIFEST.sha256` (SPEC, section 11). After changing any of them, regenerate the manifest with the command in that section. When an acceptance test fails, fix the program, not the test. A test changes only when its requirement changes or the test itself is wrong, and the pull request says which.
-- **Standing authorization for AI assistants.** Once the maintainer has approved a piece of work, an assistant may change the pinned files to implement it, regenerate the manifest, squash-merge the pull request into `main` once CI passes, and push the release tag, without asking again. Anything destructive outside this flow, or a change of direction, needs the maintainer's decision.
+- **Merging and releases.** Contributors open pull requests; only the maintainer merges and tags. The maintainer's own AI assistants, working under the maintainer's account, have a standing authorization: once the maintainer has approved a piece of work, they may change the pinned files to implement it, regenerate the manifest, squash-merge the pull request into `main` once CI passes, and push the release tag, without asking again. Anything destructive outside this flow, or a change of direction, needs the maintainer's decision.
 - **Tests.** Before each commit, run the unit tests and the acceptance tests in both languages (`HOPPER_DOCUMENTATION_LANGUAGE=en` and `pt-br`), as in the Development section of the README.
 - **Data.** The repository is public. Use only synthetic data, including captures of test conversations, which are sanitized before they are committed (SPEC, C29). Real histories, diagnostics and evidence stay out of Git. `test_repository.py` scans every tracked file for email addresses, IP addresses, home paths with a user name and secrets.
-- **Identity.** Commits and tags use the name `Jonathan Honorio` and the GitHub no-reply email that `gh api user --jq '"\(.id)+\(.login)@users.noreply.github.com"'` prints. Machines, accounts and SSH aliases appear only with generic names.
+- **Identity.** Use your own git identity. Commits made for the maintainer, by the maintainer's assistants, use the name `Jonathan Honorio` and the maintainer's GitHub no-reply email, never a personal address. Machines, accounts and SSH aliases appear only with generic names.
 - **Language.** Code, comments, tests, commit messages and repository documents are in English. Portuguese appears only in the Portuguese fixed texts, writing rules and templates, in `docs/README.pt-br.md`, and in test data that exercises Portuguese documents.
 - A `docs-by-hopper-documentation/` folder in the root, when present, is written by the plugin, stays out of Git and is never edited by hand.
 - Do not create `CLAUDE.md`. Repository instructions live in this file.
