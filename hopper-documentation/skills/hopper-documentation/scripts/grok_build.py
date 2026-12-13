@@ -52,7 +52,7 @@ def editor(ident_ou_ctx):
 # Texto do usuário e linhas de ferramenta, comuns aos 2 leitores (Anexo B, regras de cópia).
 # ---------------------------------------------------------------------------------------------------------------------
 def imagens_de_image_files(texto):
-    """Cada arquivo listado em um bloco `<image_files>` é 1 imagem, como em aceite/volume.py: o bloco traz 1 frase
+    """Cada arquivo listado em um bloco `<image_files>` é 1 imagem, como em dev/aceite/volume.py: o bloco traz 1 frase
     antes e 1 depois da lista, e só as linhas numeradas ("1. <caminho>") são arquivos."""
     return sum(1 for corpo in IMAGE_FILES.findall(texto) for linha in corpo.splitlines() if ITEM_DE_IMAGEM.match(linha))
 
@@ -191,7 +191,7 @@ def abrir_sqlite(caminho):
 
 def linhas_sqlite(caminho, desde=0):
     """(mensagens, último rowid, rowid de partida): as linhas de cursorDiskKV depois de `desde`, em ordem. Só as linhas
-    que são objeto JSON com `role` são mensagens; as demais (blobs binários) ficam de fora, como em aceite/volume.py.
+    que são objeto JSON com `role` são mensagens; as demais (blobs binários) ficam de fora, como em dev/aceite/volume.py.
     Um banco cujo maior rowid é menor que `desde` foi refeito, e a leitura recomeça do início (caso de borda de R09)."""
     banco = abrir_sqlite(caminho)
     mensagens, objetos, novas = [], 0, 0
@@ -266,7 +266,7 @@ def contexto_da_ferramenta(mensagem):
 
 
 def contar_terminal(mensagem, c):
-    """Volume de 1 mensagem do SQLite, igual a aceite/volume.py (linha de S3 do Anexo B, B6)."""
+    """Volume de 1 mensagem do SQLite, igual a dev/aceite/volume.py (linha de S3 do Anexo B, B6)."""
     if mensagem.get("role") not in PAPEIS_DO_VOLUME:
         return
     conteudo = mensagem.get("content")
@@ -429,7 +429,7 @@ def conteudo_do_editor(registro):
 
 
 def contar_editor(registro, c):
-    """Volume de 1 linha do JSONL, igual a aceite/volume.py (linha de S4 do Anexo B, B6, sem o banco). Um bloco de tipo
+    """Volume de 1 linha do JSONL, igual a dev/aceite/volume.py (linha de S4 do Anexo B, B6, sem o banco). Um bloco de tipo
     desconhecido conta como texto (caso de borda de R09)."""
     if registro.get("role") not in ("user", "assistant"):
         return
