@@ -96,7 +96,7 @@ Failures are recorded in document 1 and in the data folder. When the project fol
 curl -fsSL https://github.com/jonathanpah/hopper-documentation/releases/latest/download/install.sh | sh
 ```
 
-The [install script](hopper-documentation/install.sh) downloads the latest release to `~/.local/share/hopper-documentation/<version>`, points the `current` link at it and installs the plugin in each tool it finds: Claude Code, Codex and Antigravity. The Grok Build terminal and editor load the plugins installed in Claude Code, so they need Claude Code installed too. The script needs git and Python 3.9 or newer, prints what it did in each tool, and shows the failing command and its error when a step fails. To install a specific version, end the command with `| sh -s -- v3.6.0`.
+The [install script](hopper-documentation/install.sh) downloads the latest release to `~/.local/share/hopper-documentation/<version>`, points the `current` link at it and installs the plugin in each tool it finds: Claude Code, Codex and Antigravity. The Grok Build terminal and editor load the plugins installed in Claude Code, so they need Claude Code installed too. The script needs git and Python 3.9 or newer, prints what it did in each tool, and shows the failing command and its error when a step fails. To install a specific version, end the command with `| sh -s -- v3.6.1`.
 
 In Codex, approve the hook once: open Codex, go to `/hooks` and approve it. The script says when this is needed.
 
@@ -119,16 +119,18 @@ It prints the data folder, the language, the limit, the executables and writers 
 
 ### Manual installation
 
-These are the steps the script runs. Clone a release under `~/.local/share/hopper-documentation/` and point the `current` link at it. Keep this exact location: the Codex hook runs the program through `~/.local/share/hopper-documentation/current`. The example installs `v3.6.0`.
+These are the steps the script runs. Clone a release under `~/.local/share/hopper-documentation/` and point the `current` link at it. Keep this exact location: the Codex hook runs the program through `~/.local/share/hopper-documentation/current`. The example installs `v3.6.1`.
 
 ```sh
 BASE="$HOME/.local/share/hopper-documentation"
-DEST="$BASE/v3.6.0"
-git -c advice.detachedHead=false clone -q --depth 1 --branch v3.6.0 \
+DEST="$BASE/v3.6.1"
+git -c advice.detachedHead=false clone -q --depth 1 --branch v3.6.1 \
   https://github.com/jonathanpah/hopper-documentation.git "$DEST"
 ln -sfn "$DEST" "$BASE/current"
 PACKAGE="$BASE/current/hopper-documentation"
 ```
+
+With git 2.49 or newer, the clone prints `warning: refs/tags/v3.6.1 <hash> is not a commit!`. Release tags are annotated tags, which make git print this, and the clone is right.
 
 Then install it in each tool you use.
 

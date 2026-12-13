@@ -340,7 +340,7 @@ class Package(unittest.TestCase):
                 manifests[name] = json_of(base / name / "plugin.json")
             for name, m in manifests.items():
                 self.assertEqual(m.get("name"), "hopper-documentation", "R50: " + package + "/" + name)
-                self.assertEqual(m.get("version"), "3.6.0", "R50: " + package + "/" + name)
+                self.assertEqual(m.get("version"), "3.6.1", "R50: " + package + "/" + name)
             self.assertEqual(manifests[".claude-plugin"].get("hooks"), "./hooks/claude-code.json", "R50")
             self.assertNotIn(
                 "hooks",
