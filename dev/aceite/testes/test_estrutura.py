@@ -246,9 +246,10 @@ class Pacote(unittest.TestCase):
                 manifestos[nome] = json_de(base / nome / "plugin.json")
             for nome, m in manifestos.items():
                 self.assertEqual(m.get("name"), "hopper-documentation", "R50: " + pacote + "/" + nome)
-                self.assertEqual(m.get("version"), "3.3.6", "R50: " + pacote + "/" + nome)
+                self.assertEqual(m.get("version"), "3.3.7", "R50: " + pacote + "/" + nome)
             self.assertEqual(manifestos[".claude-plugin"].get("hooks"), "./hooks/claude-code.json", "R50")
-            self.assertEqual(manifestos[".codex-plugin"].get("hooks"), "./hooks/codex.json", "R50")
+            self.assertNotIn("hooks", manifestos[".codex-plugin"],
+                             "R50: o gatilho do Codex fica no hooks.json da conta, e não no plugin (R63)")
             self.assertEqual(manifestos[".codex-plugin"].get("skills"), "./skills/", "R50")
             self.assertEqual(manifestos[".cursor-plugin"].get(campo_editor), "./hooks/grok-build-editor.json", "R50")
             self.assertNotIn("hooks", manifestos[".antigravity-plugin"], "R50: o Antigravity usa o hooks.json da raiz")

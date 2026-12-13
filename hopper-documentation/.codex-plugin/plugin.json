@@ -1,6 +1,6 @@
 {
   "name": "hopper-documentation",
-  "version": "3.3.6",
+  "version": "3.3.7",
   "description": "Documents the conversation in 7 documents in the project's docs-by-hopper-documentation folder, in Claude Code, Codex, Grok Build and Antigravity.",
   "author": {
     "name": "Jonathan Honorio",
@@ -16,7 +16,6 @@
     "conversation"
   ],
   "skills": "./skills/",
-  "hooks": "./hooks/codex.json",
   "interface": {
     "displayName": "hopper-documentation",
     "shortDescription": "Conversation, decisions, functions, pending items and handoff",
