@@ -57,6 +57,7 @@ dev/acceptance/evals/**
 dev/acceptance/tests/**
 dev/tests/**
 docs/README.pt-br.md
+docs/demo.gif
 docs/demo.tape
 docs/index.md
 pyproject.toml
