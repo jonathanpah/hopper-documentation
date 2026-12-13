@@ -17,6 +17,7 @@ Installing and upgrading now take 1 command. Documentation runs work as in 3.5.1
 ### Changed
 
 - CI also checks `install.sh` with shellcheck.
+- CI pins each GitHub Action to a commit hash instead of a moving major tag (`actions/checkout` v6.1.0, `actions/setup-python` v6.3.0).
 
 ### Upgrade notes
 

@@ -1,4 +1,4 @@
-110caacef94cfbeb052166cd1b73cb8342c7c9da7f9b5fe20fe21e32e6d03088  .github/workflows/ci.yml
+cf1f0c644b5e0d9d8ea9d916403c10028196e3175e8947403a309ee9c3b883b0  .github/workflows/ci.yml
 9bd8146816cc668f3c533abd7f6ee34338b3324e8b570102108059e956961f55  dev/SPEC.md
 7c87e12a3e1949846eb97c67f4f240eb86a0535b1ec5c640f3f4db200236761e  dev/acceptance/cases/checker/invalid-F1/1-indice.md
 6f1711bd5b852e02ac85c306cad7ce2d084e4fa3f4f1feebef940db264633afa  dev/acceptance/cases/checker/invalid-F1/4-decisoes.md
