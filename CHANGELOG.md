@@ -2,6 +2,18 @@
 
 Notable changes to this project. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The full notes of every release up to 3.3.7 are in [dev/HISTORY.md](dev/HISTORY.md).
 
+## [3.6.1] - 2026-12-13
+
+Installer fix: documentation runs work as in 3.6.0.
+
+### Fixed
+
+- `install.sh` no longer prints `warning: refs/tags/v3.6.0 <hash> is not a commit!` with git 2.49 or newer. git prints it when it clones an annotated tag, as every release tag is, and the installation was right. git's messages now show only when the download fails (SPEC, R64).
+
+### Upgrade notes
+
+- Nothing to do: an installation of 3.6.0 is correct. To upgrade, run the install command again.
+
 ## [3.6.0] - 2026-12-13
 
 Installing and upgrading now take 1 command. Documentation runs work as in 3.5.1.
@@ -130,6 +142,8 @@ Versions 2.x were released from [hopper-documentation-anth](https://github.com/j
 
 First release: handoffs in `docs-by-hopper-documentation/`, from the `PreCompact` hook shared by Claude Code and Codex.
 
+[3.6.1]: https://github.com/jonathanpah/hopper-documentation/compare/v3.6.0...v3.6.1
+[3.6.0]: https://github.com/jonathanpah/hopper-documentation/compare/v3.5.1...v3.6.0
 [3.5.1]: https://github.com/jonathanpah/hopper-documentation/compare/v3.5.0...v3.5.1
 [3.5.0]: https://github.com/jonathanpah/hopper-documentation/compare/v3.4.0...v3.5.0
 [3.4.0]: https://github.com/jonathanpah/hopper-documentation/compare/v3.3.7...v3.4.0
