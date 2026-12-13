@@ -59,13 +59,13 @@ A failed run is recorded in document 1 and in the data folder. A failure to writ
 
 ## Installation
 
-Clone the version you want into a fixed folder. The example uses the `v3.3.4` tag.
+Clone the version you want into a fixed folder. The example uses the `v3.3.5` tag.
 
 ```sh
 BASE="$HOME/.local/share/hopper-documentation"
-DEST="$BASE/v3.3.4"
+DEST="$BASE/v3.3.5"
 git init -q "$DEST"
-git -C "$DEST" fetch -q --depth 1 https://github.com/jonathanpah/hopper-documentation.git v3.3.4
+git -C "$DEST" fetch -q --depth 1 https://github.com/jonathanpah/hopper-documentation.git v3.3.5
 git -C "$DEST" checkout -q FETCH_HEAD
 ln -sfn "$DEST" "$BASE/atual"
 PACKAGE="$BASE/atual/hopper-documentation"
