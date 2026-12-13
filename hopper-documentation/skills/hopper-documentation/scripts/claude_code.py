@@ -1,354 +1,403 @@
-"""Adaptador do Claude Code (S1): leitura do histórico JSONL, cópia das mensagens e chamada do redator `claude -p`."""
+"""Claude Code adapter: reads the JSONL history, copies the messages and calls the `claude -p` writer."""
+
 import json
 import os
 import re
 
 import hopper_documentation as N
 
-PREFIXOS_IGNORADOS = ("<command-name>", "<command-message>", "<local-command-", "<task-notification>",
-                      "<user-prompt-submit-hook>")
-INTERRUPCAO = "[Request interrupted by user"
-RELATO_DE_AGENTE = "Another Claude session sent a message:"
-RECUSA = "The user doesn't want to proceed"
+IGNORED_PREFIXES = (
+    "<command-name>",
+    "<command-message>",
+    "<local-command-",
+    "<task-notification>",
+    "<user-prompt-submit-hook>",
+)
+INTERRUPTION = "[Request interrupted by user"
+AGENT_REPORT = "Another Claude session sent a message:"
+REFUSAL = "The user doesn't want to proceed"
 SYSTEM_REMINDER = re.compile(r"<system-reminder>.*?</system-reminder>", re.S)
-BLOCOS_CONHECIDOS = ("text", "thinking", "tool_use", "tool_result", "image", "document", "redacted_thinking")
-VARIAVEIS_QUE_FICAM = ("CLAUDE_CONFIG_DIR", "CLAUDE_CODE_OAUTH_TOKEN")
-VARIAVEIS_LIGADAS = ("CLAUDE_CODE_SAFE_MODE", "CLAUDE_CODE_DISABLE_CLAUDE_MDS", "CLAUDE_CODE_DISABLE_AUTO_MEMORY")
-
-
+KNOWN_BLOCKS = ("text", "thinking", "tool_use", "tool_result", "image", "document", "redacted_thinking")
+KEPT_VARIABLES = ("CLAUDE_CONFIG_DIR", "CLAUDE_CODE_OAUTH_TOKEN")
+ENABLED_VARIABLES = ("CLAUDE_CODE_SAFE_MODE", "CLAUDE_CODE_DISABLE_CLAUDE_MDS", "CLAUDE_CODE_DISABLE_AUTO_MEMORY")
 
 
 # ---------------------------------------------------------------------------------------------------------------------
-# Verificação: parte nova, volume (B6, linha de S1) e pedido (R17).
+# Check: new part, volume and request (R17).
 # ---------------------------------------------------------------------------------------------------------------------
-def contar(registro, c):
-    tipo = registro.get("type")
-    if tipo == "attachment":
-        anexo = registro.get("attachment") or {}
-        if isinstance(anexo, dict) and anexo.get("type") == "queued_command":
-            # O `prompt` vem em texto ou em lista de blocos, como a mensagem do usuário (B6).
-            contar_conteudo(anexo.get("prompt"), c)
+def count_volume(record, c):
+    kind = record.get("type")
+    if kind == "attachment":
+        attachment = record.get("attachment") or {}
+        if isinstance(attachment, dict) and attachment.get("type") == "queued_command":
+            # The `prompt` comes as text or as a list of blocks, like the user's message (volume rule).
+            count_content(attachment.get("prompt"), c)
         return
-    if tipo not in ("user", "assistant"):
+    if kind not in ("user", "assistant"):
         return
-    mensagem = registro.get("message") or {}
-    contar_conteudo(mensagem.get("content") if isinstance(mensagem, dict) else None, c)
+    message = record.get("message") or {}
+    count_content(message.get("content") if isinstance(message, dict) else None, c)
 
 
-def contar_conteudo(conteudo, c):
-    if isinstance(conteudo, str):
-        c.texto(conteudo)
+def count_content(content, c):
+    if isinstance(content, str):
+        c.text(content)
         return
-    if not isinstance(conteudo, list):
+    if not isinstance(content, list):
         return
-    for bloco in conteudo:
-        if not isinstance(bloco, dict):
+    for block in content:
+        if not isinstance(block, dict):
             continue
-        b = bloco.get("type")
+        b = block.get("type")
         if b == "text":
-            c.texto(bloco.get("text"))
+            c.text(block.get("text"))
         elif b == "thinking":
-            c.texto(bloco.get("thinking"))
+            c.text(block.get("thinking"))
         elif b == "tool_use":
-            c.chamada(bloco.get("name"), bloco.get("input"))
+            c.call(block.get("name"), block.get("input"))
         elif b == "tool_result":
-            c.resultado(bloco.get("content"))
+            c.result(block.get("content"))
         elif b == "image":
-            c.imagens += 1
-        elif b not in BLOCOS_CONHECIDOS:
-            c.desconhecido(bloco)
+            c.images += 1
+        elif b not in KNOWN_BLOCKS:
+            c.unknown(block)
 
 
-def pedidos_do_registro(registro, pedidos, recusados):
-    conteudo = (registro.get("message") or {}).get("content") if isinstance(registro.get("message"), dict) else None
-    if not isinstance(conteudo, list):
+def log_requests(record, requests, refused_ones):
+    content = (record.get("message") or {}).get("content") if isinstance(record.get("message"), dict) else None
+    if not isinstance(content, list):
         return
-    for bloco in conteudo:
-        if not isinstance(bloco, dict):
+    for block in content:
+        if not isinstance(block, dict):
             continue
-        if bloco.get("type") == "tool_use" and registro.get("type") != "user":
-            # A chamada é da IA: o bloco de chamada dentro de um registro do usuário não é pedido (C09).
-            entrada = bloco.get("input")
-            comando = entrada.get("command") if isinstance(entrada, dict) else None
-            codigo = N.codigo_do_pedido(comando)
-            if codigo is not None:
-                pedidos.append((N.impressao_da_chamada(bloco.get("id")), codigo))
-        elif bloco.get("type") == "tool_result" and bloco.get("is_error"):
-            texto = bloco.get("content")
-            if isinstance(texto, list):
-                texto = " ".join(b.get("text", "") for b in texto if isinstance(b, dict))
-            if isinstance(texto, str) and RECUSA in texto:
-                recusados.add(N.impressao_da_chamada(bloco.get("tool_use_id")))
+        if block.get("type") == "tool_use" and record.get("type") != "user":
+            # The call is the model's: a call block inside a user record is not a request (C09).
+            hook_input = block.get("input")
+            command = hook_input.get("command") if isinstance(hook_input, dict) else None
+            code = N.request_code(command)
+            if code is not None:
+                requests.append((N.call_fingerprint(block.get("id")), code))
+        elif block.get("type") == "tool_result" and block.get("is_error"):
+            text = block.get("content")
+            if isinstance(text, list):
+                text = " ".join(b.get("text", "") for b in text if isinstance(b, dict))
+            if isinstance(text, str) and REFUSAL in text:
+                refused_ones.add(N.call_fingerprint(block.get("tool_use_id")))
 
 
-def ler(ident, posicao, estado):
-    """Parte nova do histórico depois da posição em bytes (C06): volume, pedidos e pasta do projeto. As chamadas das
-    cadeias de subagentes (`isSidechain`) não são pedido (C09). Uma parte nova cujos registros trazem só outro
-    `sessionId` é de outra conversa, e nada avança (C05)."""
-    historico = ident.get("historico") or ""
-    if not historico or not os.path.isfile(historico):
-        raise N.HistoricoNaoEncontrado()
-    leitor = N.LeitorJsonl(historico, posicao, estado.get("impressao"))
-    c = N.Contagem()
-    pedidos, recusados = [], set()
-    projeto = ""
-    primeiro = True
-    sessoes = set()
-    for registro in leitor.registros():
-        if not isinstance(registro, dict) or (primeiro and "type" not in registro):
-            raise N.FormatoNaoReconhecido()
-        primeiro = False
-        if isinstance(registro.get("sessionId"), str):
-            sessoes.add(registro["sessionId"])
-        if not projeto and isinstance(registro.get("cwd"), str):
-            projeto = registro["cwd"]
-        contar(registro, c)
-        if not registro.get("isSidechain"):
-            pedidos_do_registro(registro, pedidos, recusados)
-    if leitor.sem_json():
-        raise N.FormatoNaoReconhecido()
-    conferir_sessao(sessoes, ident.get("conversa"))
-    chamadas = [[ident_, codigo] for ident_, codigo in pedidos if ident_ is None or ident_ not in recusados]
-    return {"posicao": leitor.posicao, "linhas": leitor.linhas, "caracteres": c.caracteres, "imagens": c.imagens,
-            "pedidos": [codigo for _, codigo in chamadas], "chamadas": chamadas, "recusados": sorted(recusados - {None}),
-            "projeto": projeto, "motivo": leitor.aviso(), "extra": {"impressao": leitor.impressao()}}
+def read(ident, position, state):
+    """New part of the history after the byte position (C06): volume, requests and project folder. Calls from subagent
+    chains (`isSidechain`) are not requests (C09). A new part whose records only carry another `sessionId` belongs to
+    another conversation, and nothing moves forward (C05)."""
+    history = ident.get("history") or ""
+    if not history or not os.path.isfile(history):
+        raise N.HistoryNotFound()
+    reader = N.JsonlReader(history, position, state.get("fingerprint"))
+    c = N.Tally()
+    requests, refused_ones = [], set()
+    project = ""
+    first_one = True
+    sessions = set()
+    for record in reader.records():
+        if not isinstance(record, dict) or (first_one and "type" not in record):
+            raise N.UnrecognizedFormat()
+        first_one = False
+        if isinstance(record.get("sessionId"), str):
+            sessions.add(record["sessionId"])
+        if not project and isinstance(record.get("cwd"), str):
+            project = record["cwd"]
+        count_volume(record, c)
+        if not record.get("isSidechain"):
+            log_requests(record, requests, refused_ones)
+    if reader.without_json():
+        raise N.UnrecognizedFormat()
+    verify_session(sessions, ident.get("conversation"))
+    calls = [[ident_, code] for ident_, code in requests if ident_ is None or ident_ not in refused_ones]
+    return {
+        "position": reader.position,
+        "lines": reader.lines,
+        "characters": c.characters,
+        "images": c.images,
+        "requests": [code for _, code in calls],
+        "calls": calls,
+        "refused": sorted(refused_ones - {None}),
+        "project": project,
+        "reason": reader.warning(),
+        "extra": {"fingerprint": reader.fingerprint()},
+    }
 
 
-def conferir_sessao(sessoes, conversa):
-    """Registros que trazem só outro `sessionId` são de outra conversa: nada avança nem é copiado (C05)."""
-    if sessoes and conversa and conversa not in sessoes:
-        raise N.HistoricoNaoEncontrado(N.T["motivo_historico_de_outra"].format(conversa=conversa))
+def verify_session(sessions, conversation):
+    """Records that only carry another `sessionId` belong to another conversation: nothing moves forward or is copied
+    (C05)."""
+    if sessions and conversation and conversation not in sessions:
+        raise N.HistoryNotFound(N.T["reason_history_of_other"].format(conversation=conversation))
 
 
 # ---------------------------------------------------------------------------------------------------------------------
-# Cópia: registros e mensagens da conversa (R20 a R26).
+# Copy: the conversation's records and messages (R20 to R26).
 # ---------------------------------------------------------------------------------------------------------------------
-def registros_da_copia(ctx):
-    """Registros do arquivo inteiro, em ordem, com os repetidos (mesmo uuid) contados 1 vez (R26)."""
-    if not ctx.historico or not os.path.isfile(ctx.historico):
-        raise N.HistoricoNaoEncontrado()
-    leitor = N.LeitorJsonl(ctx.historico, 0, fim=N.limite_da_copia(ctx))
-    registros, vistos, sessoes = [], set(), set()
-    primeiro = True
-    for registro in leitor.registros():
-        if not isinstance(registro, dict) or (primeiro and "type" not in registro):
-            raise N.FormatoNaoReconhecido()
-        primeiro = False
-        if isinstance(registro.get("sessionId"), str):
-            sessoes.add(registro["sessionId"])
-        uuid = registro.get("uuid")
+def copy_records(ctx):
+    """Records of the whole file, in order, with repeated ones (same uuid) counted once (R26)."""
+    if not ctx.history or not os.path.isfile(ctx.history):
+        raise N.HistoryNotFound()
+    reader = N.JsonlReader(ctx.history, 0, end=N.copy_limit(ctx))
+    records, seen, sessions = [], set(), set()
+    first_one = True
+    for record in reader.records():
+        if not isinstance(record, dict) or (first_one and "type" not in record):
+            raise N.UnrecognizedFormat()
+        first_one = False
+        if isinstance(record.get("sessionId"), str):
+            sessions.add(record["sessionId"])
+        uuid = record.get("uuid")
         if uuid:
-            if uuid in vistos:
+            if uuid in seen:
                 continue
-            vistos.add(uuid)
-        registro["_id"] = uuid or ""
-        registro["_hora"] = registro.get("timestamp") or ""
-        registros.append(registro)
-    conferir_sessao(sessoes, getattr(ctx, "conversa", ""))
-    return registros
+            seen.add(uuid)
+        record["_id"] = uuid or ""
+        record["_hora"] = record.get("timestamp") or ""
+        records.append(record)
+    verify_session(sessions, getattr(ctx, "conversation", ""))
+    return records
 
 
-def texto_de_blocos(blocos):
-    """Texto de uma lista de blocos de conteúdo do usuário, sem lembretes do sistema, com anexos marcados."""
-    partes = []
-    for bloco in blocos:
-        if not isinstance(bloco, dict):
+def blocks_text(blocks):
+    """Text of a list of user content blocks, without system reminders, with attachments marked."""
+    parts = []
+    for block in blocks:
+        if not isinstance(block, dict):
             continue
-        tipo = bloco.get("type")
-        if tipo == "text":
-            texto = SYSTEM_REMINDER.sub("", bloco.get("text") or "").strip()
-            if texto:
-                partes.append(texto)
-        elif tipo == "image":
-            partes.append(N.T["imagem"])
-        elif tipo == "document":
-            fonte = bloco.get("source") if isinstance(bloco.get("source"), dict) else {}
-            nome = bloco.get("title") or bloco.get("name") or fonte.get("file_name") or "?"
-            partes.append(N.T["arquivo"].format(nome=nome))
-    return "\n\n".join(partes)
+        kind = block.get("type")
+        if kind == "text":
+            text = SYSTEM_REMINDER.sub("", block.get("text") or "").strip()
+            if text:
+                parts.append(text)
+        elif kind == "image":
+            parts.append(N.T["image"])
+        elif kind == "document":
+            src = block.get("source") if isinstance(block.get("source"), dict) else {}
+            name = block.get("title") or block.get("name") or src.get("file_name") or "?"
+            parts.append(N.T["file"].format(name=name))
+    return "\n\n".join(parts)
 
 
-def mensagem_de_usuario(registro):
-    """Mensagem (autor, texto) de um registro do usuário, ou None quando ele não entra."""
-    a = N.T["autores"]
-    if registro.get("isMeta"):
+def user_message(record):
+    """Message (author, text) of a user record, or None when it is left out."""
+    a = N.T["authors"]
+    if record.get("isMeta"):
         return None
-    mensagem = registro.get("message") if isinstance(registro.get("message"), dict) else {}
-    conteudo = mensagem.get("content")
-    resultado = registro.get("toolUseResult") or {}
-    if isinstance(conteudo, list):
-        resultados = [b for b in conteudo if isinstance(b, dict) and b.get("type") == "tool_result"]
-        if resultados:
-            if any(b.get("is_error") for b in resultados):
+    message = record.get("message") if isinstance(record.get("message"), dict) else {}
+    content = message.get("content")
+    result = record.get("toolUseResult") or {}
+    if isinstance(content, list):
+        results = [b for b in content if isinstance(b, dict) and b.get("type") == "tool_result"]
+        if results:
+            if any(b.get("is_error") for b in results):
                 return None
-            if isinstance(resultado, dict) and isinstance(resultado.get("answers"), dict) and resultado["answers"]:
-                notas = resultado.get("annotations") or {}
-                linhas = []
-                for pergunta, resposta in resultado["answers"].items():
-                    nota = (notas.get(pergunta) or {}).get("notes") if isinstance(notas, dict) else None
-                    linhas.append(f"- {pergunta} → {resposta}" + (f" ({nota})" if nota else ""))
-                return a["resposta"], "\n".join(linhas)
-            if isinstance(resultado, dict) and isinstance(resultado.get("plan"), str) and resultado["plan"].strip():
-                return a["plano_aprovado"], resultado["plan"].strip()
+            if isinstance(result, dict) and isinstance(result.get("answers"), dict) and result["answers"]:
+                notes = result.get("annotations") or {}
+                lines = []
+                for question, response in result["answers"].items():
+                    note = (notes.get(question) or {}).get("notes") if isinstance(notes, dict) else None
+                    lines.append(f"- {question} → {response}" + (f" ({note})" if note else ""))
+                return a["response"], "\n".join(lines)
+            if isinstance(result, dict) and isinstance(result.get("plan"), str) and result["plan"].strip():
+                return a["approved_plan"], result["plan"].strip()
             return None
-        texto = texto_de_blocos(conteudo)
-    elif isinstance(conteudo, str):
-        texto = SYSTEM_REMINDER.sub("", conteudo).strip()
+        text = blocks_text(content)
+    elif isinstance(content, str):
+        text = SYSTEM_REMINDER.sub("", content).strip()
     else:
         return None
-    if not texto:
+    if not text:
         return None
-    if texto.startswith(INTERRUPCAO):
-        return a["evento"], N.T["interrupcao"]
-    # Só o registro que começa com a marca é notificação; o texto que cita a marca fica (R24, R25).
-    if texto.startswith(PREFIXOS_IGNORADOS):
+    if text.startswith(INTERRUPTION):
+        return a["event"], N.T["interruption"]
+    # Only a record that starts with the marker is a notification; text that quotes the marker stays (R24, R25).
+    if text.startswith(IGNORED_PREFIXES):
         return None
-    if texto.startswith(RELATO_DE_AGENTE):
-        return a["agente"], texto
-    return a["usuario"], texto
+    if text.startswith(AGENT_REPORT):
+        return a["agent"], text
+    return a["user"], text
 
 
-def partes_do_assistente(registro):
-    """Trechos de texto e linhas de ferramenta de um registro do Claude."""
-    mensagem = registro.get("message") if isinstance(registro.get("message"), dict) else {}
-    conteudo = mensagem.get("content")
-    partes = []
-    if isinstance(conteudo, str):
-        if conteudo.strip():
-            partes.append(conteudo.strip())
-        return partes
-    for bloco in conteudo if isinstance(conteudo, list) else []:
-        if not isinstance(bloco, dict):
+def assistant_parts(record):
+    """Text segments and tool lines of a Claude record."""
+    message = record.get("message") if isinstance(record.get("message"), dict) else {}
+    content = message.get("content")
+    parts = []
+    if isinstance(content, str):
+        if content.strip():
+            parts.append(content.strip())
+        return parts
+    for block in content if isinstance(content, list) else []:
+        if not isinstance(block, dict):
             continue
-        if bloco.get("type") == "text" and isinstance(bloco.get("text"), str) and bloco["text"].strip():
-            partes.append(bloco["text"].strip())
-        elif bloco.get("type") == "tool_use":
-            alvo = N.alvo_da_ferramenta(bloco.get("input"))
-            nome = bloco.get("name") or "?"
-            partes.append(f"{N.T['ferramenta']}{nome} · {alvo}" if alvo else f"{N.T['ferramenta']}{nome}")
-    return partes
+        if block.get("type") == "text" and isinstance(block.get("text"), str) and block["text"].strip():
+            parts.append(block["text"].strip())
+        elif block.get("type") == "tool_use":
+            target = N.tool_target(block.get("input"))
+            name = block.get("name") or "?"
+            parts.append(f"{N.T['tool']}{name} · {target}" if target else f"{N.T['tool']}{name}")
+    return parts
 
 
-def mensagens_da_copia(registros, ctx):
-    """Mensagens da conversa (R21 a R26): autor, texto, hora, primeiro e último registro."""
-    mensagens = []
-    atual = None  # mensagem do Claude em construção
+def copy_messages_list(records, ctx):
+    """Messages of the conversation (R21 to R26): author, text, time, first and last record."""
+    messages = []
+    current = None  # Claude message being built
 
-    def fecha():
-        nonlocal atual
-        if atual and atual["partes"]:
-            mensagens.append({"autor": ctx.autor, "texto": N.ocultar("\n\n".join(atual["partes"])),
-                              "hora": atual["hora"], "primeiro": atual["primeiro"], "ultimo": atual["ultimo"]})
-        atual = None
+    def closes():
+        nonlocal current
+        if current and current["parts"]:
+            messages.append(
+                {
+                    "author": ctx.author,
+                    "text": N.redact("\n\n".join(current["parts"])),
+                    "time": current["time"],
+                    "first": current["first"],
+                    "last": current["last"],
+                }
+            )
+        current = None
 
-    for r in registros:
-        tipo = r.get("type")
+    for r in records:
+        kind = r.get("type")
         if r.get("isSidechain") or r.get("isCompactSummary"):
             continue
         uuid = r.get("uuid") or ""
-        hora = r.get("timestamp") or ""
-        if tipo == "assistant":
-            partes = partes_do_assistente(r)
-            if not partes:
+        timestamp = r.get("timestamp") or ""
+        if kind == "assistant":
+            parts = assistant_parts(r)
+            if not parts:
                 continue
-            if atual is None:
-                atual = {"partes": [], "hora": hora, "primeiro": uuid, "ultimo": uuid}
-            atual["partes"] += partes
-            atual["ultimo"] = uuid
+            if current is None:
+                current = {"parts": [], "time": timestamp, "first": uuid, "last": uuid}
+            current["parts"] += parts
+            current["last"] = uuid
             continue
-        if tipo == "user":
-            resultado = mensagem_de_usuario(r)
-            if resultado is None:
+        if kind == "user":
+            result = user_message(r)
+            if result is None:
                 continue
-            fecha()
-            autor, texto = resultado
-            mensagens.append({"autor": autor, "texto": N.ocultar(texto), "hora": hora, "primeiro": uuid,
-                              "ultimo": uuid})
+            closes()
+            author, text = result
+            messages.append({"author": author, "text": N.redact(text), "time": timestamp, "first": uuid, "last": uuid})
             continue
-        if tipo == "attachment":
-            anexo = r.get("attachment") or {}
-            if not isinstance(anexo, dict) or anexo.get("type") != "queued_command" or \
-                    anexo.get("commandMode") not in (None, "prompt"):
+        if kind == "attachment":
+            attachment = r.get("attachment") or {}
+            if (
+                not isinstance(attachment, dict)
+                or attachment.get("type") != "queued_command"
+                or attachment.get("commandMode") not in (None, "prompt")
+            ):
                 continue
-            prompt = anexo.get("prompt")
+            prompt = attachment.get("prompt")
             if isinstance(prompt, list):
-                prompt = texto_de_blocos(prompt)
+                prompt = blocks_text(prompt)
             if not isinstance(prompt, str) or not prompt.strip() or prompt.lstrip().startswith("<task-notification>"):
                 continue
-            fecha()
-            mensagens.append({"autor": N.T["autores"]["usuario"], "texto": N.ocultar(prompt.strip()), "hora": hora,
-                              "primeiro": uuid, "ultimo": uuid})
-    fecha()
-    return mensagens
+            closes()
+            messages.append(
+                {
+                    "author": N.T["authors"]["user"],
+                    "text": N.redact(prompt.strip()),
+                    "time": timestamp,
+                    "first": uuid,
+                    "last": uuid,
+                }
+            )
+    closes()
+    return messages
 
 
 # ---------------------------------------------------------------------------------------------------------------------
-# Redator `claude -p` (Anexo D, R30).
+# `claude -p` writer (R30).
 # ---------------------------------------------------------------------------------------------------------------------
-def comando_do_redator(exe, modelo, esforco, instrucao, esquema, arquivos, temporaria):
-    return [exe, "-p", "--model", modelo, "--effort", esforco, "--tools", "", "--strict-mcp-config",
-            "--disable-slash-commands", "--no-session-persistence", "--output-format", "json",
-            "--json-schema", json.dumps(esquema, ensure_ascii=False), "--system-prompt", instrucao]
+def writer_command(exe, model, effort, instruction, schema, files, temporary):
+    return [
+        exe,
+        "-p",
+        "--model",
+        model,
+        "--effort",
+        effort,
+        "--tools",
+        "",
+        "--strict-mcp-config",
+        "--disable-slash-commands",
+        "--no-session-persistence",
+        "--output-format",
+        "json",
+        "--json-schema",
+        json.dumps(schema, ensure_ascii=False),
+        "--system-prompt",
+        instruction,
+    ]
 
 
-def ambiente_do_redator(ambiente):
-    """Tira as variáveis herdadas da sessão do Claude Code, menos as de login e de pasta de configuração (G15)."""
-    saida = {k: v for k, v in ambiente.items()
-             if not (k.startswith("CLAUDE") and k not in VARIAVEIS_QUE_FICAM) and k != "ANTHROPIC_MODEL"}
-    for nome in VARIAVEIS_LIGADAS:
-        saida[nome] = "1"
-    return saida
+def writer_environment(environment):
+    """Removes the variables inherited from the Claude Code session, except the login and configuration folder ones."""
+    output = {
+        k: v
+        for k, v in environment.items()
+        if not (k.startswith("CLAUDE") and k not in KEPT_VARIABLES) and k != "ANTHROPIC_MODEL"
+    }
+    for name in ENABLED_VARIABLES:
+        output[name] = "1"
+    return output
 
 
-# A entrada vai ao redator como texto, e o tamanho dela e de cada trecho é o número de caracteres.
-tamanho_da_entrada = tamanho_no_texto = len
+# The input goes to the writer as text, and its size and the size of each segment is the number of characters.
+input_size = size_in_text = len
 
 
-def entrada_completa(entrada, instrucao, esquema):
-    return entrada
+def full_input(hook_input, instruction, schema):
+    return hook_input
 
 
-def envelope_da_saida(saida):
-    # Só a quebra de linha separa as linhas: `splitlines` também quebraria em U+2028 dentro de um texto do JSON.
-    for linha in reversed(saida.strip().split("\n")):
-        linha = linha.strip()
-        if not linha:
+def output_envelope(output):
+    # Only a line feed separates lines: `splitlines` would also split on a U+2028 inside a JSON string.
+    for line in reversed(output.strip().split("\n")):
+        line = line.strip()
+        if not line:
             continue
         try:
-            valor = json.loads(linha)
+            value = json.loads(line)
         except ValueError:
             break
-        if isinstance(valor, dict):
-            return valor
+        if isinstance(value, dict):
+            return value
         break
     try:
-        valor = json.loads(saida)
+        value = json.loads(output)
     except ValueError:
         return None
-    return valor if isinstance(valor, dict) else None
+    return value if isinstance(value, dict) else None
 
 
-def interpretar_saida(codigo, saida, erro, arquivos, modelo):
-    envelope = envelope_da_saida(saida)
-    if codigo != 0 or (envelope is not None and envelope.get("is_error")):
-        detalhes = []
+def parse_output(code, output, error, files, model):
+    envelope = output_envelope(output)
+    if code != 0 or (envelope is not None and envelope.get("is_error")):
+        details = []
         if envelope is not None and envelope.get("is_error") and envelope.get("result"):
-            detalhes.append(str(envelope["result"]))
-        if erro.strip():
-            detalhes.append(N.cauda(erro))
-        motivo = N.T["motivo_erro_redator"].format(codigo=codigo)
-        if detalhes:
-            motivo += ": " + N.detalhe_da_falha(" · ".join(detalhes))
-        raise N.Falha(motivo)
+            details.append(str(envelope["result"]))
+        if error.strip():
+            details.append(N.tail(error))
+        reason = N.T["reason_writer_error"].format(code=code)
+        if details:
+            reason += ": " + N.failure_detail(" · ".join(details))
+        raise N.Failure(reason)
     if envelope is None or not isinstance(envelope.get("structured_output"), dict):
-        raise N.Falha(N.T["motivo_esquema"])
-    modelos = {}
+        raise N.Failure(N.T["reason_schema"])
+    models = {}
     uso = envelope.get("modelUsage")
     if isinstance(uso, dict):
-        for nome, valor in uso.items():
-            tokens = valor.get("outputTokens") if isinstance(valor, dict) else None
+        for name, value in uso.items():
+            tokens = value.get("outputTokens") if isinstance(value, dict) else None
             try:
-                modelos[nome] = int(tokens)
+                models[name] = int(tokens)
             except (TypeError, ValueError):
-                modelos[nome] = None
-    return envelope["structured_output"], modelos, ""
+                models[name] = None
+    return envelope["structured_output"], models, ""

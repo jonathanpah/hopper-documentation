@@ -1,0 +1,5 @@
+{
+ "response": "responses/claude-code-run.json",
+ "model": "model-other-than-requested",
+ "output_token_count": 900
+}

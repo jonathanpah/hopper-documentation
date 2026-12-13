@@ -1,0 +1,46 @@
+{
+ "_description": "Copy case carried over unchanged from version 2.1.0 of the Claude Code plugin: history.jsonl, second-run.jsonl and the expected bodies of document 2. This file only describes the case for the tests.",
+ "surface": "claude-code",
+ "conversation": "3f9c2a71-5b8e-4d0a-9c61-2e7f4b1a8d05",
+ "code": "3f9c2a71",
+ "date": "2026-03-14",
+ "history": "history.jsonl",
+ "second_run": "second-run.jsonl",
+ "expected": "expected-{language}.md",
+ "expected_second_run": "expected-m7-{language}.md",
+ "last_message": 6,
+ "response": "responses/claude-code-run.json",
+ "second_run_response": "responses/claude-code-run-m7.json",
+ "volume": {
+  "characters": 600,
+  "images": 1,
+  "estimated_tokens": 5273,
+  "read_from": "volume rules in dev/SPEC.md, example computed by hand"
+ },
+ "covers": [
+  "user",
+  "ia",
+  "image",
+  "linha_de_ferramenta",
+  "resultado_de_ferramenta",
+  "raciocinio",
+  "lembrete",
+  "notification",
+  "mensagem_na_fila",
+  "interruption",
+  "resumo_de_compactacao",
+  "subagente",
+  "relato_de_agente"
+ ],
+ "excluded": [
+  "lembrete interno",
+  "system-reminder",
+  "raciocínio interno",
+  "File created",
+  "tarefa concluída",
+  "task-notification",
+  "Resumo da compactação",
+  "resumo anterior",
+  "texto de subagente"
+ ]
+}

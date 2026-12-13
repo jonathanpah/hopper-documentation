@@ -1,0 +1,419 @@
+{
+ "_source": "Real writer output captured on 2026-12-08, sanitized under C29. Output tokens become {{TOKENS}}. Events from `agy -p \"\" --input-format stream-json --output-format stream-json`; the model comes from the init event.",
+ "events": [
+  {
+   "event": "init",
+   "conversation_id": "00000000-0000-4000-8000-0000000000aa",
+   "init": {
+    "model": "{{MODEL}}",
+    "cwd": "/home/user/.local/state/hopper-documentation/u1-redator/temporarios/hopper-aceite-3.0.0-redator-pf3nc3cm",
+    "tools": [
+     "ask_custom_permission",
+     "ask_permission",
+     "ask_question",
+     "browser_click_element",
+     "browser_drag_pixel_to_pixel",
+     "browser_get_dom",
+     "browser_get_network_request",
+     "browser_input",
+     "browser_list_network_requests",
+     "browser_mouse_down",
+     "browser_mouse_up",
+     "browser_move_mouse",
+     "browser_press_key",
+     "browser_refresh_page",
+     "browser_resize_window",
+     "browser_scroll",
+     "browser_scroll_dom",
+     "browser_select_option",
+     "browser_subagent",
+     "call_mcp_tool",
+     "capture_browser_console_logs",
+     "capture_browser_screenshot",
+     "click_browser_pixel",
+     "command_status",
+     "define_subagent",
+     "delete_knowledge",
+     "execute_browser_javascript",
+     "find_by_name",
+     "finish",
+     "generate_image",
+     "grep_search",
+     "invoke_subagent",
+     "list_browser_pages",
+     "list_dir",
+     "list_permissions",
+     "list_plugin_accounts",
+     "list_resources",
+     "manage_inbox",
+     "manage_subagents",
+     "manage_task",
+     "multi_replace_file_content",
+     "notebook_edit",
+     "notebook_execution",
+     "open_browser_url",
+     "read_browser_page",
+     "read_resource",
+     "read_url_content",
+     "replace_file_content",
+     "run_command",
+     "run_workflow",
+     "schedule",
+     "search_marketplace",
+     "search_web",
+     "sed_file",
+     "send_command_input",
+     "send_message",
+     "view_file",
+     "wait",
+     "wait_5_seconds",
+     "write_to_file"
+    ],
+    "permission_mode": "request-review",
+    "json_schema": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "nothing_relevant",
+      "summary",
+      "simplified_conversation",
+      "new_items",
+      "changes",
+      "handoff"
+     ],
+     "properties": {
+      "nothing_relevant": {
+       "type": "boolean"
+      },
+      "summary": {
+       "type": "string",
+       "maxLength": 80
+      },
+      "simplified_conversation": {
+       "type": "string"
+      },
+      "new_items": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "ref",
+         "kind",
+         "text",
+         "source",
+         "status",
+         "recommendation",
+         "depends_on"
+        ],
+        "properties": {
+         "ref": {
+          "type": "string",
+          "pattern": "^N[0-9]+$"
+         },
+         "kind": {
+          "enum": [
+           "D",
+           "F",
+           "PD"
+          ]
+         },
+         "text": {
+          "type": "string",
+          "minLength": 1
+         },
+         "source": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+           "type": "string"
+          }
+         },
+         "status": {
+          "type": "string"
+         },
+         "recommendation": {
+          "type": "string"
+         },
+         "depends_on": {
+          "type": "string"
+         }
+        }
+       }
+      },
+      "changes": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "id",
+         "status",
+         "source"
+        ],
+        "properties": {
+         "id": {
+          "type": "string"
+         },
+         "status": {
+          "type": "string"
+         },
+         "source": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+           "type": "string"
+          }
+         }
+        }
+       }
+      },
+      "handoff": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "goal",
+        "topics_and_state",
+        "next_step",
+        "decisions_and_authorizations",
+        "constraints",
+        "findings",
+        "pending_items",
+        "gaps",
+        "how_to_resume"
+       ],
+       "properties": {
+        "goal": {
+         "type": "string"
+        },
+        "topics_and_state": {
+         "type": "string"
+        },
+        "next_step": {
+         "type": "string"
+        },
+        "decisions_and_authorizations": {
+         "type": "string"
+        },
+        "constraints": {
+         "type": "string"
+        },
+        "findings": {
+         "type": "string"
+        },
+        "pending_items": {
+         "type": "string"
+        },
+        "gaps": {
+         "type": "string"
+        },
+        "how_to_resume": {
+         "type": "string"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "event": "step_update",
+   "step_update": {
+    "conversation_id": "00000000-0000-4000-8000-0000000000aa",
+    "step_index": 0,
+    "state": "DONE",
+    "step_type": "user_input"
+   }
+  },
+  {
+   "event": "step_update",
+   "step_update": {
+    "conversation_id": "00000000-0000-4000-8000-0000000000aa",
+    "step_index": 1,
+    "state": "DONE",
+    "step_type": "agent_response",
+    "text_delta": "{{TEXT}}",
+    "duration_seconds": 80.772924,
+    "usage": {
+     "input_tokens": 82870,
+     "output_tokens": "{{TOKENS}}",
+     "thinking_tokens": 17863,
+     "cache_read_tokens": 0,
+     "total_tokens": 104739
+    }
+   }
+  },
+  {
+   "event": "step_update",
+   "step_update": {
+    "conversation_id": "00000000-0000-4000-8000-0000000000aa",
+    "step_index": 2,
+    "state": "DONE",
+    "step_type": "finish",
+    "duration_seconds": 0.758999
+   }
+  },
+  {
+   "event": "result",
+   "result": {
+    "conversation_id": "00000000-0000-4000-8000-0000000000aa",
+    "status": "SUCCESS",
+    "response": "{{TEXT}}",
+    "duration_seconds": 82.021656,
+    "num_turns": 1,
+    "structured_output": "{{OBJECT}}",
+    "json_schema": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "nothing_relevant",
+      "summary",
+      "simplified_conversation",
+      "new_items",
+      "changes",
+      "handoff"
+     ],
+     "properties": {
+      "nothing_relevant": {
+       "type": "boolean"
+      },
+      "summary": {
+       "type": "string",
+       "maxLength": 80
+      },
+      "simplified_conversation": {
+       "type": "string"
+      },
+      "new_items": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "ref",
+         "kind",
+         "text",
+         "source",
+         "status",
+         "recommendation",
+         "depends_on"
+        ],
+        "properties": {
+         "ref": {
+          "type": "string",
+          "pattern": "^N[0-9]+$"
+         },
+         "kind": {
+          "enum": [
+           "D",
+           "F",
+           "PD"
+          ]
+         },
+         "text": {
+          "type": "string",
+          "minLength": 1
+         },
+         "source": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+           "type": "string"
+          }
+         },
+         "status": {
+          "type": "string"
+         },
+         "recommendation": {
+          "type": "string"
+         },
+         "depends_on": {
+          "type": "string"
+         }
+        }
+       }
+      },
+      "changes": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "id",
+         "status",
+         "source"
+        ],
+        "properties": {
+         "id": {
+          "type": "string"
+         },
+         "status": {
+          "type": "string"
+         },
+         "source": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+           "type": "string"
+          }
+         }
+        }
+       }
+      },
+      "handoff": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "goal",
+        "topics_and_state",
+        "next_step",
+        "decisions_and_authorizations",
+        "constraints",
+        "findings",
+        "pending_items",
+        "gaps",
+        "how_to_resume"
+       ],
+       "properties": {
+        "goal": {
+         "type": "string"
+        },
+        "topics_and_state": {
+         "type": "string"
+        },
+        "next_step": {
+         "type": "string"
+        },
+        "decisions_and_authorizations": {
+         "type": "string"
+        },
+        "constraints": {
+         "type": "string"
+        },
+        "findings": {
+         "type": "string"
+        },
+        "pending_items": {
+         "type": "string"
+        },
+        "gaps": {
+         "type": "string"
+        },
+        "how_to_resume": {
+         "type": "string"
+        }
+       }
+      }
+     }
+    },
+    "usage": {
+     "input_tokens": 82870,
+     "output_tokens": "{{TOKENS}}",
+     "thinking_tokens": 17863,
+     "cache_read_tokens": 0,
+     "total_tokens": 104739
+    }
+   }
+  }
+ ]
+}

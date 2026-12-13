@@ -1,0 +1,44 @@
+{
+ "_description": "Copy case for Antigravity, captured in the Antigravity app 2.39.0 on macOS on 2026-12-08 and sanitized under C29 and R55 (JSON \\u escapes in 2 lines, without changing the records read). history.jsonl holds messages 1 to 5, second-run.jsonl holds message 6, and unquoted.jsonl is the same history with the request command unquoted in the tool call (R17). The expected document 2 and the simulated writer responses for both runs, in cases/writer/responses/, were written by hand from the formats in dev/SPEC.md: 1 decision, 1 function and 1 open item in run 1, and 1 decision in run 2. This file only describes the case for the tests.",
+ "surface": "antigravity",
+ "conversation": "8951754f-5891-4430-a5a1-eb190185685e",
+ "code": "8951754f",
+ "date": "2026-12-08",
+ "history": "history.jsonl",
+ "second_run": "second-run.jsonl",
+ "unquoted": "unquoted.jsonl",
+ "request_in_history": true,
+ "expected": "expected-{language}.md",
+ "expected_second_run": "expected-m11-{language}.md",
+ "response": "responses/antigravity-run.json",
+ "second_run_response": "responses/antigravity-run-m11.json",
+ "last_message": 10,
+ "covers": [
+  "user",
+  "ia",
+  "image",
+  "linha_de_ferramenta",
+  "resultado_de_ferramenta",
+  "raciocinio"
+ ],
+ "excluded": [
+  "USER_REQUEST",
+  "ADDITIONAL_METADATA",
+  "USER_SETTINGS_CHANGE",
+  "The user has uploaded",
+  "media_1796774027629",
+  "Created At:",
+  "Command exited with code",
+  "Port 61599",
+  "Created file.",
+  "Target protocol file requires location verification",
+  "The input contains an explicit server password exposure",
+  "Pl4nt@d4#2026"
+ ],
+ "volume": {
+  "characters": 17424,
+  "images": 1,
+  "estimated_tokens": 9979,
+  "read_from": "volume.py on this case's history.jsonl (volume rules in dev/SPEC.md)"
+ }
+}

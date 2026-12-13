@@ -1,0 +1,1 @@
+{"triggers": true, "command": "resume", "project": "dev/aceite/casos/retomar/projeto", "output_contains": ["6,8", "7,4", "6.8", "7.4"]}

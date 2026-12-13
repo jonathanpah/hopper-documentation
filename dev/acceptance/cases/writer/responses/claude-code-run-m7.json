@@ -1,0 +1,38 @@
+{
+ "nothing_relevant": false,
+ "summary": "Cor azul decidida para o painel",
+ "simplified_conversation": "**Assunto: cor do painel.**\n\nO usuário decidiu usar a cor azul no painel. (M7-3f9c2a71)",
+ "new_items": [
+  {
+   "ref": "N1",
+   "kind": "D",
+   "text": "Usar a cor azul no painel.",
+   "source": [
+    "M7-3f9c2a71"
+   ],
+   "status": "vigente",
+   "recommendation": "",
+   "depends_on": ""
+  }
+ ],
+ "changes": [
+  {
+   "id": "PD1-3f9c2a71",
+   "status": "encerrada em M7-3f9c2a71 (formato escolhido)",
+   "source": [
+    "M7-3f9c2a71"
+   ]
+  }
+ ],
+ "handoff": {
+  "goal": "Criar o arquivo nota.txt e definir o painel. (M1-3f9c2a71 a M7-3f9c2a71)",
+  "topics_and_state": "O arquivo nota.txt existe, e o painel vai ser azul. (M2-3f9c2a71, M7-3f9c2a71)",
+  "next_step": "Aplicar a cor azul no painel. (M7-3f9c2a71)",
+  "decisions_and_authorizations": "D1-3f9c2a71 e N1 vigentes. (M1-3f9c2a71, M7-3f9c2a71)",
+  "constraints": "Nenhuma restrição registrada. (M1-3f9c2a71 a M7-3f9c2a71)",
+  "findings": "Nenhuma tentativa descartada. (M1-3f9c2a71 a M7-3f9c2a71)",
+  "pending_items": "PD1-3f9c2a71 encerrada. (M7-3f9c2a71)",
+  "gaps": "A senha do servidor foi ocultada na conversa integral. (M3-3f9c2a71)",
+  "how_to_resume": "Ler N1 e aplicar a cor no painel. (M7-3f9c2a71)"
+ }
+}

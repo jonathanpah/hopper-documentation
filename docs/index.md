@@ -1,19 +1,31 @@
-# Document index / Índice documental
+# Repository map
 
-- [README](../README.md) and [README em português](README.pt-br.md): what the plugin writes, how it runs, requirements, installation, configuration, privacy, limits and tests / o que o plugin grava, como roda, requisitos, instalação, configuração, privacidade, limites e testes.
-- [Plugin](../hopper-documentation/): the 4 manifests, the 2 marketplaces, the end-of-turn hooks and the skill / os 4 manifestos, os 2 catálogos, os gatilhos de fim de turno e a skill.
-- [Skill](../hopper-documentation/skills/hopper-documentation/SKILL.md): when the skill triggers and the `pedido` and `retomar` commands it runs / quando a skill dispara e os comandos `pedido` e `retomar` que ela roda.
-- What the model receives to write documents 3 to 7 / o que o modelo recebe para escrever os documentos 3 a 7: [writing rules](../hopper-documentation/skills/hopper-documentation/writing-rules.md) and [templates](../hopper-documentation/skills/hopper-documentation/templates.md); [regras de escrita](../hopper-documentation/skills/hopper-documentation/regras-de-escrita.md) e [modelos](../hopper-documentation/skills/hopper-documentation/modelos.md).
-- [Program / Programa](../hopper-documentation/skills/hopper-documentation/scripts/hopper_documentation.py) and its adapters, 1 per tool / e os adaptadores, 1 por ferramenta: [Claude Code](../hopper-documentation/skills/hopper-documentation/scripts/claude_code.py), [Codex](../hopper-documentation/skills/hopper-documentation/scripts/codex.py), [Grok Build](../hopper-documentation/skills/hopper-documentation/scripts/grok_build.py) and [Antigravity](../hopper-documentation/skills/hopper-documentation/scripts/antigravity.py).
-- [Specification / Especificação](../dev/SPEC.md): requirements, decisions and acceptance criteria, written for version 3.0.0 and updated by each later version, in Portuguese / requisitos, decisões e critérios de aceite, escritos para a versão 3.0.0 e atualizados a cada versão seguinte.
-- [Repository map / Mapa do repositório](../AGENTS.md): instructions for people and agents who change this repository, in Portuguese / instruções para quem altera este repositório.
-- [Changelog / Registro de mudanças](../CHANGELOG.md).
-- [Executor tests / Testes do executor](../dev/tests/): adapters, core and commands, without calling any model / adaptadores, núcleo e comandos, sem chamar nenhum modelo.
-- [Frozen acceptance tests / Testes de aceite congelados](../dev/aceite/testes/), [checker / conferidor](../dev/aceite/conferir.py), [acceptance script / roteiro de aceite](../dev/aceite/roteiro.json), [trigger evaluations / avaliações de acionamento](../dev/aceite/avaliacoes.py), [expected volume of a history / volume esperado de um histórico](../dev/aceite/volume.py), [U1 environment / ambiente de U1](../dev/aceite/ambiente-u1.json), [test cases / casos de teste](../dev/aceite/casos/) and [checksums / somas de conferência](../dev/aceite/MANIFESTO.sha256).
-- [GitHub check / Verificação do GitHub](../.github/workflows/verificar.yml).
-- [Bug report](../.github/ISSUE_TEMPLATE/bug-report.yml), [change proposal](../.github/ISSUE_TEMPLATE/change-proposal.yml) and [pull request template](../.github/pull_request_template.md): shared GitHub templates / modelos do GitHub.
-- [Contributing](../.github/CONTRIBUTING.md), [Security Policy](../.github/SECURITY.md), [Code of Conduct](../.github/CODE_OF_CONDUCT.md) and [MIT License](../LICENSE), each in English and Portuguese / cada um em inglês e em português.
+## For users
 
-The tests use synthetic data: cases written by hand and histories captured from test conversations with fixed messages, sanitized before entering the repository (dev/SPEC.md, C29). Real histories and evidence stay out of the repository. The index of the documentation the plugin writes lives in each documented project, apart from this technical index.
+- [README](../README.md) ([Português](README.pt-br.md)): what the plugin writes, how it runs, installation, configuration, privacy and limits.
+- [CHANGELOG](../CHANGELOG.md): release notes.
+- [Skill](../hopper-documentation/skills/hopper-documentation/SKILL.md): when the skill triggers and the `request` and `resume` commands it runs.
+- What the writer model receives for documents 3 to 7: [writing rules](../hopper-documentation/skills/hopper-documentation/writing-rules.md) and [templates](../hopper-documentation/skills/hopper-documentation/templates.md), and their Portuguese versions, [writing-rules.pt-br.md](../hopper-documentation/skills/hopper-documentation/writing-rules.pt-br.md) and [templates.pt-br.md](../hopper-documentation/skills/hopper-documentation/templates.pt-br.md).
 
-Os testes usam dados sintéticos: casos escritos à mão e históricos capturados de conversas de teste com mensagens fixas, saneados antes de entrar no repositório (dev/SPEC.md, C29). Históricos e evidências reais ficam fora do repositório. O índice da documentação que o plugin grava fica em cada projeto documentado, separado deste índice técnico.
+## Code
+
+- [Plugin package](../hopper-documentation/): the 4 manifests, the 2 marketplaces, the end-of-turn hooks and the skill.
+- [Core](../hopper-documentation/skills/hopper-documentation/scripts/hopper_documentation.py) and one adapter per tool: [Claude Code](../hopper-documentation/skills/hopper-documentation/scripts/claude_code.py), [Codex](../hopper-documentation/skills/hopper-documentation/scripts/codex.py), [Grok Build](../hopper-documentation/skills/hopper-documentation/scripts/grok_build.py) and [Antigravity](../hopper-documentation/skills/hopper-documentation/scripts/antigravity.py).
+
+## Specification and tests
+
+- [Specification](../dev/SPEC.md): requirements, design decisions, formats and how each requirement is tested.
+- [Acceptance tests](../dev/acceptance/tests/), one or more per requirement, with the [test cases](../dev/acceptance/cases/) they use.
+- [Documentation checker](../dev/acceptance/checker.py), [trigger evals](../dev/acceptance/evals.py), [expected volume of a history](../dev/acceptance/volume.py), [manual scenario](../dev/acceptance/scenario.json) and [test environment](../dev/acceptance/environment.json).
+- [Manifest of pinned files](../dev/acceptance/MANIFEST.sha256).
+- [Unit tests](../dev/tests/): adapters, core and command parsing, without calling any model.
+- [Release history](../dev/HISTORY.md): detailed notes of every release up to 3.3.7.
+
+## Project
+
+- [AGENTS.md](../AGENTS.md): layout and rules for anyone, person or AI assistant, who changes the repository.
+- [CI workflow](../.github/workflows/ci.yml).
+- [Contributing](../.github/CONTRIBUTING.md), [security policy](../.github/SECURITY.md), [code of conduct](../.github/CODE_OF_CONDUCT.md) and [MIT license](../LICENSE).
+- [Bug report](../.github/ISSUE_TEMPLATE/bug-report.yml), [change proposal](../.github/ISSUE_TEMPLATE/change-proposal.yml) and [pull request](../.github/pull_request_template.md) templates.
+
+All test data is synthetic: cases written by hand and histories captured from test conversations with fixed messages, sanitized before they are committed. Real histories and evidence stay out of the repository.

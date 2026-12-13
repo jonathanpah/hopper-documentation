@@ -1,8 +1,10 @@
-"""Adaptador do Grok Build: terminal (S3), pelo SQLite da sessão, e editor (S4), pelo JSONL de `transcript_path`, com o
-banco da sessão do editor para o volume (C13). Redator `grok -p` com as proteções de C10 (Anexo D).
-Os 2 históricos não têm hora por linha: a hora de cada registro é a da 1ª verificação que o leu (R28), pelas horas que
-o núcleo guarda no estado (`horas_lidas`).
-"""
+"""Grok Build adapter: the terminal, through the session's SQLite database, and the editor, through the
+`transcript_path` JSONL, with the editor session's database for the volume (C13). `grok -p` writer with the C10
+protections.
+
+Neither history has a time per line: each record's time is that of the 1st check that read it (R28), from the times
+the core keeps in the state (`read_times`)."""
+
 import json
 import os
 import re
@@ -12,656 +14,741 @@ from pathlib import Path
 
 import hopper_documentation as N
 
-MARCAS_COM_CONTEUDO = re.compile(
-    r"<(system[-_]reminder|timestamp|image_files|ADDITIONAL_METADATA|USER_SETTINGS_CHANGE)>.*?</\1>", re.S)
-MARCAS_SEM_CONTEUDO = re.compile(r"</?(?:user_query|USER_REQUEST)>")
+MARKERS_WITH_CONTENT = re.compile(
+    r"<(system[-_]reminder|timestamp|image_files|ADDITIONAL_METADATA|USER_SETTINGS_CHANGE)>.*?</\1>", re.S
+)
+MARKERS_WITHOUT_CONTENT = re.compile(r"</?(?:user_query|USER_REQUEST)>")
 IMAGE_FILES = re.compile(r"<image_files>(.*?)(?:</image_files>|\Z)", re.S)
-ITEM_DE_IMAGEM = re.compile(r"\s*\d+\.\s+\S")
-IMAGEM_DO_EDITOR = "[Image]"
-RESUMO = "[Previous conversation summary]"
-INTERROMPIDA = "composer_abort_controller_aborted"
-PAPEIS_DO_VOLUME = ("user", "assistant", "tool")
+IMAGE_ITEM = re.compile(r"\s*\d+\.\s+\S")
+EDITOR_IMAGE = "[Image]"
+SUMMARY = "[Previous conversation summary]"
+INTERRUPTED = "composer_abort_controller_aborted"
+VOLUME_ROLES = ("user", "assistant", "tool")
 
-# Redator (Anexo D): ferramentas tiradas pelo nome que o serviço usa e pelo identificador da chamada, conferidas com o
-# grok 2.0.16.
-NOMES_DO_SERVICO = ("Shell,Execute,StrReplace,Delete,Write,Read,Grep,Glob,AskQuestion,GetDynamicTools,CallDynamicTool,"
-                    "SendToCall,SendToAgent,CreateGoal,EditNotebook,FetchMcpResource,GenerateImage,GenerateVideo,"
-                    "ReadLints,SendFeedback,SwitchMode,Task,UpdateGoal,XSearch,GetMcpTools,CallMcpTool")
-IDENTIFICADORES = ("shell_tool_call,read_tool_call,edit_tool_call,mcp_tool_call,grep_tool_call,glob_tool_call,"
-                   "ls_tool_call,delete_tool_call,sem_search_tool_call,read_lints_tool_call,web_search_tool_call,"
-                   "web_fetch_tool_call,update_todos_tool_call,connect_scm_tool_call,send_to_agent_tool_call")
-REGRAS_DENY = ("Read", "Write", "Edit", "Bash", "Grep", "WebFetch", "MCPTool")
-VARIAVEIS_DESLIGADAS = ("GROK_VOICE_MODE", "GROK_WORKFLOWS", "GROK_BACKEND_SEARCH", "GROK_SEND_FEEDBACK_TOOL",
-                        "GROK_LSP_TOOLS", "GROK_MANAGED_MCP_GATEWAY_TOOLS_ENABLED")
-CAMPO_DO_TEXTO = "result"
-FIM_DO_OBJETO = re.compile(r"[\s}\]]*")
-# Recusa do usuário no resultado de uma chamada (C09). Nenhuma recusa real do Grok Build foi capturada; as palavras vêm
-# do texto do Codex (`aborted by user`).
-RECUSA = re.compile(r"\b(?:rejected|declined|denied|aborted)\b.{0,40}\buser\b|\buser\b.{0,40}\b(?:rejected|declined|denied|aborted)\b",
-                    re.I | re.S)
+# Writer: tools removed by the name the service uses and by the call id, checked against grok 2.0.16.
+SERVICE_NAMES = (
+    "Shell,Execute,StrReplace,Delete,Write,Read,Grep,Glob,AskQuestion,GetDynamicTools,CallDynamicTool,"
+    "SendToCall,SendToAgent,CreateGoal,EditNotebook,FetchMcpResource,GenerateImage,GenerateVideo,"
+    "ReadLints,SendFeedback,SwitchMode,Task,UpdateGoal,XSearch,GetMcpTools,CallMcpTool"
+)
+IDENTIFIERS = (
+    "shell_tool_call,read_tool_call,edit_tool_call,mcp_tool_call,grep_tool_call,glob_tool_call,"
+    "ls_tool_call,delete_tool_call,sem_search_tool_call,read_lints_tool_call,web_search_tool_call,"
+    "web_fetch_tool_call,update_todos_tool_call,connect_scm_tool_call,send_to_agent_tool_call"
+)
+DENY_RULES = ("Read", "Write", "Edit", "Bash", "Grep", "WebFetch", "MCPTool")
+DISABLED_VARIABLES = (
+    "GROK_VOICE_MODE",
+    "GROK_WORKFLOWS",
+    "GROK_BACKEND_SEARCH",
+    "GROK_SEND_FEEDBACK_TOOL",
+    "GROK_LSP_TOOLS",
+    "GROK_MANAGED_MCP_GATEWAY_TOOLS_ENABLED",
+)
+TEXT_FIELD = "result"
+OBJECT_END = re.compile(r"[\s}\]]*")
+# The user's refusal in a call's result (C09). No real Grok Build refusal has been captured; the words come from the
+# Codex text (`aborted by user`).
+REFUSAL = re.compile(
+    r"\b(?:rejected|declined|denied|aborted)\b.{0,40}\buser\b|\buser\b.{0,40}\b(?:rejected|declined|denied|aborted)\b",
+    re.I | re.S,
+)
 
 
-
-
-def editor(ident_ou_ctx):
-    superficie = ident_ou_ctx["superficie"] if isinstance(ident_ou_ctx, dict) else ident_ou_ctx.superficie
-    return superficie == "grok-build-editor"
+def editor(ident_or_ctx):
+    surface = ident_or_ctx["surface"] if isinstance(ident_or_ctx, dict) else ident_or_ctx.surface
+    return surface == "grok-build-editor"
 
 
 # ---------------------------------------------------------------------------------------------------------------------
-# Texto do usuário e linhas de ferramenta, comuns aos 2 leitores (Anexo B, regras de cópia).
+# User text and tool lines, shared by the 2 readers (copy rules).
 # ---------------------------------------------------------------------------------------------------------------------
-def imagens_de_image_files(texto):
-    """Cada arquivo listado em um bloco `<image_files>` é 1 imagem, como em dev/aceite/volume.py: o bloco traz 1 frase
-    antes e 1 depois da lista, e só as linhas numeradas ("1. <caminho>") são arquivos."""
-    return sum(1 for corpo in IMAGE_FILES.findall(texto) for linha in corpo.splitlines() if ITEM_DE_IMAGEM.match(linha))
+def images_of_image_files(text):
+    """Each file listed in an `<image_files>` block is 1 image, as in dev/acceptance/volume.py: the block has 1 sentence
+    before and 1 after the list, and only the numbered lines ("1. <path>") are files."""
+    return sum(1 for body in IMAGE_FILES.findall(text) for line in body.splitlines() if IMAGE_ITEM.match(line))
 
 
-def limpar_texto_do_usuario(texto):
-    """(texto, imagens) sem as marcas que a ferramenta acrescenta. No editor, as linhas `[Image]` do início são as
-    imagens anexadas, listadas também em `<image_files>`."""
-    imagens = imagens_de_image_files(texto)
-    linhas = texto.split("\n")
-    marcadas = 0
-    while linhas and linhas[0].strip() == IMAGEM_DO_EDITOR:
-        linhas.pop(0)
-        marcadas += 1
-    texto = MARCAS_SEM_CONTEUDO.sub("", MARCAS_COM_CONTEUDO.sub("", "\n".join(linhas)))
-    return texto.strip(), imagens or marcadas
+def clean_user_text(text):
+    """(text, images) without the markers the tool adds. In the editor, the `[Image]` lines at the start are the
+    attached images, also listed in `<image_files>`."""
+    images = images_of_image_files(text)
+    lines = text.split("\n")
+    marked = 0
+    while lines and lines[0].strip() == EDITOR_IMAGE:
+        lines.pop(0)
+        marked += 1
+    text = MARKERS_WITHOUT_CONTENT.sub("", MARKERS_WITH_CONTENT.sub("", "\n".join(lines)))
+    return text.strip(), images or marked
 
 
-def texto_do_usuario(conteudo):
-    """Texto de 1 mensagem do usuário, com o texto fixo de imagem anexada depois do texto, ou "" quando ela não entra no
-    documento 2 (resumo de compactação, R25). No terminal, cada bloco `image` é 1 imagem, e `<image_files>` só lista
-    as mesmas imagens; no editor, que não tem o bloco, valem `<image_files>` e `[Image]`."""
-    partes, blocos_de_imagem, listadas = [], 0, 0
-    blocos = [{"type": "text", "text": conteudo}] if isinstance(conteudo, str) else conteudo
-    for bloco in blocos if isinstance(blocos, list) else []:
-        if not isinstance(bloco, dict):
+def user_text(content):
+    """Text of 1 user message, with the fixed attached-image text after the text, or "" when it is left out of document
+    2 (compaction summary, R25). In the terminal, each `image` block is 1 image, and `<image_files>` only lists the
+    same images; in the editor, which has no such block, `<image_files>` and `[Image]` count."""
+    parts, image_blocks, listed = [], 0, 0
+    blocks = [{"type": "text", "text": content}] if isinstance(content, str) else content
+    for block in blocks if isinstance(blocks, list) else []:
+        if not isinstance(block, dict):
             continue
-        if bloco.get("type") == "text" and isinstance(bloco.get("text"), str):
-            texto, achadas = limpar_texto_do_usuario(bloco["text"])
-            if texto.startswith(RESUMO):
+        if block.get("type") == "text" and isinstance(block.get("text"), str):
+            text, found_items = clean_user_text(block["text"])
+            if text.startswith(SUMMARY):
                 return ""
-            listadas += achadas
-            if texto:
-                partes.append(texto)
-        elif bloco.get("type") == "image":
-            blocos_de_imagem += 1
-    return "\n\n".join(partes + [N.T["imagem"]] * (blocos_de_imagem or listadas))
+            listed += found_items
+            if text:
+                parts.append(text)
+        elif block.get("type") == "image":
+            image_blocks += 1
+    return "\n\n".join(parts + [N.T["image"]] * (image_blocks or listed))
 
 
-def linha_de_ferramenta(nome, entrada):
-    alvo = N.alvo_da_ferramenta(entrada)
-    nome = " ".join(str(nome or "?").split())
-    return f"{N.T['ferramenta']}{nome} · {alvo}" if alvo else f"{N.T['ferramenta']}{nome}"
+def tool_line_text(name, hook_input):
+    target = N.tool_target(hook_input)
+    name = " ".join(str(name or "?").split())
+    return f"{N.T['tool']}{name} · {target}" if target else f"{N.T['tool']}{name}"
 
 
-def comando_da_entrada(entrada):
-    if isinstance(entrada, str):
+def input_command(hook_input):
+    if isinstance(hook_input, str):
         try:
-            entrada = json.loads(entrada)
+            hook_input = json.loads(hook_input)
         except ValueError:
             return ""
-    comando = entrada.get("command") if isinstance(entrada, dict) else None
-    if isinstance(comando, list):
-        # A lista de argumentos vai ao pedido como lista (C09).
-        return [str(c) for c in comando]
-    return comando if isinstance(comando, str) else ""
+    command = hook_input.get("command") if isinstance(hook_input, dict) else None
+    if isinstance(command, list):
+        # An argument list goes to the request as a list (C09).
+        return [str(c) for c in command]
+    return command if isinstance(command, str) else ""
 
 
-def hora_lida(horas, posicao):
-    """Hora da 1ª verificação que leu a linha até `posicao` (R28), ou None quando nenhuma verificação a leu."""
-    for ate, hora in horas if isinstance(horas, list) else []:
-        if isinstance(ate, int) and posicao <= ate and isinstance(hora, str):
-            return hora
+def read_time(times, position):
+    """Time of the 1st check that read the line up to `position` (R28), or None when no check read it."""
+    for until, timestamp in times if isinstance(times, list) else []:
+        if isinstance(until, int) and position <= until and isinstance(timestamp, str):
+            return timestamp
     return None
 
 
-def horas_da_copia(ctx, registros):
-    """Completa as horas dos registros que nenhuma verificação leu com a hora desta cópia, e anota o fato no registro
-    de rodadas (R28; por exemplo, a cópia de `pedido --conversa` de uma conversa cujos gatilhos não rodaram)."""
-    if any(r["_hora_lida"] is None for r in registros):
-        agora = N.iso(N.agora())
-        for r in registros:
+def copy_times(ctx, records):
+    """Fills in the times of the records no check read with the time of this copy, and notes the fact in the runs log
+    (R28; for example, the copy of `request --conversation` for a conversation whose hooks did not run)."""
+    if any(r["_hora_lida"] is None for r in records):
+        now = N.iso(N.now())
+        for r in records:
             if r["_hora_lida"] is None:
-                r["_hora_lida"] = agora
-        if N.T["motivo_hora_da_copia"] not in ctx.observacoes:
-            ctx.observacoes.append(N.T["motivo_hora_da_copia"])
-    return registros
+                r["_hora_lida"] = now
+        if N.T["reason_copy_time"] not in ctx.observations:
+            ctx.observations.append(N.T["reason_copy_time"])
+    return records
 
 
-def novas_mensagens():
-    """Acumulador das mensagens da cópia: os textos e as linhas de ferramenta seguidos do Grok formam 1 mensagem."""
-    mensagens = []
-    atual = {}
+def new_messages():
+    """Accumulates the copy's messages: consecutive Grok texts and tool lines make up 1 message."""
+    messages = []
+    current = {}
 
-    def fecha():
-        if atual.get("partes"):
-            mensagens.append({"autor": atual["autor"], "texto": N.ocultar("\n\n".join(atual["partes"])),
-                              "hora": atual["hora"], "primeiro": atual["primeiro"], "ultimo": atual["ultimo"]})
-        atual.clear()
+    def closes():
+        if current.get("parts"):
+            messages.append(
+                {
+                    "author": current["author"],
+                    "text": N.redact("\n\n".join(current["parts"])),
+                    "time": current["time"],
+                    "first": current["first"],
+                    "last": current["last"],
+                }
+            )
+        current.clear()
 
-    def acrescenta(autor, registro, partes):
-        if not partes:
+    def adds(author, record, parts):
+        if not parts:
             return
-        if not atual:
-            atual.update({"autor": autor, "partes": [], "hora": registro["_hora"] or registro["_hora_lida"],
-                          "primeiro": registro["_id"]})
-        atual["partes"].extend(partes)
-        atual["ultimo"] = registro["_id"]
+        if not current:
+            current.update(
+                {"author": author, "parts": [], "time": record["_hora"] or record["_hora_lida"], "first": record["_id"]}
+            )
+        current["parts"].extend(parts)
+        current["last"] = record["_id"]
 
-    def sozinha(autor, registro, texto):
-        fecha()
-        mensagens.append({"autor": autor, "texto": N.ocultar(texto), "hora": registro["_hora"] or registro["_hora_lida"],
-                          "primeiro": registro["_id"], "ultimo": registro["_id"]})
+    def alone(author, record, text):
+        closes()
+        messages.append(
+            {
+                "author": author,
+                "text": N.redact(text),
+                "time": record["_hora"] or record["_hora_lida"],
+                "first": record["_id"],
+                "last": record["_id"],
+            }
+        )
 
-    return mensagens, fecha, acrescenta, sozinha
+    return messages, closes, adds, alone
 
 
 # ---------------------------------------------------------------------------------------------------------------------
-# Terminal (S3): SQLite da sessão, aberto só para leitura (C13).
+# Terminal: the session's SQLite database, opened read-only (C13).
 # ---------------------------------------------------------------------------------------------------------------------
-TEMPO_DA_TRAVA = 5
+LOCK_TIME = 5
 
 
-def erro_do_sqlite(erro):
-    """Banco travado por outro processo (o Grok Build gravando) não é formato desconhecido: nada avança, e a verificação
-    seguinte lê de novo. Os demais erros do SQLite são formato não reconhecido (C13)."""
-    texto = str(erro).lower()
-    if isinstance(erro, sqlite3.OperationalError) and ("locked" in texto or "busy" in texto):
-        return N.HistoricoOcupado(str(erro))
-    return N.FormatoNaoReconhecido()
+def sqlite_error(error):
+    """A database locked by another process (Grok Build writing) is not an unknown format: nothing moves forward, and
+    the next check reads again. Other SQLite errors are an unrecognized format (C13)."""
+    text = str(error).lower()
+    if isinstance(error, sqlite3.OperationalError) and ("locked" in text or "busy" in text):
+        return N.HistoryBusy(str(error))
+    return N.UnrecognizedFormat()
 
 
-def abrir_sqlite(caminho):
-    if not caminho or not os.path.isfile(caminho):
-        raise N.HistoricoNaoEncontrado()
+def open_sqlite(path):
+    if not path or not os.path.isfile(path):
+        raise N.HistoryNotFound()
+    database = None
     try:
-        banco = sqlite3.connect(f"file:{urllib.parse.quote(os.path.abspath(caminho))}?mode=ro", uri=True,
-                                timeout=TEMPO_DA_TRAVA)
-        colunas = {linha[1] for linha in banco.execute("PRAGMA table_info(cursorDiskKV)")}
-    except sqlite3.Error as erro:
-        raise erro_do_sqlite(erro)
-    if not {"key", "value"} <= colunas:
-        banco.close()
-        raise N.FormatoNaoReconhecido()
-    return banco
+        database = sqlite3.connect(
+            f"file:{urllib.parse.quote(os.path.abspath(path))}?mode=ro", uri=True, timeout=LOCK_TIME
+        )
+        columns = {line[1] for line in database.execute("PRAGMA table_info(cursorDiskKV)")}
+    except sqlite3.Error as error:
+        if database is not None:
+            database.close()
+        raise sqlite_error(error)
+    if not {"key", "value"} <= columns:
+        database.close()
+        raise N.UnrecognizedFormat()
+    return database
 
 
-def linhas_sqlite(caminho, desde=0):
-    """(mensagens, último rowid, rowid de partida): as linhas de cursorDiskKV depois de `desde`, em ordem. Só as linhas
-    que são objeto JSON com `role` são mensagens; as demais (blobs binários) ficam de fora, como em dev/aceite/volume.py.
-    Um banco cujo maior rowid é menor que `desde` foi refeito, e a leitura recomeça do início (caso de borda de R09)."""
-    banco = abrir_sqlite(caminho)
-    mensagens, objetos, novas = [], 0, 0
+def sqlite_lines(path, since=0):
+    """(messages, last rowid, starting rowid): the cursorDiskKV rows after `since`, in order. Only rows that are JSON
+    objects with `role` are messages; the others (binary blobs) stay out, as in dev/acceptance/volume.py. A database
+    whose largest rowid is smaller than `since` was rebuilt, and the read starts over (R09 edge case)."""
+    database = open_sqlite(path)
+    messages, objects, new_ones = [], 0, 0
     try:
-        maior = banco.execute("SELECT max(rowid) FROM cursorDiskKV").fetchone()[0] or 0
-        desde = desde if 0 <= desde <= maior else 0
-        ultimo = desde
-        for rowid, valor in banco.execute("SELECT rowid, value FROM cursorDiskKV WHERE rowid > ? ORDER BY rowid",
-                                          (desde,)):
-            ultimo = max(ultimo, rowid)
-            novas += 1
-            if isinstance(valor, bytes):
+        larger = database.execute("SELECT max(rowid) FROM cursorDiskKV").fetchone()[0] or 0
+        since = since if 0 <= since <= larger else 0
+        last_one = since
+        for rowid, value in database.execute(
+            "SELECT rowid, value FROM cursorDiskKV WHERE rowid > ? ORDER BY rowid", (since,)
+        ):
+            last_one = max(last_one, rowid)
+            new_ones += 1
+            if isinstance(value, bytes):
                 try:
-                    valor = valor.decode("utf-8")
+                    value = value.decode("utf-8")
                 except UnicodeDecodeError:
                     continue
-            if not isinstance(valor, str) or not valor.startswith("{"):
+            if not isinstance(value, str) or not value.startswith("{"):
                 continue
             try:
-                mensagem = json.loads(valor)
+                message = json.loads(value)
             except ValueError:
                 continue
-            if isinstance(mensagem, dict):
-                objetos += 1
-                if "role" in mensagem:
-                    mensagens.append((rowid, mensagem))
-        # Linhas novas sem nenhuma mensagem, em um banco que também não tem mensagem antes delas: as mensagens mudaram
-        # de forma (binárias, por exemplo), e a verificação não pode avançar a posição em silêncio (C13).
-        if novas and not mensagens and not tem_mensagem(banco):
-            raise N.FormatoNaoReconhecido()
-    except sqlite3.Error as erro:
-        raise erro_do_sqlite(erro)
+            if isinstance(message, dict):
+                objects += 1
+                if "role" in message:
+                    messages.append((rowid, message))
+        # New rows without any message, in a database that also has no message before them: the messages changed shape
+        # (binary, for example), and the check cannot move the position forward silently (C13).
+        if new_ones and not messages and not has_message(database):
+            raise N.UnrecognizedFormat()
+    except sqlite3.Error as error:
+        raise sqlite_error(error)
     finally:
-        banco.close()
-    if objetos and not mensagens:
-        raise N.FormatoNaoReconhecido()
-    return mensagens, ultimo, desde
+        database.close()
+    if objects and not messages:
+        raise N.UnrecognizedFormat()
+    return messages, last_one, since
 
 
-def ultimo_rowid(caminho):
-    banco = abrir_sqlite(caminho)
+def last_rowid(path):
+    database = open_sqlite(path)
     try:
-        return banco.execute("SELECT max(rowid) FROM cursorDiskKV").fetchone()[0] or 0
-    except sqlite3.Error as erro:
-        raise erro_do_sqlite(erro)
+        return database.execute("SELECT max(rowid) FROM cursorDiskKV").fetchone()[0] or 0
+    except sqlite3.Error as error:
+        raise sqlite_error(error)
     finally:
-        banco.close()
+        database.close()
 
 
-def tem_mensagem(banco):
-    for (valor,) in banco.execute("SELECT value FROM cursorDiskKV"):
-        if isinstance(valor, bytes):
+def has_message(database):
+    for (value,) in database.execute("SELECT value FROM cursorDiskKV"):
+        if isinstance(value, bytes):
             try:
-                valor = valor.decode("utf-8")
+                value = value.decode("utf-8")
             except UnicodeDecodeError:
                 continue
-        if isinstance(valor, str) and valor.startswith("{"):
+        if isinstance(value, str) and value.startswith("{"):
             try:
-                mensagem = json.loads(valor)
+                message = json.loads(value)
             except ValueError:
                 continue
-            if isinstance(mensagem, dict) and "role" in mensagem:
+            if isinstance(message, dict) and "role" in message:
                 return True
     return False
 
 
-def contexto_da_ferramenta(mensagem):
-    """A mensagem de papel user com o contexto que a ferramenta acrescenta antes da 1ª mensagem (R25)."""
-    opcoes = mensagem.get("providerOptions") if isinstance(mensagem.get("providerOptions"), dict) else {}
-    cursor = opcoes.get("cursor") if isinstance(opcoes.get("cursor"), dict) else {}
+def tool_context(message):
+    """The user-role message with the context the tool adds before the 1st message (R25)."""
+    options = message.get("providerOptions") if isinstance(message.get("providerOptions"), dict) else {}
+    cursor = options.get("cursor") if isinstance(options.get("cursor"), dict) else {}
     return "requestContextCompleteness" in cursor
 
 
-def contar_terminal(mensagem, c):
-    """Volume de 1 mensagem do SQLite, igual a dev/aceite/volume.py (linha de S3 do Anexo B, B6)."""
-    if mensagem.get("role") not in PAPEIS_DO_VOLUME:
+def count_terminal(message, c):
+    """Volume of 1 SQLite message, the same as dev/acceptance/volume.py."""
+    if message.get("role") not in VOLUME_ROLES:
         return
-    conteudo = mensagem.get("content")
-    if isinstance(conteudo, str):
-        c.texto(conteudo)
+    content = message.get("content")
+    if isinstance(content, str):
+        c.text(content)
         return
-    for bloco in conteudo if isinstance(conteudo, list) else []:
-        if not isinstance(bloco, dict):
+    for block in content if isinstance(content, list) else []:
+        if not isinstance(block, dict):
             continue
-        tipo = bloco.get("type")
-        if tipo in ("text", "reasoning"):
-            c.texto(bloco.get("text"))
-        elif tipo == "tool-call":
-            c.chamada(bloco.get("toolName"), bloco.get("args", bloco.get("input")))
-        elif tipo == "tool-result":
-            c.resultado(bloco.get("result", bloco.get("output")))
-            # A imagem lida por uma ferramenta só aparece em `experimental_content`, cujo texto repete `result`.
-            for item in bloco.get("experimental_content") or []:
+        kind = block.get("type")
+        if kind in ("text", "reasoning"):
+            c.text(block.get("text"))
+        elif kind == "tool-call":
+            c.call(block.get("toolName"), block.get("args", block.get("input")))
+        elif kind == "tool-result":
+            c.result(block.get("result", block.get("output")))
+            # An image read by a tool only appears in `experimental_content`, whose text repeats `result`.
+            for item in block.get("experimental_content") or []:
                 if isinstance(item, dict) and item.get("type") == "image":
-                    c.imagens += 1
-        elif tipo == "image":
-            c.imagens += 1
+                    c.images += 1
+        elif kind == "image":
+            c.images += 1
         else:
-            c.desconhecido(bloco)
+            c.unknown(block)
 
 
-def pedidos_do_terminal(mensagem):
-    """(id da chamada, código) de cada chamada de comando com o pedido (C09)."""
-    if mensagem.get("role") != "assistant" or not isinstance(mensagem.get("content"), list):
+def terminal_requests(message):
+    """(call id, code) of each shell call with the request (C09)."""
+    if message.get("role") != "assistant" or not isinstance(message.get("content"), list):
         return []
-    pedidos = []
-    for bloco in mensagem["content"]:
-        if isinstance(bloco, dict) and bloco.get("type") == "tool-call":
-            codigo = N.codigo_do_pedido(comando_da_entrada(bloco.get("args", bloco.get("input"))))
-            if codigo is not None:
-                pedidos.append((N.impressao_da_chamada(bloco.get("toolCallId")), codigo))
-    return pedidos
+    requests = []
+    for block in message["content"]:
+        if isinstance(block, dict) and block.get("type") == "tool-call":
+            code = N.request_code(input_command(block.get("args", block.get("input"))))
+            if code is not None:
+                requests.append((N.call_fingerprint(block.get("toolCallId")), code))
+    return requests
 
 
-def recusas_do_terminal(mensagem):
-    """Ids das chamadas cujo resultado traz a recusa do usuário, com `isError` (C09)."""
-    if mensagem.get("role") != "tool" or not isinstance(mensagem.get("content"), list):
+def terminal_refusals(message):
+    """Ids of the calls whose result carries the user's refusal, with `isError` (C09)."""
+    if message.get("role") != "tool" or not isinstance(message.get("content"), list):
         return set()
-    opcoes = mensagem.get("providerOptions") if isinstance(mensagem.get("providerOptions"), dict) else {}
-    cursor = opcoes.get("cursor") if isinstance(opcoes.get("cursor"), dict) else {}
-    alto = cursor.get("highLevelToolCallResult") if isinstance(cursor.get("highLevelToolCallResult"), dict) else {}
-    recusas = set()
-    for bloco in mensagem["content"]:
-        if not isinstance(bloco, dict) or bloco.get("type") != "tool-result":
+    options = message.get("providerOptions") if isinstance(message.get("providerOptions"), dict) else {}
+    cursor = options.get("cursor") if isinstance(options.get("cursor"), dict) else {}
+    high_level = (
+        cursor.get("highLevelToolCallResult") if isinstance(cursor.get("highLevelToolCallResult"), dict) else {}
+    )
+    refusals = set()
+    for block in message["content"]:
+        if not isinstance(block, dict) or block.get("type") != "tool-result":
             continue
-        erro = alto.get("isError") is True or bloco.get("isError") is True
-        texto = json.dumps([bloco.get("result", bloco.get("output")), alto.get("output"), alto.get("rawErrorMessages")],
-                           ensure_ascii=False)
-        if erro and RECUSA.search(texto):
-            recusas.add(N.impressao_da_chamada(bloco.get("toolCallId")))
-    return recusas
+        error = high_level.get("isError") is True or block.get("isError") is True
+        text = json.dumps(
+            [block.get("result", block.get("output")), high_level.get("output"), high_level.get("rawErrorMessages")],
+            ensure_ascii=False,
+        )
+        if error and REFUSAL.search(text):
+            refusals.add(N.call_fingerprint(block.get("toolCallId")))
+    return refusals
 
 
-def usuario_real(mensagem):
-    return mensagem.get("role") == "user" and not contexto_da_ferramenta(mensagem) and \
-        bool(texto_do_usuario(mensagem.get("content")))
+def real_user(message):
+    return message.get("role") == "user" and not tool_context(message) and bool(user_text(message.get("content")))
 
 
-def volume_do_sqlite(caminho, desde):
-    mensagens, ultimo, desde = linhas_sqlite(caminho, desde)
-    c = N.Contagem()
-    for _, mensagem in mensagens:
-        contar_terminal(mensagem, c)
-    return mensagens, ultimo, desde, c
+def sqlite_volume(path, since):
+    messages, last_one, since = sqlite_lines(path, since)
+    c = N.Tally()
+    for _, message in messages:
+        count_terminal(message, c)
+    return messages, last_one, since, c
 
 
-def leitura_tardia(usuarios, recomecou):
-    """Mais de 1 mensagem do usuário na parte nova: as linhas foram lidas depois do turno delas (R28). Uma leitura que
-    recomeçou do início, porque o histórico foi refeito, não é turno perdido."""
-    return N.T["motivo_leitura_tardia"] if usuarios > 1 and not recomecou else ""
+def late_read(users, restarted):
+    """More than 1 user message in the new part: the lines were read after their turn (R28). A read that started over,
+    because the history was rebuilt, is not a lost turn."""
+    return N.T["reason_late_read"] if users > 1 and not restarted else ""
 
 
-def ler_terminal(ident, posicao, estado):
-    posicao = posicao if isinstance(posicao, int) else 0
-    mensagens, ultimo, desde, c = volume_do_sqlite(ident.get("historico") or "", posicao)
-    chamadas = [pedido for _, mensagem in mensagens for pedido in pedidos_do_terminal(mensagem)]
-    recusadas = set().union(*[recusas_do_terminal(mensagem) for _, mensagem in mensagens])
-    aceitas = [[chamada, codigo] for chamada, codigo in chamadas if chamada is None or chamada not in recusadas]
-    usuarios = sum(1 for _, mensagem in mensagens if usuario_real(mensagem))
-    return {"posicao": ultimo, "linhas": len(mensagens), "caracteres": c.caracteres, "imagens": c.imagens,
-            "pedidos": [codigo for _, codigo in aceitas], "chamadas": aceitas,
-            "recusados": sorted(r for r in recusadas if r), "projeto": "", "hora_desde": desde, "hora_ate": ultimo,
-            "motivo": leitura_tardia(usuarios, desde != posicao)}
+def read_terminal(ident, position, state):
+    position = position if isinstance(position, int) else 0
+    messages, last_one, since, c = sqlite_volume(ident.get("history") or "", position)
+    calls = [request for _, message in messages for request in terminal_requests(message)]
+    refused = set().union(*[terminal_refusals(message) for _, message in messages])
+    accepted_calls = [[call, code] for call, code in calls if call is None or call not in refused]
+    users = sum(1 for _, message in messages if real_user(message))
+    return {
+        "position": last_one,
+        "lines": len(messages),
+        "characters": c.characters,
+        "images": c.images,
+        "requests": [code for _, code in accepted_calls],
+        "calls": accepted_calls,
+        "refused": sorted(r for r in refused if r),
+        "project": "",
+        "time_from": since,
+        "time_to": last_one,
+        "reason": late_read(users, since != position),
+    }
 
 
-def registros_do_terminal(ctx):
-    mensagens, _, _ = linhas_sqlite(ctx.historico, 0)
-    limite = N.limite_da_copia(ctx)
-    if limite is not None:
-        # A cópia de uma rodada para na linha que a rodada mediu (C06).
-        mensagens = [(rowid, mensagem) for rowid, mensagem in mensagens if rowid <= limite]
-    horas = ctx.estado.get("horas_lidas")
-    return horas_da_copia(ctx, [{"_id": str(rowid), "_hora": None, "_hora_lida": hora_lida(horas, rowid),
-                                 "mensagem": mensagem} for rowid, mensagem in mensagens])
+def terminal_records(ctx):
+    messages, _, _ = sqlite_lines(ctx.history, 0)
+    limit = N.copy_limit(ctx)
+    if limit is not None:
+        # A run's copy stops at the line the run measured (C06).
+        messages = [(rowid, message) for rowid, message in messages if rowid <= limit]
+    times = ctx.state.get("read_times")
+    return copy_times(
+        ctx,
+        [
+            {"_id": str(rowid), "_hora": None, "_hora_lida": read_time(times, rowid), "message": message}
+            for rowid, message in messages
+        ],
+    )
 
 
-def partes_do_grok(conteudo, tipo_de_chamada, campo_do_nome, entrada_da_chamada):
-    """Textos e linhas de ferramenta de 1 mensagem do Grok; o raciocínio (`reasoning`) fica fora."""
-    if isinstance(conteudo, str):
-        return [conteudo.strip()] if conteudo.strip() else []
-    partes = []
-    for bloco in conteudo if isinstance(conteudo, list) else []:
-        if not isinstance(bloco, dict):
+def grok_parts(content, call_type, name_field, call_input):
+    """Texts and tool lines of 1 Grok message; the reasoning (`reasoning`) stays out."""
+    if isinstance(content, str):
+        return [content.strip()] if content.strip() else []
+    parts = []
+    for block in content if isinstance(content, list) else []:
+        if not isinstance(block, dict):
             continue
-        if bloco.get("type") == "text" and isinstance(bloco.get("text"), str) and bloco["text"].strip():
-            partes.append(bloco["text"].strip())
-        elif bloco.get("type") == tipo_de_chamada:
-            partes.append(linha_de_ferramenta(bloco.get(campo_do_nome), entrada_da_chamada(bloco)))
-    return partes
+        if block.get("type") == "text" and isinstance(block.get("text"), str) and block["text"].strip():
+            parts.append(block["text"].strip())
+        elif block.get("type") == call_type:
+            parts.append(tool_line_text(block.get(name_field), call_input(block)))
+    return parts
 
 
-def mensagens_do_terminal(registros, ctx):
-    """Mensagens do SQLite: cada mensagem do usuário é 1 mensagem; as do Grok seguidas formam 1 mensagem, e os
-    resultados de ferramenta (papel `tool`) no meio não a interrompem. O raciocínio fica fora (Anexo B)."""
-    mensagens, fecha, acrescenta, sozinha = novas_mensagens()
-    for r in registros:
-        mensagem = r["mensagem"]
-        papel = mensagem.get("role")
-        if papel == "user":
-            if contexto_da_ferramenta(mensagem):
+def terminal_messages(records, ctx):
+    """SQLite messages: each user message is 1 message; consecutive Grok messages make up 1 message, and tool results
+    (`tool` role) in between do not interrupt it. The reasoning stays out."""
+    messages, closes, adds, alone = new_messages()
+    for r in records:
+        message = r["message"]
+        role = message.get("role")
+        if role == "user":
+            if tool_context(message):
                 continue
-            texto = texto_do_usuario(mensagem.get("content"))
-            if texto:
-                sozinha(N.T["autores"]["usuario"], r, texto)
-        elif papel == "assistant":
-            acrescenta(ctx.autor, r, partes_do_grok(mensagem.get("content"), "tool-call", "toolName",
-                                                    lambda b: b.get("args", b.get("input"))))
-    fecha()
-    return mensagens
+            text = user_text(message.get("content"))
+            if text:
+                alone(N.T["authors"]["user"], r, text)
+        elif role == "assistant":
+            adds(
+                ctx.author,
+                r,
+                grok_parts(message.get("content"), "tool-call", "toolName", lambda b: b.get("args", b.get("input"))),
+            )
+    closes()
+    return messages
 
 
 # ---------------------------------------------------------------------------------------------------------------------
-# Editor (S4): JSONL de `transcript_path` para o pedido, a hora e a cópia; banco da sessão para o volume (C13).
+# Editor: the `transcript_path` JSONL for the request, the time and the copy; the session database for the volume (C13).
 # ---------------------------------------------------------------------------------------------------------------------
-def banco_do_editor(conversa):
-    return str(Path.home() / ".grok" / "agent-host-daemon" / "sessions" / conversa / "session.sqlite")
+def editor_database(conversation):
+    return str(Path.home() / ".grok" / "agent-host-daemon" / "sessions" / conversation / "session.sqlite")
 
 
-def posicoes(posicao):
-    """(bytes lidos do JSONL, último rowid lido do banco ou None). Uma posição inteira é a do JSONL."""
-    if isinstance(posicao, dict):
-        jsonl, banco = posicao.get("jsonl"), posicao.get("banco")
-        return (jsonl if isinstance(jsonl, int) else 0), (banco if isinstance(banco, int) else None)
-    return (posicao if isinstance(posicao, int) else 0), None
+def positions(position):
+    """(bytes read from the JSONL, last rowid read from the database or None). A whole-number position is the JSONL's."""
+    if isinstance(position, dict):
+        jsonl, database = position.get("jsonl"), position.get("database")
+        return (jsonl if isinstance(jsonl, int) else 0), (database if isinstance(database, int) else None)
+    return (position if isinstance(position, int) else 0), None
 
 
-def formato_do_editor(registro):
-    return isinstance(registro, dict) and (("role" in registro and isinstance(registro.get("message"), dict))
-                                           or registro.get("type") == "turn_ended")
+def editor_format(record):
+    return isinstance(record, dict) and (
+        ("role" in record and isinstance(record.get("message"), dict)) or record.get("type") == "turn_ended"
+    )
 
 
-def conteudo_do_editor(registro):
-    mensagem = registro.get("message") if isinstance(registro.get("message"), dict) else {}
-    return mensagem.get("content")
+def editor_content(record):
+    message = record.get("message") if isinstance(record.get("message"), dict) else {}
+    return message.get("content")
 
 
-def contar_editor(registro, c):
-    """Volume de 1 linha do JSONL, igual a dev/aceite/volume.py (linha de S4 do Anexo B, B6, sem o banco). Um bloco de tipo
-    desconhecido conta como texto (caso de borda de R09)."""
-    if registro.get("role") not in ("user", "assistant"):
+def count_editor(record, c):
+    """Volume of 1 JSONL line, the same as dev/acceptance/volume.py without the database. A block of unknown type counts
+    as text (R09 edge case)."""
+    if record.get("role") not in ("user", "assistant"):
         return
-    conteudo = conteudo_do_editor(registro)
-    if isinstance(conteudo, str):
-        c.texto(conteudo)
-        c.imagens += imagens_de_image_files(conteudo)
+    content = editor_content(record)
+    if isinstance(content, str):
+        c.text(content)
+        c.images += images_of_image_files(content)
         return
-    for bloco in conteudo if isinstance(conteudo, list) else []:
-        if not isinstance(bloco, dict):
+    for block in content if isinstance(content, list) else []:
+        if not isinstance(block, dict):
             continue
-        if bloco.get("type") == "text":
-            texto = bloco.get("text") or ""
-            c.texto(texto)
-            c.imagens += imagens_de_image_files(texto) if isinstance(texto, str) else 0
-        elif bloco.get("type") == "tool_use":
-            c.chamada(bloco.get("name"), bloco.get("input"))
+        if block.get("type") == "text":
+            text = block.get("text") or ""
+            c.text(text)
+            c.images += images_of_image_files(text) if isinstance(text, str) else 0
+        elif block.get("type") == "tool_use":
+            c.call(block.get("name"), block.get("input"))
         else:
-            c.desconhecido(bloco)
+            c.unknown(block)
 
 
-def pedidos_do_editor(registro):
-    if registro.get("role") != "assistant" or not isinstance(conteudo_do_editor(registro), list):
+def editor_requests(record):
+    if record.get("role") != "assistant" or not isinstance(editor_content(record), list):
         return []
-    pedidos = []
-    for bloco in conteudo_do_editor(registro):
-        if isinstance(bloco, dict) and bloco.get("type") == "tool_use":
-            codigo = N.codigo_do_pedido(comando_da_entrada(bloco.get("input")))
-            if codigo is not None:
-                pedidos.append(codigo)
-    return pedidos
+    requests = []
+    for block in editor_content(record):
+        if isinstance(block, dict) and block.get("type") == "tool_use":
+            code = N.request_code(input_command(block.get("input")))
+            if code is not None:
+                requests.append(code)
+    return requests
 
 
-def ler_editor(ident, posicao, estado):
-    jsonl, banco = posicoes(posicao)
-    # A fonte do volume é escolhida na 1ª leitura da conversa e não volta: o banco, quando ele existe; senão o JSONL. Se
-    # o banco faltar em alguma leitura, o volume passa para o JSONL daí em diante. As 2 fontes não têm um ponto comum,
-    # e voltar para o banco perderia ou repetiria linhas (C13).
-    so_jsonl = isinstance(posicao, dict) and posicao.get("fonte") == "jsonl"
-    leitor = N.LeitorJsonl(ident.get("historico") or "", jsonl, estado.get("impressao"))
-    c = N.Contagem()
-    pedidos, usuarios, primeiro = [], 0, True
-    for registro in leitor.registros():
-        if primeiro and not formato_do_editor(registro):
-            raise N.FormatoNaoReconhecido()
-        primeiro = False
-        if not isinstance(registro, dict):
+def read_editor(ident, position, state):
+    jsonl, database = positions(position)
+    # The volume source is chosen on the conversation's 1st read and does not change back: the database, when it exists;
+    # otherwise the JSONL. If the database is missing on some read, the volume moves to the JSONL from then on. The 2
+    # sources share no common point, and going back to the database would lose or repeat lines (C13).
+    jsonl_only = isinstance(position, dict) and position.get("read_from") == "jsonl"
+    reader = N.JsonlReader(ident.get("history") or "", jsonl, state.get("fingerprint"))
+    c = N.Tally()
+    requests, users, first_one = [], 0, True
+    for record in reader.records():
+        if first_one and not editor_format(record):
+            raise N.UnrecognizedFormat()
+        first_one = False
+        if not isinstance(record, dict):
             continue
-        contar_editor(registro, c)
-        pedidos.extend(pedidos_do_editor(registro))
-        if registro.get("role") == "user" and texto_do_usuario(conteudo_do_editor(registro)):
-            usuarios += 1
-    if leitor.sem_json():
-        raise N.FormatoNaoReconhecido()
-    caminho = banco_do_editor(ident["conversa"])
-    ocupado = False
-    contado_ate = posicao.get("contado") if isinstance(posicao, dict) else None
-    if contado_ate is None and banco:
-        # A posição gravada até a 3.3.2 não tem `contado`: o banco já contou o que o JSONL tinha até ela.
-        contado_ate = jsonl
-    if not so_jsonl and (not os.path.isfile(caminho) or (banco is None and jsonl > 0)):
-        so_jsonl = True
-        contado = 0 if banco == 0 and contado_ate is None else contado_ate
-        if isinstance(contado, int) and not isinstance(contado, bool) and 0 <= contado < jsonl:
-            # O banco ficou travado em leituras anteriores e sumiu antes de contar: o volume do que o JSONL recebeu
-            # desde a última contagem pelo banco entra agora.
-            c = N.Contagem()
-            for registro in N.LeitorJsonl(ident.get("historico") or "", contado, fim=leitor.posicao).registros():
-                if isinstance(registro, dict):
-                    contar_editor(registro, c)
-    if so_jsonl:
-        banco = None
+        count_editor(record, c)
+        requests.extend(editor_requests(record))
+        if record.get("role") == "user" and user_text(editor_content(record)):
+            users += 1
+    if reader.without_json():
+        raise N.UnrecognizedFormat()
+    path = editor_database(ident["conversation"])
+    busy = False
+    counted_until = position.get("counted") if isinstance(position, dict) else None
+    if counted_until is None and database:
+        # A position written up to 3.3.2 has no `counted`: the database already counted what the JSONL had up to it.
+        counted_until = jsonl
+    if not jsonl_only and (not os.path.isfile(path) or (database is None and jsonl > 0)):
+        jsonl_only = True
+        counted = 0 if database == 0 and counted_until is None else counted_until
+        if isinstance(counted, int) and not isinstance(counted, bool) and 0 <= counted < jsonl:
+            # The database stayed locked on earlier reads and disappeared before counting: the volume of what the JSONL
+            # received since the database's last count goes in now.
+            c = N.Tally()
+            for record in N.JsonlReader(ident.get("history") or "", counted, end=reader.position).records():
+                if isinstance(record, dict):
+                    count_editor(record, c)
+    if jsonl_only:
+        database = None
     else:
         try:
-            _, banco, _, c = volume_do_sqlite(caminho, banco or 0)
-            contado_ate = leitor.posicao
-        except N.HistoricoOcupado:
-            # O banco serve só para o volume (C13). Travado, o volume dele fica para a verificação seguinte, que lê
-            # desde a mesma posição; o pedido e a posição do JSONL seguem, e o fato vai para o motivo.
-            ocupado = True
-            banco = banco or 0
-            c = N.Contagem()
-    posicao_nova = {"jsonl": leitor.posicao, "banco": banco}
-    if so_jsonl:
-        posicao_nova["fonte"] = "jsonl"
-    elif contado_ate is not None:
-        # Até onde o JSONL já teve o volume contado pelo banco, para a troca de fonte não perder o que veio depois.
-        posicao_nova["contado"] = contado_ate
-    return {"posicao": posicao_nova, "linhas": leitor.linhas,
-            "caracteres": c.caracteres, "imagens": c.imagens, "pedidos": pedidos, "projeto": "",
-            "hora_desde": leitor.inicio, "hora_ate": leitor.posicao, "extra": {"impressao": leitor.impressao()},
-            "motivo": N.juntar_motivos(leitura_tardia(usuarios, leitor.inicio != jsonl),
-                                       N.T["motivo_ocupado"] if ocupado else "", leitor.aviso())}
+            _, database, _, c = sqlite_volume(path, database or 0)
+            counted_until = reader.position
+        except N.HistoryBusy:
+            # The database is only used for volume (C13). When it is locked, its volume waits for the next check, which
+            # reads from the same position; the request and the JSONL position go on, and the fact goes to the reason.
+            busy = True
+            database = database or 0
+            c = N.Tally()
+    new_position = {"jsonl": reader.position, "database": database}
+    if jsonl_only:
+        new_position["read_from"] = "jsonl"
+    elif counted_until is not None:
+        # How far the JSONL already had its volume counted by the database, so switching sources does not lose what came
+        # after.
+        new_position["counted"] = counted_until
+    return {
+        "position": new_position,
+        "lines": reader.lines,
+        "characters": c.characters,
+        "images": c.images,
+        "requests": requests,
+        "project": "",
+        "time_from": reader.start,
+        "time_to": reader.position,
+        "extra": {"fingerprint": reader.fingerprint()},
+        "reason": N.join_reasons(
+            late_read(users, reader.start != jsonl), N.T["reason_busy"] if busy else "", reader.warning()
+        ),
+    }
 
 
-def registros_do_editor(ctx):
-    """1 registro por linha do JSONL, com o identificador `L<número da linha>` (C11)."""
-    leitor = N.LeitorJsonl(ctx.historico, 0, fim=N.limite_da_copia(ctx, "jsonl"))
-    horas = ctx.estado.get("horas_lidas")
-    registros, primeiro = [], True
-    for registro in leitor.registros():
-        if primeiro and not formato_do_editor(registro):
-            raise N.FormatoNaoReconhecido()
-        primeiro = False
-        if isinstance(registro, dict):
-            registros.append({"_id": f"L{leitor.linhas}", "_hora": None,
-                              "_hora_lida": hora_lida(horas, leitor.posicao), "linha": registro})
-    if leitor.sem_json():
-        raise N.FormatoNaoReconhecido()
-    return horas_da_copia(ctx, registros)
+def editor_records(ctx):
+    """1 record per JSONL line, with the id `L<line number>` (C11)."""
+    reader = N.JsonlReader(ctx.history, 0, end=N.copy_limit(ctx, "jsonl"))
+    times = ctx.state.get("read_times")
+    records, first_one = [], True
+    for record in reader.records():
+        if first_one and not editor_format(record):
+            raise N.UnrecognizedFormat()
+        first_one = False
+        if isinstance(record, dict):
+            records.append(
+                {
+                    "_id": f"L{reader.lines}",
+                    "_hora": None,
+                    "_hora_lida": read_time(times, reader.position),
+                    "line": record,
+                }
+            )
+    if reader.without_json():
+        raise N.UnrecognizedFormat()
+    return copy_times(ctx, records)
 
 
-def mensagens_do_editor(registros, ctx):
-    """Como no terminal, com a linha `turn_ended`: ela fecha a mensagem do Grok e não vira mensagem, salvo a
-    interrupção pelo usuário (`composer_abort_controller_aborted`), que vira 1 mensagem Evento (R24, caso de borda)."""
-    mensagens, fecha, acrescenta, sozinha = novas_mensagens()
-    for r in registros:
-        linha = r["linha"]
-        if linha.get("type") == "turn_ended":
-            fecha()
-            if linha.get("status") == "error" and linha.get("error") == INTERROMPIDA:
-                sozinha(N.T["autores"]["evento"], r, N.T["interrupcao"])
-        elif linha.get("role") == "user":
-            texto = texto_do_usuario(conteudo_do_editor(linha))
-            if texto:
-                sozinha(N.T["autores"]["usuario"], r, texto)
-        elif linha.get("role") == "assistant":
-            acrescenta(ctx.autor, r, partes_do_grok(conteudo_do_editor(linha), "tool_use", "name", lambda b: b.get("input")))
-    fecha()
-    return mensagens
+def editor_messages(records, ctx):
+    """As in the terminal, with the `turn_ended` line: it closes the Grok message and does not become a message, except
+    for an interruption by the user (`composer_abort_controller_aborted`), which becomes 1 Event message (R24 edge
+    case)."""
+    messages, closes, adds, alone = new_messages()
+    for r in records:
+        line = r["line"]
+        if line.get("type") == "turn_ended":
+            closes()
+            if line.get("status") == "error" and line.get("error") == INTERRUPTED:
+                alone(N.T["authors"]["event"], r, N.T["interruption"])
+        elif line.get("role") == "user":
+            text = user_text(editor_content(line))
+            if text:
+                alone(N.T["authors"]["user"], r, text)
+        elif line.get("role") == "assistant":
+            adds(ctx.author, r, grok_parts(editor_content(line), "tool_use", "name", lambda b: b.get("input")))
+    closes()
+    return messages
 
 
 # ---------------------------------------------------------------------------------------------------------------------
-# Interface do núcleo.
+# Interface used by the core.
 # ---------------------------------------------------------------------------------------------------------------------
-def ler(ident, posicao, estado):
-    return ler_editor(ident, posicao, estado) if editor(ident) else ler_terminal(ident, posicao, estado)
+def read(ident, position, state):
+    return read_editor(ident, position, state) if editor(ident) else read_terminal(ident, position, state)
 
 
-def registros_da_copia(ctx):
-    return registros_do_editor(ctx) if editor(ctx) else registros_do_terminal(ctx)
+def copy_records(ctx):
+    return editor_records(ctx) if editor(ctx) else terminal_records(ctx)
 
 
-def mensagens_da_copia(registros, ctx):
-    return mensagens_do_editor(registros, ctx) if editor(ctx) else mensagens_do_terminal(registros, ctx)
+def copy_messages_list(records, ctx):
+    return editor_messages(records, ctx) if editor(ctx) else terminal_messages(records, ctx)
 
 
 # ---------------------------------------------------------------------------------------------------------------------
-# Redator `grok -p` (Anexo D, C10, J12).
+# `grok -p` writer (C10).
 # ---------------------------------------------------------------------------------------------------------------------
-def comando_do_redator(exe, modelo, esforco, instrucao, esquema, arquivos, temporaria):
-    """A instrução e o esquema vão na entrada (Anexo D): a instrução de sistema não valeu na prova 2."""
-    argv = [exe, "-p", "-m", modelo, "--effort", esforco, "--disable-web-search", "--no-subagents",
-            "--output-format", "json", "--tools", "", "--disallowed-tools", NOMES_DO_SERVICO,
-            "--disallowed-tools", IDENTIFICADORES]
-    for regra in REGRAS_DENY:
-        argv += ["--deny", regra]
+def writer_command(exe, model, effort, instruction, schema, files, temporary):
+    """The instruction and the schema go in the input: a system instruction did not take effect in testing."""
+    argv = [
+        exe,
+        "-p",
+        "-m",
+        model,
+        "--effort",
+        effort,
+        "--disable-web-search",
+        "--no-subagents",
+        "--output-format",
+        "json",
+        "--tools",
+        "",
+        "--disallowed-tools",
+        SERVICE_NAMES,
+        "--disallowed-tools",
+        IDENTIFIERS,
+    ]
+    for rule in DENY_RULES:
+        argv += ["--deny", rule]
     return argv + ["--permission-mode", "dontAsk"]
 
 
-def ambiente_do_redator(ambiente):
-    saida = dict(ambiente)
-    for nome in VARIAVEIS_DESLIGADAS:
-        saida[nome] = "0"
-    return saida
+def writer_environment(environment):
+    output = dict(environment)
+    for name in DISABLED_VARIABLES:
+        output[name] = "0"
+    return output
 
 
-# A entrada vai ao redator como texto, e o tamanho dela e de cada trecho é o número de caracteres.
-tamanho_da_entrada = tamanho_no_texto = len
+# The input goes to the writer as text, and its size and the size of each segment is the number of characters.
+input_size = size_in_text = len
 
 
-def entrada_completa(entrada, instrucao, esquema):
-    return (f"<instrucao>{instrucao}</instrucao>\n\n<esquema>{json.dumps(esquema, ensure_ascii=False)}</esquema>\n\n"
-            f"{entrada}\n\n{N.T['responda']}")
+def full_input(hook_input, instruction, schema):
+    return (
+        f"<instruction>{instruction}</instruction>\n\n<schema>{json.dumps(schema, ensure_ascii=False)}</schema>\n\n"
+        f"{hook_input}\n\n{N.T['respond']}"
+    )
 
 
-def envelope_da_saida(saida):
-    """O envelope JSON de `--output-format json`: a última linha que é objeto JSON, senão a saída inteira."""
-    # Só a quebra de linha separa as linhas: `splitlines` também quebraria em U+2028 dentro de um texto do JSON.
-    for linha in reversed(saida.strip().split("\n")):
+def output_envelope(output):
+    """The JSON envelope of `--output-format json`: the last line that is a JSON object, otherwise the whole output."""
+    # Only a line feed separates lines: `splitlines` would also split on a U+2028 inside a JSON string.
+    for line in reversed(output.strip().split("\n")):
         try:
-            valor = json.loads(linha)
+            value = json.loads(line)
         except ValueError:
             continue
-        if isinstance(valor, dict):
-            return valor
+        if isinstance(value, dict):
+            return value
     try:
-        valor = json.loads(saida)
+        value = json.loads(output)
     except ValueError:
         return None
-    return valor if isinstance(valor, dict) else None
+    return value if isinstance(value, dict) else None
 
 
-def objeto_do_texto(texto):
-    """O objeto JSON que abre o texto da resposta. Depois dele, só espaços e chaves ou colchetes de fechamento soltos
-    (revisão de 2026-12-09); prosa antes ou outro texto depois recusam a resposta."""
-    if not isinstance(texto, str) or not texto.lstrip().startswith("{"):
+def text_object(text):
+    """The JSON object that opens the response text. After it, only whitespace and stray closing braces or brackets;
+    prose before it or other text after it refuses the response."""
+    if not isinstance(text, str) or not text.lstrip().startswith("{"):
         return None
-    inicio = len(texto) - len(texto.lstrip())
+    start = len(text) - len(text.lstrip())
     try:
-        valor, fim = json.JSONDecoder().raw_decode(texto, inicio)
+        value, end = json.JSONDecoder().raw_decode(text, start)
     except ValueError:
         return None
-    if not isinstance(valor, dict) or FIM_DO_OBJETO.fullmatch(texto, fim) is None:
+    if not isinstance(value, dict) or OBJECT_END.fullmatch(text, end) is None:
         return None
-    return valor
+    return value
 
 
-def interpretar_saida(codigo, saida, erro, arquivos, modelo):
-    """Resposta no campo `result` do envelope, o nome que o `grok -p` usa. Os modelos vêm de
-    `modelUsage`. A saída do `grok` 2.0.17 não informa as tentativas de ferramenta."""
-    envelope = envelope_da_saida(saida)
-    falhou = envelope is not None and (envelope.get("type") == "error" or envelope.get("is_error") is True)
-    if codigo != 0 or falhou:
-        detalhes = []
-        if envelope is not None and falhou:
-            detalhes += [str(envelope[c]) for c in ("message", CAMPO_DO_TEXTO) if envelope.get(c)]
-        if erro.strip():
-            detalhes.append(N.cauda(erro))
-        motivo = N.T["motivo_erro_redator"].format(codigo=codigo)
-        if detalhes:
-            motivo += ": " + N.detalhe_da_falha(" · ".join(detalhes))
-        raise N.Falha(motivo)
-    resposta = objeto_do_texto(envelope.get(CAMPO_DO_TEXTO)) if envelope is not None else None
-    if resposta is None:
-        raise N.Falha(N.T["motivo_esquema"])
-    modelos = {}
+def parse_output(code, output, error, files, model):
+    """Response in the envelope's `result` field, the name `grok -p` uses. The models come from `modelUsage`. The output
+    of `grok` 2.0.17 does not report tool attempts."""
+    envelope = output_envelope(output)
+    failed = envelope is not None and (envelope.get("type") == "error" or envelope.get("is_error") is True)
+    if code != 0 or failed:
+        details = []
+        if envelope is not None and failed:
+            details += [str(envelope[c]) for c in ("message", TEXT_FIELD) if envelope.get(c)]
+        if error.strip():
+            details.append(N.tail(error))
+        reason = N.T["reason_writer_error"].format(code=code)
+        if details:
+            reason += ": " + N.failure_detail(" · ".join(details))
+        raise N.Failure(reason)
+    response = text_object(envelope.get(TEXT_FIELD)) if envelope is not None else None
+    if response is None:
+        raise N.Failure(N.T["reason_schema"])
+    models = {}
     uso = envelope.get("modelUsage")
-    for nome, valor in (uso.items() if isinstance(uso, dict) else []):
-        tokens = valor.get("outputTokens") if isinstance(valor, dict) else None
+    for name, value in uso.items() if isinstance(uso, dict) else []:
+        tokens = value.get("outputTokens") if isinstance(value, dict) else None
         try:
-            modelos[nome] = int(tokens)
+            models[name] = int(tokens)
         except (TypeError, ValueError):
-            modelos[nome] = None
-    return resposta, modelos or {modelo: N.T["nao_informado"]}, ""
+            models[name] = None
+    return response, models or {model: N.T["not_reported"]}, ""

@@ -1,0 +1,18 @@
+{
+  "nothing_relevant": false,
+  "summary": "Cor azul escolhida para o painel",
+  "simplified_conversation": "**Assunto: cor azul no painel.**\n\nO usuário decidiu usar azul. (M15-4e5f6a7b)",
+  "new_items": [{"ref": "N1", "kind": "D", "text": "Usar azul no painel.", "source": ["M15-4e5f6a7b"], "status": "vigente", "recommendation": "", "depends_on": ""}],
+  "changes": [],
+  "handoff": {
+    "goal": "Aplicar azul no painel. (M15-4e5f6a7b)",
+    "topics_and_state": "A cor foi escolhida. (M15-4e5f6a7b)",
+    "next_step": "Aplicar a escolha N1. (M15-4e5f6a7b)",
+    "decisions_and_authorizations": "N1 registra azul. (M15-4e5f6a7b)",
+    "constraints": "Seguir a escolha registrada. (M15-4e5f6a7b)",
+    "findings": "O usuário escolheu azul. (M15-4e5f6a7b)",
+    "pending_items": "Nenhuma nova pendência. (M15-4e5f6a7b)",
+    "gaps": "A aplicação ainda não foi verificada. (M15-4e5f6a7b)",
+    "how_to_resume": "Ler N1. (M15-4e5f6a7b)"
+  }
+}

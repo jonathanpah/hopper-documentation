@@ -1,0 +1,18 @@
+{
+ "nothing_relevant": false,
+ "summary": "Referência inexistente",
+ "simplified_conversation": "**Assunto: referência inválida.**\n\nO pedido aparece em uma mensagem inexistente. (M999-4e5f6a7b)",
+ "new_items": [],
+ "changes": [],
+ "handoff": {
+  "goal": "Registrar o pedido. (M1-4e5f6a7b)",
+  "topics_and_state": "Sem mudança. (M1-4e5f6a7b)",
+  "next_step": "Aguardar. (M1-4e5f6a7b)",
+  "decisions_and_authorizations": "Sem decisão. (M1-4e5f6a7b)",
+  "constraints": "Sem restrição. (M1-4e5f6a7b)",
+  "findings": "Sem descoberta. (M1-4e5f6a7b)",
+  "pending_items": "Sem pendência. (M1-4e5f6a7b)",
+  "gaps": "Sem lacuna. (M1-4e5f6a7b)",
+  "how_to_resume": "Ler o registro. (M1-4e5f6a7b)"
+ }
+}
