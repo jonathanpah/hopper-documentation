@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""hopper-documentation 3.4.0.
+"""hopper-documentation 3.5.0.
 
 Documents Claude Code, Codex, Grok Build (terminal and editor) and Antigravity conversations in 7 Markdown documents
 in the project's docs-by-hopper-documentation folder: index, full conversation, simplified conversation, decisions,
-implemented functions, pending items and handoff. This file is the shared core (C01). Each tool has an adapter next to
+completed work, pending items and handoff. This file is the shared core (C01). Each tool has an adapter next to
 it (claude_code.py, codex.py, grok_build.py and antigravity.py) that reads its history and calls the vendor's writer.
 Uses only the standard library of Python 3.9 or newer."""
 
@@ -41,7 +41,7 @@ from pathlib import Path  # noqa: E402
 # When run as a program, the module is called __main__.
 sys.modules.setdefault("hopper_documentation", sys.modules[__name__])
 
-VERSION = "3.4.0"
+VERSION = "3.5.0"
 DOC_FOLDER = "docs-by-hopper-documentation"
 DEFAULT_LIMIT = 150000
 TOKENS_PER_IMAGE = 5000
@@ -151,7 +151,10 @@ RE_CONVERSATION = re.compile(r"[A-Za-z0-9._:-]{1,200}")
 # Document ids: M<n>-<code> for messages and D, F or PD<n>-<code> for items.
 CODE = r"[A-Za-z0-9-]+"
 MESSAGE = rf"M\d+-{CODE}"
-SOURCE = rf"{MESSAGE}(?: a {MESSAGE})?"
+# A message range is `M3-e4bad083 to M7-e4bad083` in English documents and `M3-e4bad083 a M7-e4bad083` in Portuguese
+# ones. Up to 3.4.0, English documents also used " a ", so every reader accepts both words.
+RANGE_WORD = r"(?:a|to)"
+SOURCE = rf"{MESSAGE}(?: {RANGE_WORD} {MESSAGE})?"
 ITEM = rf"(?:D|F|PD)\d+-{CODE}"
 
 # Results in the check log (checks.jsonl). Fixed English text, whatever the document language.
@@ -187,6 +190,8 @@ TEXTS = {
         "source": "Origem",
         "status": "Situação",
         "range": "Intervalo da rodada",
+        "range_word": "a",
+        "records_keyword": "registros",
         "recommendation": "Recomendação",
         "depends_on": "Depende de",
         "last_covered": "Última mensagem coberta",
@@ -388,7 +393,7 @@ TEXTS = {
         "d2": "2-full-conversation.md",
         "d3": "3-simplified-conversation.md",
         "d4": "4-decisions.md",
-        "d5": "5-functions.md",
+        "d5": "5-completed-work.md",
         "d6": "6-pending.md",
         "d7": "7-handoff.md",
         "rules": "writing-rules.md",
@@ -397,7 +402,7 @@ TEXTS = {
         "title_d2": "Full conversation",
         "title_d3": "Simplified conversation",
         "title_d4": "Decisions",
-        "title_d5": "Implemented functions",
+        "title_d5": "Completed work",
         "title_d6": "Pending items",
         "title_d7": "Handoff",
         "conversation": "Conversation",
@@ -408,6 +413,8 @@ TEXTS = {
         "source": "Source",
         "status": "Status",
         "range": "Run range",
+        "range_word": "to",
+        "records_keyword": "records",
         "recommendation": "Recommendation",
         "depends_on": "Depends on",
         "last_covered": "Last covered message",
@@ -428,7 +435,7 @@ TEXTS = {
             "The handoff of the conversation you are going to continue (document 7). Without an indication, the one "
             "of the most recent conversation.",
             "The other documents are for reference, when you need a detail. They are the pending items "
-            "([{d6}]({d6})), the decisions ([{d4}]({d4})), the implemented functions ([{d5}]({d5})), the "
+            "([{d6}]({d6})), the decisions ([{d4}]({d4})), the completed work ([{d5}]({d5})), the "
             "simplified conversation (document 3) and the full conversation (document 2).",
         ],
         "columns": ["Conversation", "Tool", "Start", "Last message", "Last run", "Result", "Subject"],
@@ -558,7 +565,7 @@ TEXTS = {
         "reason_paragraph_source": (
             "paragraph of simplified_conversation without only source messages in parentheses at the end: {start}"
         ),
-        "rule_source": 'the source of a new item or a change is a message between {start} and {end}, a range written as "{start} a {end}", or an existing item',
+        "rule_source": 'the source of a new item or a change is a message between {start} and {end}, a range written as "{start} to {end}", or an existing item',
         "reason_source_without_message": "item {ref} has no message from the new segment in its source",
         "retry": "Problems in the previous response: {problems}.",
         "reason_write": "the project folder does not accept writes",
@@ -622,6 +629,9 @@ def folder_language(doc_folder, config):
         for language, texts in TEXTS.items():
             if (Path(doc_folder) / texts[key]).exists():
                 return language
+            if key == "d5" and language in LEGACY_DOCUMENT_5:
+                if (Path(doc_folder) / LEGACY_DOCUMENT_5[language][0]).exists():
+                    return language
     return config["language"]
 
 
@@ -2315,7 +2325,9 @@ class Document2:
     changed to LF, for reading the headers."""
 
     HEADER = re.compile(rf"^## (M(\d+)-({CODE})) · (.+?) · (.+)$")
-    RECORDS = re.compile(r"^<!-- registros: (\S+) (\S+) -->$")
+    # The records comment is `<!-- records: ... -->` in English documents and `<!-- registros: ... -->` in Portuguese
+    # ones. Up to 3.4.0 both languages used `registros`, and document 2 is never rewritten, so both keywords count.
+    RECORDS = re.compile(r"^<!-- (?:registros|records): (\S+) (\S+) -->$")
 
     def __init__(self, path):
         self.path = Path(path)
@@ -2364,14 +2376,14 @@ class Document2:
 # A text line that imitates the records comment gets 1 space at the start. This way, a header quoted in the conversation
 # does not pass for a message or move the anchor (C11). The space does not show in Markdown, and removing 1 space gives
 # the text back.
-RECORDS_LINE = re.compile(r"(?m)^(?=<!-- registros: )")
+RECORDS_LINE = re.compile(r"(?m)^(?=<!-- (?:registros|records): )")
 
 
 def message_block(n, code, message):
     moment = local_time(message["time"])
     return (
         f"## M{n}-{code} · {short_time(moment)} · {message['author']}\n"
-        f"<!-- registros: {message.get('first') or '?'} {message.get('last') or '?'} -->\n\n"
+        f"<!-- {T['records_keyword']}: {message.get('first') or '?'} {message.get('last') or '?'} -->\n\n"
         f"{RECORDS_LINE.sub(' ', message['text'].replace(chr(13) + chr(10), chr(10)).replace(chr(13), chr(10)))}\n"
     )
 
@@ -2384,17 +2396,47 @@ def append_block(text, block):
     return text + "\n\n" + block
 
 
+# Up to 3.4.0, document 5 of an English folder was `5-functions.md`, with the title "Implemented functions". Readers
+# use the old file while it is the only one, and the next write renames it in place (C36).
+LEGACY_DOCUMENT_5 = {"en": ("5-functions.md", "Implemented functions")}
+
+
+def document_5(doc_folder):
+    path = Path(doc_folder) / T["d5"]
+    legacy = LEGACY_DOCUMENT_5.get(current_language())
+    if legacy and not os.path.lexists(str(path)) and os.path.lexists(str(Path(doc_folder) / legacy[0])):
+        return Path(doc_folder) / legacy[0]
+    return path
+
+
 def folder_documents(doc_folder):
-    return {"D": Path(doc_folder) / T["d4"], "F": Path(doc_folder) / T["d5"], "PD": Path(doc_folder) / T["d6"]}
+    return {"D": Path(doc_folder) / T["d4"], "F": document_5(doc_folder), "PD": Path(doc_folder) / T["d6"]}
 
 
 def titles():
     return {"D": T["title_d4"], "F": T["title_d5"], "PD": T["title_d6"]}
 
 
+def upgrade_document_5(doc_folder):
+    """Renames the old document 5 of an English folder and gives it the current title. A link is not renamed, and a
+    folder where the rename fails keeps using the old file."""
+    legacy = LEGACY_DOCUMENT_5.get(current_language())
+    old, new = (Path(doc_folder) / legacy[0], Path(doc_folder) / T["d5"]) if legacy else (None, None)
+    if not legacy or os.path.lexists(str(new)) or old.is_symlink() or not old.is_file():
+        return
+    try:
+        os.rename(str(old), str(new))
+    except OSError:
+        return
+    text = read(new)
+    if text.split("\n", 1)[0] == f"# {legacy[1]}":
+        write_atomic(new, f"# {T['title_d5']}" + text[len(legacy[1]) + 2 :])
+
+
 def ensure_shared_documents(doc_folder):
     Path(doc_folder).mkdir(exist_ok=True)
     (Path(doc_folder) / T["conversations"]).mkdir(exist_ok=True)
+    upgrade_document_5(doc_folder)
     for kind, path in folder_documents(doc_folder).items():
         if not path.exists():
             write_atomic(path, f"# {titles()[kind]}\n")
@@ -2507,22 +2549,23 @@ def copy_messages(ctx):
 # ---------------------------------------------------------------------------------------------------------------------
 # Documents 3 to 7 (R29 to R44).
 # ---------------------------------------------------------------------------------------------------------------------
-RE_BLOCK = re.compile(rf"^## M(\d+)-({CODE}) a M(\d+)-({CODE})$", re.M)
+RE_BLOCK = re.compile(rf"^## M(\d+)-({CODE}) {RANGE_WORD} M(\d+)-({CODE})$", re.M)
 RE_REF = re.compile(r"(?<![A-Za-z0-9-])N(\d+)(?![A-Za-z0-9-])")
 RE_ID_ITEM = re.compile(rf"^(D|F|PD)(\d+)-({CODE})$")
-RE_RANGE = re.compile(rf"^M(\d+)-({CODE}) a M(\d+)-({CODE})$")
+RE_RANGE = re.compile(rf"^M(\d+)-({CODE}) {RANGE_WORD} M(\d+)-({CODE})$")
 # End of a document 3 paragraph (F3): only source messages, separated by commas, in parentheses.
 RE_FINAL_SOURCE = re.compile(rf"\(({SOURCE}(?:, {SOURCE})*)\)$")
 RE_MESSAGE_SOURCE = re.compile(SOURCE)
 RE_ITEM_SOURCE = re.compile(rf"(?:{ITEM}|N\d+)")
 RE_FINAL_PAREN = re.compile(r"\(([^()]*)\)$")
-# A message range written in English, like `M3-e4bad083 to M7-e4bad083`; the documents' Portuguese form uses " a ".
-RE_SPAN_EN = re.compile(rf"\b({MESSAGE}) to ({MESSAGE})\b")
+# A message range with either word, which the writer may use in either language.
+RE_SPAN = re.compile(rf"\b({MESSAGE}) {RANGE_WORD} ({MESSAGE})\b")
 RE_REFERENCE = re.compile(rf"\b(?:M|D|F|PD)\d+-{CODE}\b")
 
 
-def range_of(code, a, b):
-    return f"M{a}-{code} a M{b}-{code}"
+def range_of(code, a, b, word=None):
+    """The range in the documents' language, or with `word` ("a" or "to")."""
+    return f"M{a}-{code} {word or T['range_word']} M{b}-{code}"
 
 
 def item_blocks(text):
@@ -2654,12 +2697,14 @@ def final_sources_only_messages(text):
 
 
 def canonical_span(source):
-    return RE_SPAN_EN.sub(r"\1 a \2", source)
+    """A range written with the other language's word gets the documents' word."""
+    return RE_SPAN.sub(lambda m: f"{m.group(1)} {T['range_word']} {m.group(2)}", source)
 
 
 def normalize_response(response):
     """Copy of the response with the fixes that do not need another call: the source list at the end of document 3
-    paragraphs, a message range written with "to" and empty pending-item fields on items that are not pending items."""
+    paragraphs, a message range written with the other language's word and empty pending-item fields on items that
+    are not pending items."""
     import copy
 
     response = copy.deepcopy(response)
@@ -2799,8 +2844,8 @@ def message_times(doc_folder):
 
 
 def lists_for_writer(doc_folder, code, cap, measure, times):
-    """The input's `decisions`, `functions` and `pending_items` blocks: this conversation's current decisions and
-    completed features with text only, and open pending items without status and range. When they do not fit in the
+    """The input's `decisions`, `completed_work` and `pending_items` blocks: this conversation's current decisions and
+    completed work with text only, and open pending items without status and range. When they do not fit in the
     cap, the queue puts first the items moved in this conversation and then the most recently moved ones, skips an
     item that does not fit and notes that the list is partial. The last movement is the time of the most recent
     message cited in the item's source or status."""
@@ -2849,7 +2894,7 @@ def skill_file(name):
 # Block marker of the writer input inside a piece of content. Its "<" becomes "&lt;", so a message or a document neither
 # closes the block it is in nor opens another one.
 INPUT_MARKER = re.compile(
-    r"(?i)<(?=\s*/?\s*(?:writing_rules|templates|decisions|functions|pending_items|previous_handoff"
+    r"(?i)<(?=\s*/?\s*(?:writing_rules|templates|decisions|completed_work|pending_items|previous_handoff"
     r"|new_segment|instruction|schema)\s*>)"
 )
 
@@ -2866,7 +2911,7 @@ def writer_input(ctx, folder, message_range, lists, excerpt):
         f"<writing_rules>\n{skill_file(T['rules'])}\n</writing_rules>\n"
         f"<templates>\n{skill_file(T['templates'])}\n</templates>\n"
         f"{warning}<decisions>\n{fence(items['D'])}\n</decisions>\n"
-        f"<functions>\n{fence(items['F'])}\n</functions>\n"
+        f"<completed_work>\n{fence(items['F'])}\n</completed_work>\n"
         f"<pending_items>\n{fence(items['PD'])}\n</pending_items>\n"
         f"<previous_handoff>\n{fence(read(folder / T['d7']).strip())}\n</previous_handoff>\n"
         f"<new_segment>\n{fence(excerpt.strip())}\n</new_segment>\n{T['task']}\n"
@@ -2937,7 +2982,7 @@ def document_3_block(response, code, a, b):
 def write_document_3(folder, code, response, a, b, mapping):
     path = folder / T["d3"]
     text = read(path) or f"# {T['title_d3']} · {code}\n\n"
-    if f"## {range_of(code, a, b)}\n" in text:
+    if any(f"## {range_of(code, a, b, word)}\n" in text for word in ("a", "to")):
         return
     if not text.endswith("\n\n"):
         text += "\n" if text.endswith("\n") else "\n\n"
@@ -4192,9 +4237,10 @@ def coverage_without_news(folder, code, n, last):
             body
             == " ".join(
                 f"{TEXTS[i]['subject']}{TEXTS[i]['no_content_subject']}.** "
-                f"{TEXTS[i]['no_content']} ({range_of(code, a, b)})".split()
+                f"{TEXTS[i]['no_content']} ({range_of(code, a, b, word)})".split()
             )
             for i in TEXTS
+            for word in ("a", "to")
         )
         if block.group(2) != code or block.group(4) != code or a != n + 1 or not a <= b <= last or not neutral_one:
             break

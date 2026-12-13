@@ -10,7 +10,7 @@
 
 ## Goal
 
-Create the file nota.txt and define the chart. (M1-3f9c2a71 a M3-3f9c2a71)
+Create the file nota.txt and define the chart. (M1-3f9c2a71 to M3-3f9c2a71)
 
 ## Topics and current state
 
@@ -26,11 +26,11 @@ D1-3f9c2a71 is in force. (M1-3f9c2a71)
 
 ## Constraints in force
 
-No constraint recorded. (M1-3f9c2a71 a M3-3f9c2a71)
+No constraint recorded. (M1-3f9c2a71 to M3-3f9c2a71)
 
 ## Findings and discarded approaches
 
-No discarded approach. (M1-3f9c2a71 a M3-3f9c2a71)
+No discarded approach. (M1-3f9c2a71 to M3-3f9c2a71)
 
 ## Pending items and commitments
 
@@ -38,7 +38,7 @@ PD1-3f9c2a71 is closed. (M3-3f9c2a71)
 
 ## Gaps
 
-No gap recorded. (M1-3f9c2a71 a M3-3f9c2a71)
+No gap recorded. (M1-3f9c2a71 to M3-3f9c2a71)
 
 ## How to resume
 

@@ -29,7 +29,7 @@ from support import (
 SKILL_SECTIONS = ["What the skill produces", "How the skill runs"]
 SKILL_DESCRIPTION = (
     "Documents the current conversation in 7 documents (index, full conversation, simplified conversation, "
-    "decisions, implemented functions, pending items and handoff) in the project's docs-by-hopper-documentation "
+    "decisions, completed work, pending items and handoff) in the project's docs-by-hopper-documentation "
     "folder, and shows where earlier work stopped. The plugin already copies every conversation and writes the "
     "other documents by itself when the conversation grows or stops, so use this skill only when the user "
     "explicitly asks, in any language, to document or record this conversation or session, save progress, write a"
@@ -226,6 +226,24 @@ class Structure(AcceptanceCase):
             "R04: subject from the last block of document 3",
         )
         self.assertEqual([x.strip() for x in lines[c.code].strip("|").split("|")][1], c.tool, "R04")
+        if LANGUAGE == "en":
+            self.english_folder_of_3_4_0(c, d2_before.decode("utf-8"), new_one)
+
+    def english_folder_of_3_4_0(self, c, d2_before, d2_new):
+        """C36: up to 3.4.0, English folders named document 5 `5-functions.md`, wrote ranges with "a" and the records
+        comment with `registros`, as this case does. The run renames document 5 and gives it the current title,
+        keeps the old content and writes the new content in the current form."""
+        old = self.sandbox.doc / "5-functions.md"
+        self.assertFalse(old.exists(), "C36: 5-functions.md was not renamed")
+        d5 = reads(self.sandbox.d(5))
+        self.assertTrue(d5.startswith("# %s\n" % TEXT["title_d5"]), "C36: title of document 5")
+        self.assertIn("### F1-%s\n" % c.code, d5, "C36: items of the old document 5")
+        self.assertIn("\n<!-- registros: ", d2_before, "C36: the case must start with the old keyword")
+        self.assertNotIn("<!-- registros: ", d2_new, "C36: new messages use the current keyword")
+        d3 = reads(c.d(3))
+        self.assertIn("\n## M1-%s a M6-%s\n" % (c.code, c.code), d3, "C36: the old block stays")
+        self.assertIn("\n## M7-%s to M7-%s\n" % (c.code, c.code), d3, "C36: the new block uses to")
+        self.assertIn("- %s: %s to %s\n" % (TEXT["range"], c.M(7), c.M(7)), reads(self.sandbox.d(4)), "C36: run range")
 
     def test_R04_codex_conversation_documented_by_version_2(self):
         """Edge case: a Codex conversation already documented in docs-by-hopper-documentation-openai/ gets a new folder
@@ -322,7 +340,7 @@ class Package(unittest.TestCase):
                 manifests[name] = json_of(base / name / "plugin.json")
             for name, m in manifests.items():
                 self.assertEqual(m.get("name"), "hopper-documentation", "R50: " + package + "/" + name)
-                self.assertEqual(m.get("version"), "3.4.0", "R50: " + package + "/" + name)
+                self.assertEqual(m.get("version"), "3.5.0", "R50: " + package + "/" + name)
             self.assertEqual(manifests[".claude-plugin"].get("hooks"), "./hooks/claude-code.json", "R50")
             self.assertNotIn(
                 "hooks",

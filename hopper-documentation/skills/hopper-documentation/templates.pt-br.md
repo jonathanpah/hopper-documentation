@@ -2,7 +2,7 @@
 
 O programa grava os cabeçalhos, os títulos dos blocos e os identificadores finais. Você escreve o conteúdo. Use `N1`, `N2`… para os itens novos em qualquer campo; o programa troca essas referências pelos identificadores finais.
 
-A mensagem traz só o que você precisa ver dos documentos 4, 5 e 6. No bloco `decisions` vêm só as decisões vigentes, com o texto inteiro e sem os dados de controle. No bloco `functions` vêm só as funções implementadas desta conversa. No bloco `pending_items` vêm só as pendências abertas, sem a situação e o intervalo. Em uma pasta grande, as listas podem vir parciais, com os itens movidos por último, e uma linha antes do bloco `decisions` avisa. Os itens que não aparecem continuam valendo nos documentos e podem ser citados pelo identificador.
+A mensagem traz só o que você precisa ver dos documentos 4, 5 e 6. No bloco `decisions` vêm só as decisões vigentes, com o texto inteiro e sem os dados de controle. No bloco `completed_work` vêm só as funções implementadas desta conversa. No bloco `pending_items` vêm só as pendências abertas, sem a situação e o intervalo. Em uma pasta grande, as listas podem vir parciais, com os itens movidos por último, e uma linha antes do bloco `decisions` avisa. Os itens que não aparecem continuam valendo nos documentos e podem ser citados pelo identificador.
 
 Cite só mensagens do trecho novo ou anteriores a ele e itens existentes na pasta. Use `N1`, `N2`… para itens novos desta resposta. Para falar do que vem depois do trecho novo, escreva sem identificador.
 
