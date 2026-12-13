@@ -2,6 +2,22 @@
 
 Notable changes to this project. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The full notes of every release up to 3.3.7 are in [dev/HISTORY.md](dev/HISTORY.md).
 
+## [3.5.0] - 2026-12-13
+
+English documents now read as English. Portuguese documents do not change.
+
+### Changed
+
+- English ranges use "to", as in `M3-e4bad083 to M7-e4bad083`, instead of the Portuguese "a".
+- The records comment in English document 2 is `<!-- records: … -->` instead of `<!-- registros: … -->`.
+- English document 5 is now `5-completed-work.md`, titled "Completed work", instead of `5-functions.md` ("Implemented functions"). Item IDs keep the `F` prefix.
+- The writer input block for document 5 is `<completed_work>`.
+
+### Upgrade notes
+
+- On its next write, an English documentation folder renames `5-functions.md` to `5-completed-work.md` and updates its title. Text already written keeps the old forms, and the program reads both, so a folder from 3.4.0 or older keeps working. Update any link of your own that points to `5-functions.md`.
+- Update each tool as described in [Upgrading](README.md#upgrading).
+
 ## [3.4.0] - 2026-12-13
 
 The project now uses English throughout: commands, options, configuration keys, data folder, logs, specification and tests. Documents are still available in Portuguese with `"language": "pt-br"`. Documentation runs work as before. The names listed below changed, and an installation set up with 3.3.7 keeps working without changes.
@@ -85,6 +101,7 @@ Versions 2.x were released from [hopper-documentation-anth](https://github.com/j
 
 First release: handoffs in `docs-by-hopper-documentation/`, from the `PreCompact` hook shared by Claude Code and Codex.
 
+[3.5.0]: https://github.com/jonathanpah/hopper-documentation/compare/v3.4.0...v3.5.0
 [3.4.0]: https://github.com/jonathanpah/hopper-documentation/compare/v3.3.7...v3.4.0
 [3.3.7]: https://github.com/jonathanpah/hopper-documentation/compare/v3.2.0...v3.3.7
 [3.2.0]: https://github.com/jonathanpah/hopper-documentation/compare/v3.1.0...v3.2.0

@@ -81,12 +81,12 @@ As falhas ficam registradas no documento 1 e na pasta de dados. Quando não dá 
 
 ## Instalação
 
-Clone uma versão dentro de `~/.local/share/hopper-documentation/` e aponte o link `current` para ela. Mantenha exatamente esse local, porque o gatilho do Codex roda o programa por `~/.local/share/hopper-documentation/current`. O exemplo instala a `v3.4.0`.
+Clone uma versão dentro de `~/.local/share/hopper-documentation/` e aponte o link `current` para ela. Mantenha exatamente esse local, porque o gatilho do Codex roda o programa por `~/.local/share/hopper-documentation/current`. O exemplo instala a `v3.5.0`.
 
 ```sh
 BASE="$HOME/.local/share/hopper-documentation"
-DEST="$BASE/v3.4.0"
-git -c advice.detachedHead=false clone -q --depth 1 --branch v3.4.0 \
+DEST="$BASE/v3.5.0"
+git -c advice.detachedHead=false clone -q --depth 1 --branch v3.5.0 \
   https://github.com/jonathanpah/hopper-documentation.git "$DEST"
 ln -sfn "$DEST" "$BASE/current"
 PACKAGE="$BASE/current/hopper-documentation"
@@ -121,6 +121,8 @@ O comando mostra a pasta de dados, o idioma, o limite, os executáveis e os reda
    - Antigravity: rode de novo os 2 comandos de instalação. O `install` substitui a instalação anterior.
 
 **A partir da 3.3.7 ou mais antiga.** Essas versões usavam o link `atual`. Aponte esse link também para a versão nova (`ln -sfn "$DEST" "$BASE/atual"`). O gatilho do Codex que você já aprovou passa por ele e continua funcionando sem nova aprovação. Se preferir tirar o `atual`, rode o `codex-hook` 1 vez e aprove o gatilho em `/hooks` pela última vez. A partir da 3.3.6 ou mais antiga, rode o `codex-hook` e aprove o gatilho 1 vez de qualquer jeito. A pasta de dados e o `config.json` são atualizados no lugar, e os nomes antigos de comandos e opções continuam funcionando.
+
+**Pastas em inglês da 3.4.0 ou mais antiga.** Na próxima gravação, o programa renomeia o documento 5 de `5-functions.md` para `5-completed-work.md`, e o texto novo escreve os intervalos com `to` e o comentário de registros com `records`. O texto já gravado mantém as formas antigas, e o programa lê as 2. Pastas em português não mudam. Atualize os seus próprios links para `5-functions.md`.
 
 ### Remoção
 

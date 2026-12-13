@@ -120,7 +120,7 @@ TEXTS = {
         "d2": "2-full-conversation.md",
         "d3": "3-simplified-conversation.md",
         "d4": "4-decisions.md",
-        "d5": "5-functions.md",
+        "d5": "5-completed-work.md",
         "d6": "6-pending.md",
         "d7": "7-handoff.md",
         "title_d2": "# Full conversation · ",
@@ -196,35 +196,38 @@ TEXTS = {
 }
 NOT_APPLICABLE = "not applicable"
 RE_MESSAGE = re.compile(r"^## (M(\d+)-([A-Za-z0-9-]+)) · (\d{4}-\d{2}-\d{2} \d{2}:\d{2} [+-]\d{2}:\d{2}) · (.+)$")
-RE_BLOCK = re.compile(r"^## M(\d+)-([A-Za-z0-9-]+) a M(\d+)-([A-Za-z0-9-]+)$")
+# Ranges use "to" in English documents and "a" in Portuguese ones; English documents of 3.4.0 and older used "a", and
+# their content stays, so both words are accepted. The same goes for the keyword of the records comment.
+WORD = r"(?:a|to)"
+RE_BLOCK = re.compile(rf"^## M(\d+)-([A-Za-z0-9-]+) {WORD} M(\d+)-([A-Za-z0-9-]+)$")
 RE_FINAL_SOURCE = re.compile(
-    r"\((M\d+-[A-Za-z0-9-]+(?: a M\d+-[A-Za-z0-9-]+)?(?:, M\d+-[A-Za-z0-9-]+(?: a M\d+-[A-Za-z0-9-]+)?)*)\)$"
+    rf"\((M\d+-[A-Za-z0-9-]+(?: {WORD} M\d+-[A-Za-z0-9-]+)?(?:, M\d+-[A-Za-z0-9-]+(?: {WORD} M\d+-[A-Za-z0-9-]+)?)*)\)$"
 )
 RE_MESSAGE_ID = re.compile(r"\bM(\d+)-([A-Za-z0-9]+(?:-[A-Za-z0-9]+)*)\b")
 RE_ID_ITEM = re.compile(r"\b((?:D|F|PD)\d+-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*)\b")
 RE_ITEM = re.compile(r"^### ((?:D|F|PD)(\d+)-([A-Za-z0-9-]+))$")
-RE_RECORDS = re.compile(r"^<!-- registros: (\S+) (\S+) -->$")
+RE_RECORDS = re.compile(r"^<!-- (?:registros|records): (\S+) (\S+) -->$")
 MESSAGE_ID = r"M\d+-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*"
 ID_ITEM = r"(?:D|F|PD)\d+-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*"
-RE_MESSAGE_SOURCE = re.compile(rf"{MESSAGE_ID}(?: a {MESSAGE_ID})?")
+RE_MESSAGE_SOURCE = re.compile(rf"{MESSAGE_ID}(?: {WORD} {MESSAGE_ID})?")
 RE_ITEM_SOURCE = re.compile(ID_ITEM)
 
 
-RE_SPAN = re.compile(r"M(\d+)-([A-Za-z0-9]+(?:-[A-Za-z0-9]+)*) a M(\d+)-([A-Za-z0-9]+(?:-[A-Za-z0-9]+)*)")
+RE_SPAN = re.compile(rf"M(\d+)-([A-Za-z0-9]+(?:-[A-Za-z0-9]+)*) {WORD} M(\d+)-([A-Za-z0-9]+(?:-[A-Za-z0-9]+)*)")
 
 
 def valid_span(text):
-    """Range `M<a>-<code> a M<b>-<code>`, with the same code at both ends and a <= b (R35, R40)."""
+    """Range `M<a>-<code> to M<b>-<code>` (or with "a"), with the same code at both ends and a <= b (R35, R40)."""
     m = RE_SPAN.fullmatch(text)
     return bool(m) and m.group(2) == m.group(4) and int(m.group(1)) <= int(m.group(3))
 
 
 def valid_source(text, own_one=None):
-    """R35: the source is a comma-separated list of messages, `M<a> a M<b>` ranges in order and with the same code, and
+    """R35: the source is a comma-separated list of messages, `M<a> to M<b>` ranges in order and with the same code, and
     items, with at least 1 message and without the item itself."""
     parts = [p.strip() for p in text.split(",")]
     for part in parts:
-        if " a " in part:
+        if " a " in part or " to " in part:
             if not valid_span(part):
                 return False
         elif not (RE_MESSAGE_SOURCE.fullmatch(part) or RE_ITEM_SOURCE.fullmatch(part)):
@@ -467,7 +470,7 @@ class Verification:
                 if message_range and not valid_span(message_range):
                     self.failure(
                         "F4",
-                        f"{item['id']} with a range outside the M<a> a M<b> form of the same code: {message_range}",
+                        f"{item['id']} with a range outside the M<a> to M<b> form of the same code: {message_range}",
                     )
         for name in ("d4", "d5", "d6"):
             for item in self.items(name):

@@ -1,6 +1,6 @@
 # Simplified conversation · 3f9c2a71
 
-## M1-3f9c2a71 a M3-3f9c2a71
+## M1-3f9c2a71 to M3-3f9c2a71
 
 **Subject: file nota.txt and chart format.**
 

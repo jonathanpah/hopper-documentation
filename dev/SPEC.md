@@ -1,9 +1,9 @@
 # hopper-documentation specification
 
-This document is the source of truth for what the plugin does and how each behavior is tested. It covers version 3.4.0.
+This document is the source of truth for what the plugin does and how each behavior is tested. It covers version 3.5.0.
 
 - **Requirements** have IDs `R01` to `R63`. Each one names how it is verified (section 3). Most have acceptance tests, named after the requirement or decision they check, as in `test_R20_appends_only_new_messages`, so a CI failure points to it. The others are verified by the checker, the trigger evals, CI or the manual scenario.
-- **Design decisions** have IDs `C01` to `C35`. Code comments cite them where the reason for a choice is not obvious.
+- **Design decisions** have IDs `C01` to `C36`. Code comments cite them where the reason for a choice is not obvious.
 - **Checker checks** have IDs `F1` to `F10` (section 10.3).
 - Gaps in a numbering are IDs that were retired. IDs are never reused.
 
@@ -19,7 +19,7 @@ The plugin documents a conversation in 3 situations.
 2. When the user asks for it, through the skill.
 3. When a conversation has been idle for 30 minutes with volume still pending.
 
-The full conversation is copied without AI. Only the summaries, decisions, functions, pending items and handoff come from a model.
+The full conversation is copied without AI. Only the summaries, decisions, completed work, pending items and handoff come from a model.
 
 ## 2. Terms
 
@@ -61,7 +61,7 @@ The full conversation is copied without AI. Only the summaries, decisions, funct
 | 2 | `2-full-conversation.md` | `2-conversa-integral.md` | Conversation folder | Copier |
 | 3 | `3-simplified-conversation.md` | `3-conversa-simplificada.md` | Conversation folder | Writer |
 | 4 | `4-decisions.md` | `4-decisoes.md` | Documentation folder | Writer; the program assigns the numbers |
-| 5 | `5-functions.md` | `5-funcoes.md` | Documentation folder | Writer; the program assigns the numbers |
+| 5 | `5-completed-work.md` | `5-funcoes.md` | Documentation folder | Writer; the program assigns the numbers |
 | 6 | `6-pending.md` | `6-pendencias.md` | Documentation folder | Writer; the program assigns the numbers |
 | 7 | `7-handoff.md` | `7-handoff.md` | Conversation folder | Writer |
 
@@ -116,7 +116,7 @@ Unless a requirement names another verifier, it is covered by the acceptance tes
 
 ### 3.5 Writer and documents 1, 3 to 7 (`test_writer.py`)
 
-- **R29.** On each run with a new segment, the program sends the writer only the new segment, the decisions in force, the conversation's done functions, the open pending items, the conversation's previous document 7, the writing rules and the templates, in the input format of section 9.4. When the 3 lists pass the cap of section 9.4, the first items of the queue described there go, with a partial-list notice.
+- **R29.** On each run with a new segment, the program sends the writer only the new segment, the decisions in force, the conversation's done completed-work items, the open pending items, the conversation's previous document 7, the writing rules and the templates, in the input format of section 9.4. When the 3 lists pass the cap of section 9.4, the first items of the queue described there go, with a partial-list notice.
 - **R30.** The program calls the writer of the surface's vendor with the command of section 9.4 and the model and effort from the configuration, without tools, and discards a response that does not meet the schema.
 - **R31.** The writer runs in an empty temporary folder inside the data folder, deleted at the end of the call, and no writer call creates or changes a file outside the data folder and the tool's config folder. The real tool's containment is verified in the manual acceptance scenario.
 - **R32.** The program saves a valid response whatever model the tool reports. When the tool reports another model, the "Writer" line of document 7 says so, and the run log sets `other_model` and keeps the output tokens per model. A reported name counts only if it looks like a model name, up to 100 characters, with nothing that redaction would replace; otherwise its tokens go to "not informed". In Codex, each turn's tokens go to the model reported up to the end of that turn.
@@ -140,7 +140,7 @@ Unless a requirement names another verifier, it is covered by the acceptance tes
 
 - **R48.** The repository has 1 plugin package, `hopper-documentation`, with the fixed texts, writing rules and templates in English and Portuguese. Documents use the language of the `language` key of `config.json`, `en` by default. A documentation folder that already has an index keeps its language, even if the key changes. *Test file:* `test_structure.py`.
 - **R49.** The program runs on Python 3.9 or newer, with the standard library only. *Verified by:* the CI matrix (Python 3.9 and 3.15).
-- **R50.** The package has the 4 plugin manifests, all with version `3.4.0`, and the repository has the marketplace catalogs. Each manifest points to its tool's hook file, except Antigravity, which uses the `hooks.json` at the package root, and Codex, which points to none, because the Codex hook lives in the account's `hooks.json` (R63). *Test file:* `test_structure.py`, plus `claude plugin validate --strict`.
+- **R50.** The package has the 4 plugin manifests, all with version `3.5.0`, and the repository has the marketplace catalogs. Each manifest points to its tool's hook file, except Antigravity, which uses the `hooks.json` at the package root, and Codex, which points to none, because the Codex hook lives in the account's `hooks.json` (R63). *Test file:* `test_structure.py`, plus `claude plugin validate --strict`.
 - **R51.** On every surface, the plugin shows as installed and enabled, the skill shows in the tool's list, and the hook shows in the tool's hook list when it has one. Hooks that already existed in the account's settings stay the same, except those of versions 2.x and 0.1.x, which are removed. *Verified by:* manual acceptance, steps Install and Cleanup.
 - **R52.** In accounts that receive this version, the `hopper-documentation-anth` and `hopper-documentation-openai` plugins are not installed, and their data and documentation folders stay as they are. *Verified by:* manual acceptance, step Cleanup.
 - **R53.** On each surface, the test conversation produces a documentation folder that the checker passes, after 1 run on request and 1 run by limit. *Verified by:* checker F1 to F10 with the scenario.
@@ -265,6 +265,7 @@ The remaining limits:
 - In the Grok Build editor, volume that moves to the JSONL source lacks tool results.
 - A search that does not find the conversation ends the request.
 - The proof that the writers cannot create files (scenario step 3) runs on the test machine, not in CI.
+- Versions before 3.5.0 indented only quoted lines that imitate the `registros` comment. In an English document 2 written by them, a quoted message header followed by a quoted `<!-- records: … -->` line can pass for a message, because 3.5.0 reads both keywords (C36).
 
 ## 7. Design decisions
 
@@ -328,6 +329,8 @@ Each decision states what was chosen and why. The sources and measurements behin
 
 **C35. Codex hook in the account.** The Codex manifest points to no hook, and the Codex hook lives in the account's `hooks.json`, added by `codex-hook`. The group comes from `hooks/codex.json`, which calls `python3 "$HOME/.local/share/hopper-documentation/current/hopper-documentation/skills/hopper-documentation/scripts/hopper_documentation.py" hook`. Codex ties the approval of a plugin's hook to a hash of every file in the plugin folder, so every release asked for a new approval; it approves an account hook by the hash of its declaration (event, matcher, command and timeout) at its position. The command text is the same in every version, because the path goes through the `current` link, and Codex runs it through the shell, which expands `$HOME`. The group goes to the end of the `Stop` list, so the approvals of other hooks, which Codex keys by position, stay valid. The user approves the hook once in `/hooks`. Version 3.3.7 installed the same group through the `atual` link and the `gatilho` command name; that group keeps working while the `atual` link exists, and `codex-hook` reports it as present instead of adding a second group.
 
+**C36. English document format.** From 3.5.0, English documents write ranges with `to` (`M3-e4bad083 to M7-e4bad083`), the records comment with `records`, and document 5 as `5-completed-work.md`, titled "Completed work". The writer input block for document 5 is `<completed_work>`, and item IDs keep the `F` prefix. Portuguese documents keep `a`, `registros` and `5-funcoes.md`. Up to 3.4.0, English documents used the Portuguese forms, which read as untranslated text. Readers accept both words and both keywords in either language, because documents 2 and 3 are never rewritten, so an English folder started by 3.4.0 or older keeps its old forms next to the new ones. An English folder that has only `5-functions.md` is read as it is, and the next write renames it in place under the documentation folder lock and changes its title. When both files exist, the new one is used and the old one is left alone; a link or a failed rename keeps the old file in use.
+
 ## 8. Writing rules
 
 The writer receives `writing-rules.md` (English) or `writing-rules.pt-br.md` (Portuguese) and `templates.md` or `templates.pt-br.md` from the skill folder (R29). The rules apply to documents 3 to 7: start with the conclusion, one idea per sentence, sentences of about 15 words and at most 25, plain and literal words, every claim cites its source message, and nothing is invented. The files themselves are the reference.
@@ -382,12 +385,12 @@ Worked example, the `copy/claude-code` case: its records add up to 600 character
 **Input.**
 
 ```text
-Tool: <tool>. Conversation: <id>. Code: <code>. Range: M<a>-<code> a M<b>-<code>.
+Tool: <tool>. Conversation: <id>. Code: <code>. Range: M<a>-<code> to M<b>-<code>.
 <writing_rules>…writing rules file…</writing_rules>
 <templates>…templates file…</templates>
 <decisions>…decisions in force from document 4, full text, without control lines…</decisions>
-<functions>…done functions of the run's conversation…</functions>
-<pending>…open pending items from document 6, without "Status" and "Run range"…</pending>
+<completed_work>…done completed-work items of the run's conversation…</completed_work>
+<pending_items>…open pending items from document 6, without "Status" and "Run range"…</pending_items>
 <previous_handoff>…the conversation's document 7, or empty…</previous_handoff>
 <new_segment>…messages M<a> to M<b> of document 2…</new_segment>
 Task: write the document 3 block for the range, the new items, the status changes and the complete document 7. Use N1, N2… for new items.
@@ -412,7 +415,7 @@ Inside the lists, the previous handoff and the new segment, every block tag of t
 
 - `status` is an allowed value for the item's kind (section 9.5), in full: `replaced by` followed by an item, `revoked in` and `undone in` followed by a message, `closed in` followed by a message and an optional short reason in parentheses.
 - `recommendation` and `depends_on` are cleared for `D` and `F` items, without rejecting the response.
-- `source` cites messages of the new segment, existing items or other new items. A new item's source has at least 1 message of the new segment and does not cite the item itself. A cited ID that exists neither in the documents nor in the response asks for another response, and no item is "replaced by" itself (R40). 2 new items with the same text get 1 ID (R42). The fixed "no relevant new content" subject is valid only with `nothing_relevant` true. A range written with `to` becomes the document form, `M3-e4bad083 a M7-e4bad083`, without rejecting the response.
+- `source` cites messages of the new segment, existing items or other new items. A new item's source has at least 1 message of the new segment and does not cite the item itself. A cited ID that exists neither in the documents nor in the response asks for another response, and no item is "replaced by" itself (R40). 2 new items with the same text get 1 ID (R42). The fixed "no relevant new content" subject is valid only with `nothing_relevant` true. A range written with the other language's word becomes the document form, `M3-e4bad083 to M7-e4bad083` in English and `M3-e4bad083 a M7-e4bad083` in Portuguese, without rejecting the response.
 - The writer uses `N1`, `N2`… for new items in any text field, and the program replaces them with the final IDs.
 - `simplified_conversation` starts at the subject line; the program writes the range heading before it.
 - The source messages of a status change are added to the item's "Source" line, after the existing ones.
@@ -428,7 +431,7 @@ English names and labels are shown; Portuguese documents use the Portuguese name
 docs-by-hopper-documentation/
 ├── 1-index.md
 ├── 4-decisions.md
-├── 5-functions.md
+├── 5-completed-work.md
 ├── 6-pending.md
 └── conversations/
     └── 2026-11-01-e4bad083/
@@ -448,28 +451,28 @@ docs-by-hopper-documentation/
 - Time zone: +00:00
 
 ## M1-e4bad083 · 2026-11-01 01:13 +00:00 · User
-<!-- registros: 03d2dbd2-7a25-4204-9fae-5d3f41583b0e 03d2dbd2-7a25-4204-9fae-5d3f41583b0e -->
+<!-- records: 03d2dbd2-7a25-4204-9fae-5d3f41583b0e 03d2dbd2-7a25-4204-9fae-5d3f41583b0e -->
 
 This keeps happening ALL the time. What is wrong with the skill?
 
 [image attached]
 ```
 
-The records comment keeps its original keyword, `registros`, in both languages, because existing documents use it and document 2 is never rewritten. A document 2 started by version 2.x has no "Tool" line, because the header is not rewritten. An AI message joins the AI's consecutive texts and tool lines up to the next message by another author; tool results in between do not split it. User text loses the tags the tool adds and the user did not write (`<system-reminder>`, `<timestamp>`, `<image_files>`, `<ADDITIONAL_METADATA>` and `<USER_SETTINGS_CHANGE>` with their content; `<user_query>` and `<USER_REQUEST>` keep their content). An image attached by the user becomes the fixed attached-image text, whatever its form in the history. The target of a tool line is the first of these input fields that exists: `description`, `file_path`, `path`, `Path`, `pattern`, `url`, `query`, `skill`, `command`.
+The records comment uses `records` in English and `registros` in Portuguese. Readers accept both in either language, because document 2 is never rewritten and English documents written before 3.5.0 use `registros` (C36). A document 2 started by version 2.x has no "Tool" line, because the header is not rewritten. An AI message joins the AI's consecutive texts and tool lines up to the next message by another author; tool results in between do not split it. User text loses the tags the tool adds and the user did not write (`<system-reminder>`, `<timestamp>`, `<image_files>`, `<ADDITIONAL_METADATA>` and `<USER_SETTINGS_CHANGE>` with their content; `<user_query>` and `<USER_REQUEST>` keep their content). An image attached by the user becomes the fixed attached-image text, whatever its form in the history. The target of a tool line is the first of these input fields that exists: `description`, `file_path`, `path`, `Path`, `pattern`, `url`, `query`, `skill`, `command`.
 
 **Document 3.**
 
 ```markdown
 # Simplified conversation · e4bad083
 
-## M1-e4bad083 a M19-e4bad083
+## M1-e4bad083 to M19-e4bad083
 
 **Subject: failure of the automatic record.**
 
 The automatic record failed before compaction. The program refused 2 quotes that did not match the conversation. (M1-e4bad083)
 ```
 
-The subject line has no source. Every paragraph after it ends with its source messages in parentheses, separated by commas, with ranges written `M3-e4bad083 a M7-e4bad083` in both languages. A block with `nothing_relevant` has the subject "no relevant new content" and the paragraph `No relevant new content. (M20-e4bad083 a M22-e4bad083)`.
+The subject line has no source. Every paragraph after it ends with its source messages in parentheses, separated by commas, with ranges written `M3-e4bad083 to M7-e4bad083` in English and `M3-e4bad083 a M7-e4bad083` in Portuguese. Readers accept both words (C36). A block with `nothing_relevant` has the subject "no relevant new content" and the paragraph `No relevant new content. (M20-e4bad083 to M22-e4bad083)`.
 
 **Documents 4, 5 and 6.**
 
@@ -481,7 +484,7 @@ Keep 2 skills, one for Claude and one for Codex. Neither serves both.
 
 - Source: M66-e4bad083
 - Status: in force
-- Run range: M56-e4bad083 a M80-e4bad083
+- Run range: M56-e4bad083 to M80-e4bad083
 ```
 
 Pending items also have "Recommendation" and "Depends on" lines before "Source".
@@ -489,7 +492,7 @@ Pending items also have "Recommendation" and "Depends on" lines before "Source".
 | Document | Allowed statuses |
 | --- | --- |
 | 4. Decisions | `in force`, `replaced by <ID>`, `revoked in <M-ID>` |
-| 5. Implemented functions | `done`, `replaced by <ID>`, `undone in <M-ID>` |
+| 5. Completed work | `done`, `replaced by <ID>`, `undone in <M-ID>` |
 | 6. Pending items | `open`, `closed in <M-ID> (<short reason>)` |
 
 **Document 7.**
@@ -608,7 +611,7 @@ With `--conversation`, the first line is `Conversation <code> (<tool>), last mes
 
 The same in both languages, with instructions in English and request examples in English and Portuguese:
 
-> Documents the current conversation in 7 documents (index, full conversation, simplified conversation, decisions, implemented functions, pending items and handoff) in the project's docs-by-hopper-documentation folder, and shows where earlier work stopped. The plugin already copies every conversation and writes the other documents by itself when the conversation grows or stops, so use this skill only when the user explicitly asks, in any language, to document or record this conversation or session, save progress, write a handoff or save what is needed to continue in a new session, as in "document this conversation", "documente a conversa" or "faça o handoff", or asks to continue or resume work from an earlier conversation or session, as in "where did we stop?", "vamos continuar" or "onde paramos?". Do not use when the message only mentions, discusses or tests documentation, states a decision, asks to document code, asks to go on with a task already in progress in this conversation, or asks to explain, review or edit this skill. When in doubt, do not use it.
+> Documents the current conversation in 7 documents (index, full conversation, simplified conversation, decisions, completed work, pending items and handoff) in the project's docs-by-hopper-documentation folder, and shows where earlier work stopped. The plugin already copies every conversation and writes the other documents by itself when the conversation grows or stops, so use this skill only when the user explicitly asks, in any language, to document or record this conversation or session, save progress, write a handoff or save what is needed to continue in a new session, as in "document this conversation", "documente a conversa" or "faça o handoff", or asks to continue or resume work from an earlier conversation or session, as in "where did we stop?", "vamos continuar" or "onde paramos?". Do not use when the message only mentions, discusses or tests documentation, states a decision, asks to document code, asks to go on with a task already in progress in this conversation, or asks to explain, review or edit this skill. When in doubt, do not use it.
 
 ## 10. Testing
 

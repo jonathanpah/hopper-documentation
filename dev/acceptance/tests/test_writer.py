@@ -36,6 +36,7 @@ from support import (
     reads,
     mark,
     messages,
+    span,
     thread_rollout,
     sha256,
     translate_response,
@@ -43,7 +44,15 @@ from support import (
     user,
 )
 
-MARKERS = ["writing_rules", "templates", "decisions", "functions", "pending_items", "previous_handoff", "new_segment"]
+MARKERS = [
+    "writing_rules",
+    "templates",
+    "decisions",
+    "completed_work",
+    "pending_items",
+    "previous_handoff",
+    "new_segment",
+]
 STEPS = ("mid-copy", "after-copy", "after-journal", "mid-write", "before-index")
 GROK_END = {"pt-br": "Responda só com o objeto JSON do esquema.", "en": None}
 # Response schema, as in the writer protocol of the spec.
@@ -379,7 +388,7 @@ class Writer(AcceptanceCase):
     # --- R29 ----------------------------------------------------------------------------------------------------------
     def test_R29_sends_only_new_part_and_current_documents(self):
         """The input follows the writer protocol, carries only the new segment and, on the 2nd run, the previous
-        document 7, the decisions in force, the conversation's functions and the open pending items without status
+        document 7, the decisions in force, the conversation's completed work and the open pending items without status
         and range, including those of another conversation. Below the cap, there is no partial list line."""
         for name in cases_with_second_run():
             with self.subTest(case=name):
@@ -406,7 +415,7 @@ class Writer(AcceptanceCase):
                     self.assertIn("</%s>" % m, hook_input, "R29")
                 self.assertEqual(mark(hook_input, "writing_rules"), reads(SKILL / TEXT["rules"]).strip(), "R29")
                 self.assertEqual(mark(hook_input, "templates"), reads(SKILL / TEXT["templates"]).strip(), "R29")
-                for m in ("decisions", "functions", "pending_items", "previous_handoff"):
+                for m in ("decisions", "completed_work", "pending_items", "previous_handoff"):
                     self.assertEqual(mark(hook_input, m), "", "R29: <%s> on the 1st run" % m)
                 excerpt = mark(hook_input, "new_segment")
                 self.assertTrue(c.d(2).is_file(), "R29")
@@ -476,7 +485,7 @@ class Writer(AcceptanceCase):
                 self.assertEqual(len(calls), 2, "R29")
                 hook_input = input_body(calls[1]["stdin"])
                 n, end = c.M(last + 1), c.M(last_of_second_run(c))
-                self.assertIn("%s a %s." % (n, end), hook_input.strip().splitlines()[0], "R29: range of the 2nd run")
+                self.assertIn(span(n, end) + ".", hook_input.strip().splitlines()[0], "R29: range of the 2nd run")
                 excerpt = mark(hook_input, "new_segment") or ""
                 self.assertIn("## %s · " % n, excerpt, "R29")
                 for previous in (1, last):
@@ -489,13 +498,13 @@ class Writer(AcceptanceCase):
                     self.assertIn(present, decisions, "R29: <decisions>")
                 for missing in ("D2-aaaa9999", "Revoked decision"):
                     self.assertNotIn(missing, decisions, "R29: decision that is not in force")
-                functions = mark(hook_input, "functions") or ""
-                self.assertIn("F1-" + c.code, functions, "R29: <functions>")
-                self.assertNotIn("F1-aaaa9999", functions, "R29: function from another conversation")
-                for block in (decisions, functions):
+                completed_work = mark(hook_input, "completed_work") or ""
+                self.assertIn("F1-" + c.code, completed_work, "R29: <completed_work>")
+                self.assertNotIn("F1-aaaa9999", completed_work, "R29: completed work from another conversation")
+                for block in (decisions, completed_work):
                     self.assertFalse(
                         [l for l in block.splitlines() if l.startswith("- ")],
-                        "R29: control data in <decisions> or <functions>",
+                        "R29: control data in <decisions> or <completed_work>",
                     )
                 pending_items = mark(hook_input, "pending_items") or ""
                 for present in (
@@ -557,7 +566,7 @@ class Writer(AcceptanceCase):
         self.success(r, "R29")
         hook_input = input_body(sandbox.calls()[1]["stdin"])
         self.assertRegex(hook_input, PARTIAL_LIST.pattern + r"\n<decisions>", "R29: notice before <decisions>")
-        lists = sum(len(mark(hook_input, m) or "") for m in ("decisions", "functions", "pending_items"))
+        lists = sum(len(mark(hook_input, m) or "") for m in ("decisions", "completed_work", "pending_items"))
         self.assertLessEqual(lists, 30000, "R29: listas acima do teto")
         decisions = mark(hook_input, "decisions") or ""
         for present in ("D1-" + c.code, "D40-aaaa9999"):
@@ -942,7 +951,7 @@ class Writer(AcceptanceCase):
                 self.assertEqual(after, before, "R30: invalid response changed the documents (%s)" % defect)
                 self.assertTrue(all(before[n] for n in before), "R30: documents of the 1st run")
                 self.assertEqual(self.last_write(sandbox, c, "R30").get("result"), TEXT["res_failed"], "R30: " + defect)
-        for defect in ("recommendation_D", "depends_F", "range_with_to"):
+        for defect in ("recommendation_D", "depends_F", "range_with_other_word"):
             with self.subTest(defect=defect):
                 sandbox, c = self.install_and_run("claude-code", "R30")
                 value = self.response_of(c.case["second_run_response"], c)
@@ -958,23 +967,24 @@ class Writer(AcceptanceCase):
                         "depends_on": "",
                     },
                 ]
-                span = "%s a %s" % (c.M(7), c.M(7))
+                span = "%s %s %s" % (c.M(7), TEXT["range_word"], c.M(7))
+                other_word = " to " if TEXT["range_word"] == "a" else " a "
                 if defect == "recommendation_D":
                     value["new_items"][0]["recommendation"] = "Must not exist."
                 elif defect == "depends_F":
                     value["new_items"][1]["depends_on"] = "Must not exist."
                 else:
-                    value["new_items"][0]["source"] = [span.replace(" a ", " to ")]
+                    value["new_items"][0]["source"] = [span.replace(" %s " % TEXT["range_word"], other_word)]
                     value["simplified_conversation"] = value["simplified_conversation"].replace(
-                        "(%s)" % c.M(7), "(%s)" % span.replace(" a ", " to ")
+                        "(%s)" % c.M(7), "(%s)" % span.replace(" %s " % TEXT["range_word"], other_word)
                     )
                 self.second_run(sandbox, c, "R30", responses=[sandbox.object_response(value, defect)])
                 self.assertIn("D2-" + c.code, ids(sandbox.d(4)), "R30: valid response rejected (%s)" % defect)
                 self.assertNotIn("Must not exist.", reads(sandbox.d(4)) + reads(sandbox.d(5)), "R30: " + defect)
-                if defect == "range_with_to":
-                    self.assertIn(span, reads(sandbox.d(4)), 'R30: source with "to" in document 4')
-                    self.assertIn("(%s)" % span, reads(c.d(3)), 'R30: source with "to" in document 3')
-                    self.assertNotIn(" to " + c.M(7), reads(sandbox.d(4)) + reads(c.d(3)), "R30: " + defect)
+                if defect == "range_with_other_word":
+                    self.assertIn(span, reads(sandbox.d(4)), "R30: source with the other word in document 4")
+                    self.assertIn("(%s)" % span, reads(c.d(3)), "R30: source with the other word in document 3")
+                    self.assertNotIn(other_word + c.M(7), reads(sandbox.d(4)) + reads(c.d(3)), "R30: " + defect)
 
     def test_R30_writer_silent_for_30_minutes(self):
         """Edge case: a writer that exceeds the timeout writes nothing to documents 3 to 7, and the failure goes to the
@@ -1102,9 +1112,9 @@ class Writer(AcceptanceCase):
                 last = c.case["last_message"]
                 text = self.document(c.d(3))
                 self.assertTrue(text.startswith("# %s · %s\n" % (TEXT["title_d3"], c.code)), "R33: title")
-                self.assertEqual(blocks(text), ["%s a %s" % (c.M(1), c.M(last))], "R33")
+                self.assertEqual(blocks(text), [span(c.M(1), c.M(last))], "R33")
                 response = self.response_of(c.case["response"], c)
-                body = text.split("## %s a %s\n" % (c.M(1), c.M(last)), 1)[-1]
+                body = text.split("## %s\n" % span(c.M(1), c.M(last)), 1)[-1]
                 self.assertEqual(body.strip(), response["simplified_conversation"].strip(), "R33: corpo do bloco")
                 self.second_run(
                     sandbox,
@@ -1114,10 +1124,10 @@ class Writer(AcceptanceCase):
                 )
                 n, end = c.M(last + 1), c.M(last_of_second_run(c))
                 text = reads(c.d(3))
-                self.assertEqual(blocks(text), ["%s a %s" % (c.M(1), c.M(last)), "%s a %s" % (n, end)], "R33")
+                self.assertEqual(blocks(text), [span(c.M(1), c.M(last)), span(n, end)], "R33")
                 subject = TEXT["subject"] + TEXT["no_content"][0].lower() + TEXT["no_content"][1:] + "**"
                 self.assertIn(
-                    "## %s a %s\n\n%s\n\n%s (%s a %s)\n" % (n, end, subject, TEXT["no_content"], n, end),
+                    "## %s\n\n%s\n\n%s (%s)\n" % (span(n, end), subject, TEXT["no_content"], span(n, end)),
                     text,
                     "R33: block without new content",
                 )
@@ -1263,7 +1273,7 @@ class Writer(AcceptanceCase):
         text = self.document(c.d(7))
         self.assertTrue(text.startswith("# %s · %s\n" % (TEXT["title_d7"], c.code)), "R37")
         self.assertEqual([l[3:] for l in text.splitlines() if l.startswith("## ")], TEXT["d7_sections"], "R37")
-        self.assertIn("%s (%s a %s)" % (TEXT["no_content"], c.M(1), c.M(6)), text, "R37")
+        self.assertIn("%s (%s)" % (TEXT["no_content"], span(c.M(1), c.M(6))), text, "R37")
 
     # --- R38 ----------------------------------------------------------------------------------------------------------
     def test_R38_rewrites_document_1(self):
@@ -1384,7 +1394,7 @@ class Writer(AcceptanceCase):
                     for n in numbers:
                         self.assertIn(texts[n - 1], excerpt, "R43: split message")
                     seen += numbers
-                    message_ranges.append("%s a %s" % (c.M(numbers[0]), c.M(numbers[-1])))
+                    message_ranges.append(span(c.M(numbers[0]), c.M(numbers[-1])))
                 self.assertEqual(seen, [1, 2, 3, 4], "R43")
                 self.assertEqual(blocks(reads(c.d(3))), message_ranges, "R43: 1 bloco por chamada")
 
@@ -1572,7 +1582,7 @@ class Writer(AcceptanceCase):
                         "R47: message lost or duplicated",
                     )
                     self.assertEqual(
-                        blocks(self.document(c.d(3))), ["%s a %s" % (c.M(1), c.M(last))], "R47: blocks of document 3"
+                        blocks(self.document(c.d(3))), [span(c.M(1), c.M(last))], "R47: blocks of document 3"
                     )
                     for n, kind in ((4, "D"), (5, "F"), (6, "PD")):
                         self.assertEqual(

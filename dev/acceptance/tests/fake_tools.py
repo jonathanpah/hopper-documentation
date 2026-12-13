@@ -186,7 +186,8 @@ def _neutral_response(language, hook_input):
     body = re.sub(r"^\s*(<instruction>.*?</instruction>\s*)?(<schema>.*?</schema>\s*)?", "", hook_input, flags=re.S)
     first = body.strip().splitlines()[0] if body.strip() else ""
     ids = re.findall(r"M\d+-[0-9a-f]{8,12}", first)
-    source = "(%s)" % (ids[0] if len(ids) < 2 or ids[0] == ids[-1] else ids[0] + " a " + ids[-1]) if ids else ""
+    word = " to " if language == "en" else " a "
+    source = "(%s)" % (ids[0] if len(ids) < 2 or ids[0] == ids[-1] else ids[0] + word + ids[-1]) if ids else ""
     summary, subject, phrase = NEUTRAL[language]
     text = (phrase + " " + source).strip()
     return {

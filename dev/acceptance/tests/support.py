@@ -131,6 +131,8 @@ TEXTS = {
         "source": "Origem",
         "status": "Situação",
         "range": "Intervalo da rodada",
+        "range_word": "a",
+        "records_keyword": "registros",
         "recommendation": "Recomendação",
         "depends_on": "Depende de",
         "vigente": "vigente",
@@ -237,14 +239,14 @@ TEXTS = {
         "d2": "2-full-conversation.md",
         "d3": "3-simplified-conversation.md",
         "d4": "4-decisions.md",
-        "d5": "5-functions.md",
+        "d5": "5-completed-work.md",
         "d6": "6-pending.md",
         "d7": "7-handoff.md",
         "title_d1": "Documentation index",
         "title_d2": "Full conversation",
         "title_d3": "Simplified conversation",
         "title_d4": "Decisions",
-        "title_d5": "Implemented functions",
+        "title_d5": "Completed work",
         "title_d6": "Pending items",
         "title_d7": "Handoff",
         "conversation": "Conversation",
@@ -258,6 +260,8 @@ TEXTS = {
         "source": "Source",
         "status": "Status",
         "range": "Run range",
+        "range_word": "to",
+        "records_keyword": "records",
         "recommendation": "Recommendation",
         "depends_on": "Depends on",
         "vigente": "in force",
@@ -416,14 +420,21 @@ def without_history_time(text, case):
 
 
 def messages(text):
-    """Messages of document 2: list of (id, header, records, body)."""
+    """Messages of document 2, with the records keyword of the test language: list of (id, header, records, body)."""
+    keyword = TEXT["records_keyword"]
     return re.findall(
-        r"^## (M\d+-\S+) · ([^\n]+)\n<!-- registros: ([^\n]+) -->\n\n(.*?)(?=^## M\d+-\S+ · |\Z)", text, re.M | re.S
+        r"^## (M\d+-\S+) · ([^\n]+)\n<!-- %s: ([^\n]+) -->\n\n(.*?)(?=^## M\d+-\S+ · |\Z)" % keyword, text, re.M | re.S
     )
 
 
+def span(start, end):
+    """A message range written with the range word of the test language, such as "M1-3f9c2a71 to M6-3f9c2a71"."""
+    return "%s %s %s" % (start, TEXT["range_word"], end)
+
+
 def blocks(text):
-    return re.findall(r"^## (M\d+-\S+ a M\d+-\S+)\s*$", text, re.M)
+    """Ranges of the document 3 blocks, written with the range word of the test language."""
+    return re.findall(r"^## (M\d+-\S+ %s M\d+-\S+)\s*$" % TEXT["range_word"], text, re.M)
 
 
 def items(text):
@@ -470,7 +481,8 @@ def inventory(root, exclude=()):
 
 
 def translate_response(value):
-    """Replaces the fixed Portuguese texts with the English ones in a writer response."""
+    """Replaces the fixed Portuguese texts with the English ones in a writer response, including the range word, as a
+    writer that follows the English templates does."""
     if LANGUAGE == "pt-br":
         return value
     if isinstance(value, list):
@@ -484,7 +496,7 @@ def translate_response(value):
                     break
         return output
     if isinstance(value, str):
-        return value.replace("**Assunto: ", "**Subject: ")
+        return re.sub(r"\b(M\d+-\w+) a (?=M\d+-)", r"\1 to ", value.replace("**Assunto: ", "**Subject: "))
     return value
 
 

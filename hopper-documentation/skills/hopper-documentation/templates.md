@@ -2,7 +2,7 @@
 
 The program writes the headers, the block titles and the final identifiers. You write the content. Use `N1`, `N2`… for new items in any field; the program replaces those references with the final identifiers.
 
-The message contains only what you need to see from documents 4, 5 and 6. The `decisions` block has only the decisions in force, with the full text and without the control data. The `functions` block has only the implemented functions of this conversation. The `pending_items` block has only the open pending items, without the status and the range. In a large folder, the lists can be partial, with the items moved most recently, and a line before the `decisions` block says so. The items that do not appear remain valid in the documents and can be cited by their identifier.
+The message contains only what you need to see from documents 4, 5 and 6. The `decisions` block has only the decisions in force, with the full text and without the control data. The `completed_work` block has only the completed work of this conversation. The `pending_items` block has only the open pending items, without the status and the range. In a large folder, the lists can be partial, with the items moved most recently, and a line before the `decisions` block says so. The items that do not appear remain valid in the documents and can be cited by their identifier.
 
 Cite only messages from the new segment or before it and items that exist in the folder. Use `N1`, `N2`… for new items in this response. To discuss what comes after the new segment, write without an identifier.
 
@@ -10,7 +10,7 @@ Count the words of each sentence before you answer. Each sentence has at most 25
 
 ## Document 3, simplified conversation
 
-The `simplified_conversation` field is the body of 1 block. It starts with the subject line, which appears only once, and continues with short paragraphs. Each paragraph ends with the source messages in parentheses, separated by commas. That list has only messages (`M…`), without item identifiers. A range uses the form `M3-e4bad083 a M7-e4bad083`.
+The `simplified_conversation` field is the body of 1 block. It starts with the subject line, which appears only once, and continues with short paragraphs. Each paragraph ends with the source messages in parentheses, separated by commas. That list has only messages (`M…`), without item identifiers. A range uses the form `M3-e4bad083 to M7-e4bad083`.
 
 ```markdown
 **Subject: failure of the automatic record.**
@@ -22,14 +22,14 @@ When the segment has nothing relevant, return `nothing_relevant` equal to `true`
 
 ## Documents 4, 5 and 6, items
 
-Each item of `new_items` has `kind` (`D` decision, `F` implemented function, `PD` pending item), `text` (1 or 2 sentences), `source` (messages of the new segment or existing items), `status` and, only in pending items, `recommendation` and `depends_on`. An "implemented function" is any delivery finished in the conversation: code, configuration, document or process.
+Each item of `new_items` has `kind` (`D` decision, `F` completed work, `PD` pending item), `text` (1 or 2 sentences), `source` (messages of the new segment or existing items), `status` and, only in pending items, `recommendation` and `depends_on`. Completed work is any delivery finished in the conversation: code, configuration, document or process.
 
 Allowed statuses:
 
 | Type | Statuses |
 | --- | --- |
 | D, decisions | `in force`, `replaced by <ID>`, `revoked in <M-ID>` |
-| F, implemented functions | `done`, `replaced by <ID>`, `undone in <M-ID>` |
+| F, completed work | `done`, `replaced by <ID>`, `undone in <M-ID>` |
 | PD, pending items | `open`, `closed in <M-ID> (<short reason>)` |
 
 How the program writes an item:
@@ -42,7 +42,7 @@ Write the spec of the 7-document model.
 - Depends on: Jonathan saying he is comfortable with the model.
 - Source: M66-e4bad083
 - Status: closed in M80-e4bad083 (the owner authorized the spec)
-- Run range: M56-e4bad083 a M80-e4bad083
+- Run range: M56-e4bad083 to M80-e4bad083
 ```
 
 Before creating a decision, look in the `decisions` block for a decision with the same meaning. If it exists, cite the existing one and do not create another. With a partial list, if the new segment cites by identifier a decision that is not in the block, use that identifier. If the new decision changes an existing one, create the new one and mark the old one as `replaced by N<n>` in `changes`.

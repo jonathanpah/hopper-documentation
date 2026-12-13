@@ -455,7 +455,8 @@ class Response(unittest.TestCase):
         response = N.validate_response(response, valid_ones, existing, valid_ones)
         self.assertEqual(
             response["simplified_conversation"],
-            subject + "\n\nTexto um. (M1-abcd1234)\n\nTexto dois\ncom quebra. (M1-abcd1234 a M2-abcd1234)",
+            subject
+            + "\n\nTexto um. (M1-abcd1234)\n\nTexto dois\ncom quebra. (M1-abcd1234 %s M2-abcd1234)" % N.T["range_word"],
         )
         ok = self.response(simplified_conversation=subject + "\n\nTexto certo. (M1-abcd1234, M2-abcd1234)")
         ok = N.validate_response(ok, valid_ones, existing, valid_ones)
@@ -471,13 +472,16 @@ class Response(unittest.TestCase):
                 with self.assertRaises(N.FixableResponse) as error:
                     N.validate_response(bad, valid_ones, existing, valid_ones)
                 self.assertIn(N.T["reason_paragraph_source"].format(start=body[:60]), error.exception.problems)
-        english = self.response(simplified_conversation=subject + "\n\nTexto em inglês (M1-abcd1234 to M2-abcd1234).")
-        english["new_items"][0]["source"] = ["M1-abcd1234 to M2-abcd1234"]
-        english = N.validate_response(english, valid_ones, existing, valid_ones)
+        # A range written with the other language's word gets the documents' word.
+        word = N.T["range_word"]
+        other = "a" if word == "to" else "to"
+        other_word = self.response(simplified_conversation=subject + "\n\nTexto (M1-abcd1234 %s M2-abcd1234)." % other)
+        other_word["new_items"][0]["source"] = ["M1-abcd1234 %s M2-abcd1234" % other]
+        other_word = N.validate_response(other_word, valid_ones, existing, valid_ones)
         self.assertEqual(
-            english["simplified_conversation"], subject + "\n\nTexto em inglês. (M1-abcd1234 a M2-abcd1234)"
+            other_word["simplified_conversation"], subject + "\n\nTexto. (M1-abcd1234 %s M2-abcd1234)" % word
         )
-        self.assertEqual(english["new_items"][0]["source"], ["M1-abcd1234 a M2-abcd1234"])
+        self.assertEqual(other_word["new_items"][0]["source"], ["M1-abcd1234 %s M2-abcd1234" % word])
         empty = self.response(nothing_relevant=True, simplified_conversation="")
         N.validate_response(empty, valid_ones, existing, valid_ones)
         subject_only = self.response(simplified_conversation=subject + "\n\n")

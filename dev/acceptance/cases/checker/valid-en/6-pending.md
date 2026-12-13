@@ -7,4 +7,4 @@ Choose the chart format.
 - Depends on: the user's decision.
 - Source: M3-3f9c2a71
 - Status: closed in M3-3f9c2a71 (the user chose bars)
-- Run range: M1-3f9c2a71 a M3-3f9c2a71
+- Run range: M1-3f9c2a71 to M3-3f9c2a71

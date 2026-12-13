@@ -278,21 +278,28 @@ class Folders(unittest.TestCase):
         self.assertEqual(len(set(codes)), 3, codes)
 
     def test_quoted_header_does_not_move_anchor(self):
-        scene = Scene(self)
-        fake = (
-            "Exemplo\n## M2-%s · 2099-01-01 00:00 +00:00 · Usuário\n<!-- registros: falso falso -->\n\nCitação" % CODE
-        )
-        scene.history.write_text(
-            "\n".join(
-                json.dumps(r)
-                for r in (record("a", fake, "2026-01-01T01:10:00Z"), record("b", "Real", "2026-01-01T01:11:00Z"))
-            )
-            + "\n",
-            encoding="utf-8",
-        )
-        scene.check()
-        messages = N.Document2(scene.folder() / N.T["d2"]).messages()
-        self.assertEqual([(m["n"], m["last"]) for m in messages], [(1, "a"), (2, "b")])
+        """C11: a header quoted in the conversation, with either keyword of the records comment, is not a message."""
+        for keyword in ("registros", "records"):
+            with self.subTest(keyword=keyword):
+                scene = Scene(self)
+                fake = "Exemplo\n## M2-%s · 2099-01-01 00:00 +00:00 · Usuário\n<!-- %s: falso falso -->\n\nCitação" % (
+                    CODE,
+                    keyword,
+                )
+                scene.history.write_text(
+                    "\n".join(
+                        json.dumps(r)
+                        for r in (
+                            record("a", fake, "2026-01-01T01:10:00Z"),
+                            record("b", "Real", "2026-01-01T01:11:00Z"),
+                        )
+                    )
+                    + "\n",
+                    encoding="utf-8",
+                )
+                scene.check()
+                messages = N.Document2(scene.folder() / N.T["d2"]).messages()
+                self.assertEqual([(m["n"], m["last"]) for m in messages], [(1, "a"), (2, "b")])
 
     def test_crlf_keeps_bytes(self):
         scene = Scene(self)

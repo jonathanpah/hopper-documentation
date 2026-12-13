@@ -515,8 +515,9 @@ class Recovery(unittest.TestCase):
         self.assertTrue(status().startswith(up_to_date))
         d3, d2 = scene.folder() / N.T["d3"], scene.folder() / N.T["d2"]
         text = d3.read_text(encoding="utf-8")
-        tail_text = " a M%d-%s" % (n + 1, CODE)
-        for swap in (" a M%d-deadbeef" % (n + 1), " a M99-" + CODE):
+        word = N.T["range_word"]
+        tail_text = " %s M%d-%s" % (word, n + 1, CODE)
+        for swap in (" %s M%d-deadbeef" % (word, n + 1), " %s M99-%s" % (word, CODE)):
             d3.write_text(text.replace(tail_text, swap), encoding="utf-8")
             self.assertTrue(status().startswith(behind), swap)
         d3.write_text(text.replace(N.T["no_content"], "Decidimos a cor azul do painel."), encoding="utf-8")

@@ -319,7 +319,7 @@ class Check(unittest.TestCase):
         run = sandbox.lines("runs.jsonl")[-1]
         self.assertEqual(
             (run["triggering"], run["stage"], run["result"], run["range"]),
-            ("idle", "copy", N.T["res_done"], "M7-%s a M7-%s" % (CODE, CODE)),
+            ("idle", "copy", N.T["res_done"], "M7-%s %s M7-%s" % (CODE, N.T["range_word"], CODE)),
         )
         self.assertFalse(sandbox.calls.exists())
         state = json.loads(
@@ -572,7 +572,7 @@ class CopyAndWrite(unittest.TestCase):
         sandbox.append(self.user("u9", "2026-03-14T15:05:00.000Z", "Pergunta. " * 300), *assistant)
         sandbox.check(sandbox.hook_input())
         doc2 = sandbox.project / N.DOC_FOLDER / N.T["conversations"] / ("2026-03-14-" + CODE) / N.T["d2"]
-        self.assertIn("<!-- registros: a9 b9 -->", doc2.read_text(encoding="utf-8"))
+        self.assertIn("<!-- %s: a9 b9 -->" % N.T["records_keyword"], doc2.read_text(encoding="utf-8"))
         state = sandbox.data / "conversations" / ("claude-code-%s.json" % CONVERSATION)
         value = json.loads(state.read_text(encoding="utf-8"))
         value.pop("anchor_times")
