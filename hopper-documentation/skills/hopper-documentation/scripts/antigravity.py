@@ -34,7 +34,7 @@ def formato_reconhecido(registro):
 
 
 def contar(registro, c):
-    """Volume de 1 linha, igual a aceite/volume.py (Anexo B, B6, linha de S5 e S6). Um campo em forma desconhecida
+    """Volume de 1 linha, igual a dev/aceite/volume.py (Anexo B, B6, linha de S5 e S6). Um campo em forma desconhecida
     conta como texto (caso de borda de R09)."""
     tipo = registro.get("type")
     if tipo not in TIPOS_DE_MENSAGEM:
