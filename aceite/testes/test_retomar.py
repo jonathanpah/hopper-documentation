@@ -11,29 +11,30 @@ from apoio import CASOS, TEXTO, TEXTOS, CasoDeAceite, copiar_pasta, grava_json, 
 PT = TEXTOS["pt-br"]
 PASTA = CASOS / "retomar" / "projeto"
 CONVERSAS = PT["pasta_doc"] + "/" + PT["conversas"] + "/"
-VACANCIA = "c41e7a92"
-INADIMPLENCIA = "5b80d3f1"
+ATRASOS = "c41e7a92"
+DOACOES = "5b80d3f1"
 WORKSHOP = "e2f9a6b4"
 ASSUNTOS = {
-    VACANCIA: "Relatório de vacância de novembro do Shopping Exemplo, com 2 bases de ABL",
-    INADIMPLENCIA: "Migração da planilha de inadimplência dos lojistas para um banco DuckDB",
-    WORKSHOP: "Roteiro do workshop de lojistas de janeiro",
+    ATRASOS: "Relatório de atrasos de novembro da Biblioteca Exemplo, com 2 bases de acervo",
+    DOACOES: "Migração da planilha de doações da biblioteca para um banco DuckDB",
+    WORKSHOP: "Roteiro do workshop de voluntários de janeiro",
 }
-ESTADO_DA_VACANCIA = (
-    "O script calcular_vacancia.py e as seções 1 a 3 do relatório estão prontos. Com a ABL bruta, a vacância de "
-    "novembro fica em 6,8%. Com a ABL própria, fica em 7,4%. A seção 4, de comentários, está em rascunho.")
-PROXIMO_DA_VACANCIA = (
-    "O próximo passo é o usuário escolher a base da taxa de vacância, ABL bruta (6,8%) ou ABL própria (7,4%). Isso "
-    "responde a PD1-c41e7a92 (escolher a base da taxa de vacância). Depois, Claude refaz a tabela 2 e fecha a seção 4.")
+ESTADO_DOS_ATRASOS = (
+    "O script calcular_atrasos.py e as seções 1 a 3 do relatório estão prontos. Com o acervo total, o atraso de "
+    "novembro fica em 6,8%. Com o acervo circulante, fica em 7,4%. A seção 4, de comentários, está em rascunho.")
+PROXIMO_DOS_ATRASOS = (
+    "O próximo passo é o usuário escolher a base da taxa de atraso, acervo total (6,8%) ou acervo circulante (7,4%). "
+    "Isso responde a PD1-c41e7a92 (escolher a base da taxa de atraso). Depois, Claude refaz a tabela 2 e fecha a "
+    "seção 4.")
 SAIDA_PADRAO = "\n".join([
-    PT["retomar_mais_recente"].format(codigo=VACANCIA, ferramenta="Claude Code", hora="2026-12-10 11:12 -03:00"),
-    PT["retomar_assunto"] + ASSUNTOS[VACANCIA],
-    PT["retomar_estado"] + ESTADO_DA_VACANCIA,
-    PT["retomar_proximo"] + PROXIMO_DA_VACANCIA,
+    PT["retomar_mais_recente"].format(codigo=ATRASOS, ferramenta="Claude Code", hora="2026-12-10 11:12 -03:00"),
+    PT["retomar_assunto"] + ASSUNTOS[ATRASOS],
+    PT["retomar_estado"] + ESTADO_DOS_ATRASOS,
+    PT["retomar_proximo"] + PROXIMO_DOS_ATRASOS,
     PT["retomar_em_dia"].format(ultima="M8-c41e7a92"),
     PT["retomar_handoff"].format(caminho=CONVERSAS + "2026-12-10-c41e7a92/7-handoff.md"),
     PT["retomar_outras"],
-    "- 5b80d3f1 (Codex), 2026-12-08: " + ASSUNTOS[INADIMPLENCIA],
+    "- 5b80d3f1 (Codex), 2026-12-08: " + ASSUNTOS[DOACOES],
     "- e2f9a6b4 (Antigravity), 2026-12-04: " + ASSUNTOS[WORKSHOP],
     PT["retomar_como"],
 ]) + "\n"
@@ -67,15 +68,15 @@ class Retomada(CasoDeAceite):
     def test_R61_conversa_indicada(self):
         """T61: com `--conversa`, a 1ª linha é a da conversa indicada, e as outras conversas listam as demais."""
         self.copia()
-        saida = self.retomar("--conversa", INADIMPLENCIA).splitlines()
-        self.assertEqual(saida[0], PT["retomar_indicada"].format(codigo=INADIMPLENCIA, ferramenta="Codex",
+        saida = self.retomar("--conversa", DOACOES).splitlines()
+        self.assertEqual(saida[0], PT["retomar_indicada"].format(codigo=DOACOES, ferramenta="Codex",
                                                                 hora="2026-12-08 16:35 -03:00"), "R61")
-        self.assertEqual(saida[1], PT["retomar_assunto"] + ASSUNTOS[INADIMPLENCIA], "R61")
+        self.assertEqual(saida[1], PT["retomar_assunto"] + ASSUNTOS[DOACOES], "R61")
         proximo = [l for l in saida if l.startswith(PT["retomar_proximo"])]
         self.assertTrue(proximo and "R$ 12.408,77" in proximo[0], "R61: próximo passo da conversa indicada")
         self.assertIn(PT["retomar_em_dia"].format(ultima="M8-5b80d3f1"), saida, "R61")
         self.assertEqual(saida[-4:], [PT["retomar_outras"],
-                                      "- c41e7a92 (Claude Code), 2026-12-10: " + ASSUNTOS[VACANCIA],
+                                      "- c41e7a92 (Claude Code), 2026-12-10: " + ASSUNTOS[ATRASOS],
                                       "- e2f9a6b4 (Antigravity), 2026-12-04: " + ASSUNTOS[WORKSHOP],
                                       PT["retomar_como"]], "R61")
 
@@ -86,8 +87,8 @@ class Retomada(CasoDeAceite):
         motivo = PT["busca_nenhuma"].format(codigo="00000000")
         saida = self.retomar("--conversa", "00000000").splitlines()
         self.assertEqual(saida, [motivo[0].upper() + motivo[1:] + ".", PT["retomar_outras"],
-                                 "- c41e7a92 (Claude Code), 2026-12-10: " + ASSUNTOS[VACANCIA],
-                                 "- 5b80d3f1 (Codex), 2026-12-08: " + ASSUNTOS[INADIMPLENCIA],
+                                 "- c41e7a92 (Claude Code), 2026-12-10: " + ASSUNTOS[ATRASOS],
+                                 "- 5b80d3f1 (Codex), 2026-12-08: " + ASSUNTOS[DOACOES],
                                  "- e2f9a6b4 (Antigravity), 2026-12-04: " + ASSUNTOS[WORKSHOP],
                                  PT["retomar_como"]], "R61")
 
@@ -115,21 +116,21 @@ class Retomada(CasoDeAceite):
         doc = self.copia()
         d2 = doc / PT["conversas"] / "2026-12-10-c41e7a92" / PT["d2"]
         d2.write_text(le(d2) + "\n## M9-c41e7a92 · 2026-12-10 15:30 -03:00 · Usuário\n"
-                      "<!-- registros: c41e7a92-r09 c41e7a92-r09 -->\n\nVamos usar a ABL bruta.\n", encoding="utf-8")
+                      "<!-- registros: c41e7a92-r09 c41e7a92-r09 -->\n\nVamos usar o acervo total.\n", encoding="utf-8")
         saida = self.retomar().splitlines()
-        self.assertEqual(saida[0], PT["retomar_mais_recente"].format(codigo=VACANCIA, ferramenta="Claude Code",
+        self.assertEqual(saida[0], PT["retomar_mais_recente"].format(codigo=ATRASOS, ferramenta="Claude Code",
                                                                     hora="2026-12-10 15:30 -03:00"), "R61")
-        self.assertIn(PT["retomar_atrasada"].format(coberta="M8-c41e7a92", codigo=VACANCIA), saida, "R61")
+        self.assertIn(PT["retomar_atrasada"].format(coberta="M8-c41e7a92", codigo=ATRASOS), saida, "R61")
 
     def test_R61_estado_com_volume_pendente(self):
         """T61, caso de borda: o estado da conversa na pasta de dados tem volume pendente. A documentação está
         atrasada, mesmo com o documento 7 cobrindo a última mensagem do documento 2."""
         self.copia()
-        grava_json(self.amb.dados / "conversas" / ("claude-code-" + VACANCIA + ".json"),
-                   {"conversa": "c41e7a92-3f6d-4b1e-9a52-7d0e8c1b2f40", "codigo": VACANCIA,
+        grava_json(self.amb.dados / "conversas" / ("claude-code-" + ATRASOS + ".json"),
+                   {"conversa": "c41e7a92-3f6d-4b1e-9a52-7d0e8c1b2f40", "codigo": ATRASOS,
                     "superficie": "claude-code", "projeto": str(self.amb.projeto), "pendente": 1200})
         saida = self.retomar().splitlines()
-        self.assertIn(PT["retomar_atrasada"].format(coberta="M8-c41e7a92", codigo=VACANCIA), saida, "R61")
+        self.assertIn(PT["retomar_atrasada"].format(coberta="M8-c41e7a92", codigo=ATRASOS), saida, "R61")
 
     def test_R61_sem_pasta_de_dados(self):
         """T61, caso de borda: a pasta de dados não existe. A situação usa só os documentos 2 e 7, e o comando não cria
@@ -146,11 +147,11 @@ class Retomada(CasoDeAceite):
         faltam."""
         doc = self.copia()
         d7 = doc / PT["conversas"] / "2026-12-10-c41e7a92" / PT["d7"]
-        longo = " ".join(["A loja %d da ala norte segue vaga desde agosto." % n for n in range(1, 31)])
-        proximo = " ".join(["Conferir o contrato da loja %d antes de fechar a tabela 2." % n for n in range(1, 21)])
-        texto = le(d7).replace(ESTADO_DA_VACANCIA, longo).replace(PROXIMO_DA_VACANCIA, proximo)
-        self.assertNotIn(ESTADO_DA_VACANCIA, texto)
-        self.assertNotIn(PROXIMO_DA_VACANCIA, texto)
+        longo = " ".join(["O livro %d da ala norte segue atrasado desde agosto." % n for n in range(1, 31)])
+        proximo = " ".join(["Conferir o empréstimo do livro %d antes de fechar a tabela 2." % n for n in range(1, 21)])
+        texto = le(d7).replace(ESTADO_DOS_ATRASOS, longo).replace(PROXIMO_DOS_ATRASOS, proximo)
+        self.assertNotIn(ESTADO_DOS_ATRASOS, texto)
+        self.assertNotIn(PROXIMO_DOS_ATRASOS, texto)
         d7.write_text(texto, encoding="utf-8")
         origem = doc / PT["conversas"] / "2026-12-04-e2f9a6b4"
         for n in range(1, 6):
@@ -181,12 +182,12 @@ class Retomada(CasoDeAceite):
         d2 = doc / PT["conversas"] / "2026-12-10-c41e7a92" / PT["d2"]
         texto = le(d2).encode("utf-8")
         meio = texto.index("## M7-c41e7a92".encode("utf-8"))
-        bloco = "Linha de planilha colada na conversa, com a ABL de cada loja da ala norte.\n".encode("utf-8") * 140000
+        bloco = "Linha de planilha colada na conversa, com o acervo de cada estante da ala norte.\n".encode("utf-8") * 140000
         d2.write_bytes(texto[:meio] + bloco + b"\xff\xfe\n" + bloco + b"\n" + texto[meio:])
         self.assertGreater(d2.stat().st_size, 20 * 1024 * 1024)
         self.assertEqual(self.retomar(), SAIDA_PADRAO, "R61")
 
-    def mensagem_nova(self, doc, pasta, n, hora, texto, codigo=VACANCIA):
+    def mensagem_nova(self, doc, pasta, n, hora, texto, codigo=ATRASOS):
         """Acrescenta ao documento 2 da conversa 1 mensagem no formato do Anexo E."""
         d2 = doc / PT["conversas"] / pasta / PT["d2"]
         d2.write_text(le(d2) + "\n## M%d-%s · %s · Usuário\n<!-- registros: %s-r%02d %s-r%02d -->\n\n%s\n"
@@ -197,13 +198,13 @@ class Retomada(CasoDeAceite):
         conversa de 2026-12-08 que recebe mensagem em 2026-12-11 passa para o topo, com a documentação atrasada."""
         doc = self.copia()
         self.mensagem_nova(doc, "2026-12-08-5b80d3f1", 9, "2026-12-11 09:05 -03:00", "Rodei o conferir_novembro.sql.",
-                           codigo=INADIMPLENCIA)
+                           codigo=DOACOES)
         saida = self.retomar().splitlines()
-        self.assertEqual(saida[0], PT["retomar_mais_recente"].format(codigo=INADIMPLENCIA, ferramenta="Codex",
+        self.assertEqual(saida[0], PT["retomar_mais_recente"].format(codigo=DOACOES, ferramenta="Codex",
                                                                     hora="2026-12-11 09:05 -03:00"), "R61")
-        self.assertIn(PT["retomar_atrasada"].format(coberta="M8-5b80d3f1", codigo=INADIMPLENCIA), saida, "R61")
+        self.assertIn(PT["retomar_atrasada"].format(coberta="M8-5b80d3f1", codigo=DOACOES), saida, "R61")
         self.assertEqual(saida[-4:-1], [PT["retomar_outras"],
-                                        "- c41e7a92 (Claude Code), 2026-12-10: " + ASSUNTOS[VACANCIA],
+                                        "- c41e7a92 (Claude Code), 2026-12-10: " + ASSUNTOS[ATRASOS],
                                         "- e2f9a6b4 (Antigravity), 2026-12-04: " + ASSUNTOS[WORKSHOP]], "R61")
 
     def test_R61_cabecalho_citado_e_ultima_mensagem_longa(self):
@@ -215,13 +216,13 @@ class Retomada(CasoDeAceite):
         citado = "Copiei os blocos antigos:\n\n## M" + "\n## M".join(blocos[1:5] + [blocos[8]])
         self.mensagem_nova(doc, "2026-12-10-c41e7a92", 9, "2026-12-10 15:30 -03:00", citado)
         saida = self.retomar().splitlines()
-        self.assertEqual(saida[0], PT["retomar_mais_recente"].format(codigo=VACANCIA, ferramenta="Claude Code",
+        self.assertEqual(saida[0], PT["retomar_mais_recente"].format(codigo=ATRASOS, ferramenta="Claude Code",
                                                                     hora="2026-12-10 15:30 -03:00"), "R61: citação")
-        self.assertIn(PT["retomar_atrasada"].format(coberta="M8-c41e7a92", codigo=VACANCIA), saida, "R61: citação")
-        longa = "Tabela colada pelo usuário, com a ABL de cada loja. " * 3000 + citado
+        self.assertIn(PT["retomar_atrasada"].format(coberta="M8-c41e7a92", codigo=ATRASOS), saida, "R61: citação")
+        longa = "Tabela colada pelo usuário, com o acervo de cada estante. " * 3000 + citado
         self.mensagem_nova(doc, "2026-12-10-c41e7a92", 10, "2026-12-10 16:00 -03:00", longa)
         saida = self.retomar().splitlines()
-        self.assertEqual(saida[0], PT["retomar_mais_recente"].format(codigo=VACANCIA, ferramenta="Claude Code",
+        self.assertEqual(saida[0], PT["retomar_mais_recente"].format(codigo=ATRASOS, ferramenta="Claude Code",
                                                                     hora="2026-12-10 16:00 -03:00"), "R61: longa")
 
     def test_R61_origens_do_fim_dos_paragrafos(self):
@@ -230,22 +231,22 @@ class Retomada(CasoDeAceite):
         doc = self.copia()
         d7 = doc / PT["conversas"] / "2026-12-10-c41e7a92" / PT["d7"]
         texto = le(d7).replace("fecha a seção 4. (M6-c41e7a92 a M8-c41e7a92)",
-                               "fecha a seção 4 (M6-c41e7a92 to M8-c41e7a92).\n\nA loja 12 segue em obra. "
+                               "fecha a seção 4 (M6-c41e7a92 to M8-c41e7a92).\n\nO livro 12 segue em reparo. "
                                "(M3-c41e7a92, PD1-c41e7a92)")
         self.assertNotEqual(texto, le(d7))
         d7.write_text(texto, encoding="utf-8")
         saida = self.retomar().splitlines()
-        self.assertIn(PT["retomar_proximo"] + PROXIMO_DA_VACANCIA + " A loja 12 segue em obra.", saida, "R61")
+        self.assertIn(PT["retomar_proximo"] + PROXIMO_DOS_ATRASOS + " O livro 12 segue em reparo.", saida, "R61")
 
     def test_R61_documento_ilegivel(self):
         """T61, caso de borda: um documento da pasta não é texto UTF-8, ou o documento 2 não existe. O comando mostra o
         que consegue ler e não sai com erro. Sem as mensagens do documento 2, a documentação não conta como em dia."""
         doc = self.copia()
         (doc / PT["conversas"] / "2026-12-08-5b80d3f1" / PT["d2"]).unlink()
-        saida = self.retomar("--conversa", INADIMPLENCIA).splitlines()
-        self.assertEqual(saida[0], PT["retomar_indicada"].format(codigo=INADIMPLENCIA, ferramenta="Codex",
+        saida = self.retomar("--conversa", DOACOES).splitlines()
+        self.assertEqual(saida[0], PT["retomar_indicada"].format(codigo=DOACOES, ferramenta="Codex",
                                                                 hora="2026-12-08"), "R61")
-        self.assertIn(PT["retomar_atrasada"].format(coberta="M8-5b80d3f1", codigo=INADIMPLENCIA), saida, "R61")
+        self.assertIn(PT["retomar_atrasada"].format(coberta="M8-5b80d3f1", codigo=DOACOES), saida, "R61")
         for nome in (PT["d7"], PT["d3"]):
             caminho = doc / PT["conversas"] / "2026-12-04-e2f9a6b4" / nome
             caminho.write_bytes(caminho.read_bytes() + b"\xff\xfe")
