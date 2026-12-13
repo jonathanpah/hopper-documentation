@@ -88,6 +88,9 @@ EFFORT = "high"
 BUDGETS = {"anthropic": 600000, "openai": 600000, "google": 180000, "xai": 90000}
 EXECUTABLES = ("claude", "codex", "grok", "agy")
 APP_CODEX = "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"
+# Timing tests check the median of repeated runs against a requirement's limit, and every run against this ceiling in
+# seconds: half the 10-second timeout of the hook files (C03, C37).
+CEILING_SECONDS = 5.0
 
 
 def system_paths(name, home):
