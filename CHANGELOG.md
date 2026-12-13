@@ -1,5 +1,23 @@
 # Registro de mudanças / Changelog
 
+## 3.3.7
+
+### Português
+
+O Codex deixa de pedir a aprovação do gatilho a cada versão. O Codex prende a aprovação do gatilho de um plugin aos arquivos do plugin, e toda versão nova muda esses arquivos. O gatilho do Codex sai de dentro do plugin e passa ao `~/.codex/hooks.json` da conta, com um caminho fixo pelo link `atual`, e o Codex guarda a aprovação dele pelo texto do comando, que não muda entre versões.
+
+- Comando novo `gatilho-codex`, que põe o gatilho no `hooks.json` da conta, com uma cópia do arquivo anterior e sem mudar os outros gatilhos. `gatilho-codex --remover` tira só o gatilho deste plugin.
+- Na instalação ou na atualização a partir da 3.3.6 ou mais antiga, rode `gatilho-codex` 1 vez e aprove o gatilho em `/hooks` pela última vez.
+- Em troca, o Codex deixa de pedir uma nova revisão do programa quando uma versão nova o muda.
+
+### English
+
+Codex no longer asks to approve the hook on every version. Codex ties the approval of a plugin's hook to the plugin's files, and every new version changes those files. The Codex hook moves out of the plugin into the account's `~/.codex/hooks.json`, with a fixed path through the `atual` link, and Codex keeps its approval by the command text, which does not change between versions.
+
+- New `gatilho-codex` command, which puts the hook in the account's `hooks.json`, keeps a copy of the previous file and leaves the other hooks unchanged. `gatilho-codex --remover` takes out only this plugin's hook.
+- When you install, or update from 3.3.6 or older, run `gatilho-codex` once and approve the hook in `/hooks` one last time.
+- In exchange, Codex no longer asks you to review the program again when a new version changes it.
+
 ## 3.3.6
 
 ### Português

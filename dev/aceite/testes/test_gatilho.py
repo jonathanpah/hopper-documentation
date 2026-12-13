@@ -26,7 +26,8 @@ GATILHOS = {
         "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/skills/hopper-documentation/scripts/hopper_documentation.py\" gatilho"}]}]}},
     "hooks/codex.json": {"hooks": {"Stop": [{"hooks": [{
         "type": "command", "timeout": 10,
-        "command": "python3 \"${PLUGIN_ROOT}/skills/hopper-documentation/scripts/hopper_documentation.py\" gatilho"}]}]}},
+        "command": "python3 \"$HOME/.local/share/hopper-documentation/atual/hopper-documentation/skills/"
+                   "hopper-documentation/scripts/hopper_documentation.py\" gatilho"}]}]}},
     "hooks/grok-build-editor.json": {"version": 1, "hooks": {"stop": [{
         "timeout": 10,
         "command": "python3 \"${CURSOR_PLUGIN_ROOT}/skills/hopper-documentation/scripts/hopper_documentation.py\" gatilho"}]}},
@@ -92,7 +93,8 @@ class Gatilho(CasoDeAceite):
 
     def test_R05_arquivos_de_gatilho_do_pacote(self):
         """T05: os 4 arquivos de gatilho do pacote têm o texto do Anexo H, com as mudanças de ambiente-u1.json,
-        síncronos, com tempo-limite de 10 segundos e sem `async`."""
+        síncronos, com tempo-limite de 10 segundos e sem `async`. Desde a marca criterios-v3.0.0-18, o do Codex usa o
+        caminho fixo do link `atual`, porque fica no hooks.json da conta (R63)."""
         for arquivo, esperado in GATILHOS.items():
             caminho = PACOTE / arquivo
             self.assertTrue(caminho.is_file(), "R05: " + arquivo)

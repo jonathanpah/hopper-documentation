@@ -57,13 +57,13 @@ Uma rodada que falha fica registrada no documento 1 e na pasta de dados. A falha
 
 ## Instalação
 
-Clone a versão desejada em uma pasta fixa. O exemplo usa a marca `v3.3.6`.
+Clone a versão desejada em uma pasta fixa. O exemplo usa a marca `v3.3.7`.
 
 ```sh
 BASE="$HOME/.local/share/hopper-documentation"
-DEST="$BASE/v3.3.6"
+DEST="$BASE/v3.3.7"
 git init -q "$DEST"
-git -C "$DEST" fetch -q --depth 1 https://github.com/jonathanpah/hopper-documentation.git v3.3.6
+git -C "$DEST" fetch -q --depth 1 https://github.com/jonathanpah/hopper-documentation.git v3.3.7
 git -C "$DEST" checkout -q FETCH_HEAD
 ln -sfn "$DEST" "$BASE/atual"
 PACOTE="$BASE/atual/hopper-documentation"
@@ -74,9 +74,11 @@ Instale em cada ferramenta que você usa.
 | Ferramenta | Comandos | Como conferir |
 | --- | --- | --- |
 | Claude Code | `claude plugin marketplace add "$PACOTE"` e `claude plugin install hopper-documentation@hopper-documentation` | `claude plugin details hopper-documentation@hopper-documentation` mostra a skill e o gatilho `Stop`. |
-| Codex | `codex plugin marketplace add "$BASE/atual"` e `codex plugin add hopper-documentation@hopper-documentation`. Depois, abra o Codex, entre em `/hooks` e aprove o gatilho deste plugin. | `/hooks` mostra o gatilho aprovado, e a lista de skills mostra `hopper-documentation`. |
+| Codex | `codex plugin marketplace add "$BASE/atual"`, `codex plugin add hopper-documentation@hopper-documentation` e `python3 "$PACOTE/skills/hopper-documentation/scripts/hopper_documentation.py" gatilho-codex`. O último comando põe o gatilho deste plugin no `~/.codex/hooks.json` da sua conta (ou em `$CODEX_HOME/hooks.json`), com o caminho fixo do link `atual`. Ele guarda uma cópia do arquivo anterior e não muda nenhum outro gatilho. Depois, abra o Codex, entre em `/hooks` e aprove o gatilho 1 vez. | `/hooks` mostra o gatilho aprovado, e a lista de skills mostra `hopper-documentation`. |
 | Grok Build, terminal e editor | Os comandos do Claude Code. O Grok Build carrega o plugin do Claude Code. No editor, isso depende de **Include Third-Party Plugins, Skills, and Other Configs**, em Grok Build Settings → Agents → Third-Party Imports, que vem ligada ([gatilhos de terceiros](https://docs.grok.com/build/agents-window/reference/third-party-hooks)). | No terminal, `grok inspect` lista o gatilho `Stop` deste plugin. Nos 2, a lista de skills mostra `hopper-documentation`. |
 | Antigravity | `agy plugin validate "$PACOTE"` e `agy plugin install "$PACOTE"` | `agy plugin list` mostra o plugin. |
+
+**Por que o gatilho do Codex fica na sua conta.** O Codex prende a aprovação do gatilho de um plugin aos arquivos do plugin, e por isso cada versão nova do plugin pediria aprovação de novo ([gatilhos do Codex](https://learn.chatgpt.com/codex/hooks.md)). Um gatilho da conta é aprovado pelo comando, e o comando é o mesmo em todas as versões, porque passa pelo link `atual`. Em troca, o Codex deixa de pedir uma nova revisão do programa quando uma versão nova o muda.
 
 Se uma sessão da ferramenta já estava aberta, abra uma sessão nova. Depois, rode o comando `config` e confira a pasta de dados, o idioma, o limite e os executáveis.
 
@@ -84,9 +86,9 @@ Se uma sessão da ferramenta já estava aberta, abra uma sessão nova. Depois, r
 python3 "$PACOTE/skills/hopper-documentation/scripts/hopper_documentation.py" config
 ```
 
-**Atualizar.** Espere terminar as rodadas e as verificações em andamento em todas as ferramentas, para 2 versões nunca rodarem juntas, clone a versão nova como acima, troque o link `atual` e atualize em cada ferramenta. No Claude Code e no Grok Build, `claude plugin marketplace update hopper-documentation` e `claude plugin update hopper-documentation@hopper-documentation`. Se o `update` responder que a versão já é a mais nova, desinstale com `claude plugin uninstall hopper-documentation@hopper-documentation` e instale de novo com o `install` da tabela. No Codex, remova o plugin e o catálogo com `codex plugin remove hopper-documentation@hopper-documentation` e `codex plugin marketplace remove hopper-documentation` e instale de novo com os 2 comandos da tabela. Depois, abra `/hooks` e aprove o gatilho de novo se ele aparecer sem aprovação. No Antigravity, rode de novo os 2 comandos da tabela. O `install` troca a instalação anterior.
+**Atualizar.** Espere terminar as rodadas e as verificações em andamento em todas as ferramentas, para 2 versões nunca rodarem juntas, clone a versão nova como acima, troque o link `atual` e atualize em cada ferramenta. No Claude Code e no Grok Build, `claude plugin marketplace update hopper-documentation` e `claude plugin update hopper-documentation@hopper-documentation`. Se o `update` responder que a versão já é a mais nova, desinstale com `claude plugin uninstall hopper-documentation@hopper-documentation` e instale de novo com o `install` da tabela. No Codex, remova o plugin e o catálogo com `codex plugin remove hopper-documentation@hopper-documentation` e `codex plugin marketplace remove hopper-documentation` e instale de novo com os 2 primeiros comandos da tabela. O gatilho do Codex da sua conta segue o link `atual` e não pede aprovação de novo. Na atualização a partir da versão 3.3.6 ou mais antiga, rode também o comando `gatilho-codex` 1 vez e aprove o gatilho em `/hooks` pela última vez. No Antigravity, rode de novo os 2 comandos da tabela. O `install` troca a instalação anterior.
 
-**Remover.** No Claude Code e no Grok Build, `claude plugin uninstall hopper-documentation@hopper-documentation`. No Codex, `codex plugin remove hopper-documentation@hopper-documentation`. No Antigravity, `agy plugin uninstall` com o nome que `agy plugin list` mostra. Os documentos gravados nos projetos e a pasta de dados ficam.
+**Remover.** No Claude Code e no Grok Build, `claude plugin uninstall hopper-documentation@hopper-documentation`. No Codex, `codex plugin remove hopper-documentation@hopper-documentation` e `python3 "$PACOTE/skills/hopper-documentation/scripts/hopper_documentation.py" gatilho-codex --remover`, que tira do `~/.codex/hooks.json` só o gatilho deste plugin. No Antigravity, `agy plugin uninstall` com o nome que `agy plugin list` mostra. Os documentos gravados nos projetos e a pasta de dados ficam.
 
 **Vindo da versão 2.x.** Desinstale antes as versões 2.x. No Claude Code, use `--keep-data`, porque sem ele o Claude Code apaga a pasta de dados do plugin. Os comandos são `claude plugin uninstall --keep-data hopper-documentation-anth@hopper-documentation-anth` e `claude plugin marketplace remove hopper-documentation-anth`. No Codex, `codex plugin remove hopper-documentation-openai@hopper-documentation-openai`, que mantém a pasta de dados, e `codex plugin marketplace remove hopper-documentation-openai`. As pastas de documentação da versão 2.x ficam como estão.
 

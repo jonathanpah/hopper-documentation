@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""hopper-documentation 3.3.6.
+"""hopper-documentation 3.3.7.
 
 Documenta conversas do Claude Code, do Codex, do Grok Build (terminal e editor) e do Antigravity em 7 documentos
 Markdown na pasta docs-by-hopper-documentation do projeto: índice, conversa integral, conversa simplificada,
@@ -40,7 +40,7 @@ from pathlib import Path  # noqa: E402
 # Os adaptadores importam o núcleo por este nome. Rodando como programa, o módulo se chama __main__.
 sys.modules.setdefault("hopper_documentation", sys.modules[__name__])
 
-VERSAO = "3.3.6"
+VERSAO = "3.3.7"
 PASTA_DOC = "docs-by-hopper-documentation"
 LIMITE_PADRAO = 150000
 TOKENS_POR_IMAGEM = 5000
@@ -196,6 +196,17 @@ TEXTOS = {
         "config_dados": "Pasta de dados: ", "config_idioma": "Idioma: ", "config_limite": "Limite em {pasta}: {n} tokens",
         "config_executavel": "Executável {nome}: ", "config_nao_encontrado": "não encontrado",
         "config_gatilho": "Último gatilho {superficie}: ", "config_nunca": "nunca",
+        "gc_incluido": "Gatilho do Codex incluído em {arquivo}. Abra o Codex, entre em /hooks e aprove o gatilho 1 vez. "
+                       "As próximas versões usam o mesmo gatilho e não pedem nova aprovação.",
+        "gc_ja_esta": "O gatilho do Codex já está em {arquivo}. Nada mudou.",
+        "gc_removido": "Gatilho do Codex removido de {arquivo}.",
+        "gc_ausente": "O gatilho do Codex não está em {arquivo}. Nada mudou.",
+        "gc_copia": "Cópia anterior: {copia}",
+        "gc_invalido": "{arquivo} não tem um JSON de gatilhos válido ({motivo}). Nada mudou.",
+        "gc_sem_programa": "O programa não está em {caminho}. Instale pela pasta fixa do README e rode de novo. "
+                           "Nada mudou.",
+        "gc_motivo_objeto": "o arquivo não é um objeto JSON", "gc_motivo_hooks": "hooks não é um objeto",
+        "gc_motivo_stop": "hooks.Stop não é uma lista", "gc_motivo_conferencia": "a conferência da gravação falhou",
         "motivo_historico": "histórico não encontrado", "motivo_formato": "formato do histórico não reconhecido",
         "motivo_trava": "outra rodada da conversa ou da pasta em andamento; a espera de {minutos} minutos acabou",
         "motivo_esquema": "resposta do redator fora do esquema",
@@ -314,6 +325,17 @@ TEXTOS = {
         "config_dados": "Data folder: ", "config_idioma": "Language: ", "config_limite": "Limit in {pasta}: {n} tokens",
         "config_executavel": "Executable {nome}: ", "config_nao_encontrado": "not found",
         "config_gatilho": "Last trigger {superficie}: ", "config_nunca": "never",
+        "gc_incluido": "Codex hook added to {arquivo}. Open Codex, go to /hooks and approve the hook once. "
+                       "Later versions use the same hook and do not ask for approval again.",
+        "gc_ja_esta": "The Codex hook is already in {arquivo}. Nothing changed.",
+        "gc_removido": "Codex hook removed from {arquivo}.",
+        "gc_ausente": "The Codex hook is not in {arquivo}. Nothing changed.",
+        "gc_copia": "Previous copy: {copia}",
+        "gc_invalido": "{arquivo} does not hold valid hooks JSON ({motivo}). Nothing changed.",
+        "gc_sem_programa": "The program is not at {caminho}. Install from the fixed folder in the README and run "
+                           "again. Nothing changed.",
+        "gc_motivo_objeto": "the file is not a JSON object", "gc_motivo_hooks": "hooks is not an object",
+        "gc_motivo_stop": "hooks.Stop is not a list", "gc_motivo_conferencia": "the check of the write failed",
         "motivo_historico": "history not found", "motivo_formato": "history format not recognized",
         "motivo_trava": "another run of the conversation or folder is in progress; the {minutos}-minute wait expired",
         "motivo_esquema": "writer response outside the schema",
@@ -4098,6 +4120,129 @@ def comando_config(opcoes):
     return 0
 
 
+# O Codex aprova o gatilho de plugin pelo conteúdo da pasta do plugin, que muda a cada versão, e o gatilho da conta pelo
+# texto do comando. Por isso o gatilho do Codex fica no hooks.json da conta, com o caminho fixo do link `atual` (R63, C35).
+PROGRAMA_NO_LINK = Path(".local", "share", "hopper-documentation", "atual", "hopper-documentation", "skills",
+                        "hopper-documentation", "scripts", "hopper_documentation.py")
+COPIA_DOS_GATILHOS_DO_CODEX = "hooks.json.antes-do-hopper-documentation"
+
+
+def grupo_do_codex():
+    """O grupo `Stop` de `hooks/codex.json`, na pasta do pacote deste programa."""
+    arquivo = Path(__file__).resolve().parents[3] / "hooks" / "codex.json"
+    return json.loads(arquivo.read_text(encoding="utf-8"))["hooks"]["Stop"][0]
+
+
+def comandos_do_grupo(grupo):
+    manipuladores = grupo.get("hooks") if isinstance(grupo, dict) else None
+    return [m.get("command") for m in manipuladores if isinstance(m, dict)] if isinstance(manipuladores, list) else []
+
+
+def sem_o_gatilho_do_codex(valor, comando):
+    """Cópia de `valor` sem o comando deste plugin na lista `Stop`. Um grupo que fica sem comandos sai inteiro."""
+    valor = json.loads(json.dumps(valor))
+    grupos = valor.get("hooks", {}).get("Stop")
+    if not isinstance(grupos, list):
+        return valor
+    restantes = []
+    for grupo in grupos:
+        if comando not in comandos_do_grupo(grupo):
+            restantes.append(grupo)
+            continue
+        outros = [m for m in grupo["hooks"] if not (isinstance(m, dict) and m.get("command") == comando)]
+        if outros:
+            restantes.append(dict(grupo, hooks=outros))
+    if restantes:
+        valor["hooks"]["Stop"] = restantes
+    else:
+        del valor["hooks"]["Stop"]
+    return valor
+
+
+def fora_do_gatilho_do_codex(valor, comando):
+    """O que a conferência compara: o arquivo sem o comando deste plugin e sem o objeto `hooks` vazio."""
+    valor = sem_o_gatilho_do_codex(valor, comando)
+    if valor.get("hooks") == {}:
+        del valor["hooks"]
+    return valor
+
+
+def comando_gatilho_codex(opcoes):
+    """Acrescenta ao fim da lista `Stop` do hooks.json da conta do Codex o grupo de `hooks/codex.json` ou, com
+    `--remover`, tira só o comando deste plugin. Guarda antes uma cópia, mantém as outras entradas e a posição delas e
+    confere a gravação (R63)."""
+    usar_idioma(configuracao()[0]["idioma"])
+    arquivo = Path(os.environ.get("CODEX_HOME") or str(Path.home() / ".codex")) / "hooks.json"
+    grupo = grupo_do_codex()
+    comando = comandos_do_grupo(grupo)[0]
+    if not opcoes.remover and not (Path.home() / PROGRAMA_NO_LINK).is_file():
+        print(T["gc_sem_programa"].format(caminho=Path.home() / PROGRAMA_NO_LINK))
+        return 1
+    # Um hooks.json que é link, por exemplo de uma pasta de configurações versionada, é gravado no arquivo de destino.
+    destino = Path(os.path.realpath(str(arquivo)))
+    existia = destino.is_file()
+    try:
+        if arquivo.exists() and not existia:
+            raise ValueError(T["gc_motivo_objeto"])
+        original = destino.read_text(encoding="utf-8") if existia else ""
+        antes = json.loads(original) if existia else {}
+        if not isinstance(antes, dict):
+            raise ValueError(T["gc_motivo_objeto"])
+        if not isinstance(antes.get("hooks", {}), dict):
+            raise ValueError(T["gc_motivo_hooks"])
+        if not isinstance(antes.get("hooks", {}).get("Stop", []), list):
+            raise ValueError(T["gc_motivo_stop"])
+    except (OSError, ValueError) as erro:
+        print(T["gc_invalido"].format(arquivo=arquivo, motivo=str(erro)[:200]))
+        return 1
+    base = fora_do_gatilho_do_codex(antes, comando)
+    grupos = antes.get("hooks", {}).get("Stop", [])
+    nossos = [i for i, g in enumerate(grupos) if comando in comandos_do_grupo(g)]
+    if opcoes.remover:
+        if not nossos:
+            print(T["gc_ausente"].format(arquivo=arquivo))
+            return 0
+        depois = sem_o_gatilho_do_codex(antes, comando)
+    else:
+        if len(nossos) == 1 and grupos[nossos[0]] == grupo:
+            print(T["gc_ja_esta"].format(arquivo=arquivo))
+            return 0
+        depois = json.loads(json.dumps(antes))
+        depois.setdefault("hooks", {}).setdefault("Stop", [])
+        if len(nossos) == 1 and comandos_do_grupo(grupos[nossos[0]]) == [comando]:
+            # O grupo antigo deste plugin fica na mesma posição, para não mudar a chave de aprovação dos outros.
+            depois["hooks"]["Stop"][nossos[0]] = grupo
+        else:
+            depois = sem_o_gatilho_do_codex(antes, comando)
+            depois.setdefault("hooks", {}).setdefault("Stop", []).append(grupo)
+    copia = arquivo.with_name(COPIA_DOS_GATILHOS_DO_CODEX)
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    modo = destino.stat().st_mode & 0o777 if existia else 0o600
+    if existia:
+        gravar_atomico(copia, original)
+        os.chmod(str(copia), modo)
+    gravar_atomico(destino, json.dumps(depois, ensure_ascii=False, indent=2) + "\n")
+    os.chmod(str(destino), modo)
+    try:
+        lido = json.loads(destino.read_text(encoding="utf-8"))
+        presentes = sum(comandos_do_grupo(g).count(comando) for g in lido.get("hooks", {}).get("Stop", []))
+        certo = fora_do_gatilho_do_codex(lido, comando) == base and presentes == (0 if opcoes.remover else 1)
+    except (OSError, ValueError, AttributeError):
+        certo = False
+    if not certo:
+        if existia:
+            gravar_atomico(destino, original)
+            os.chmod(str(destino), modo)
+        else:
+            destino.unlink()
+        print(T["gc_invalido"].format(arquivo=arquivo, motivo=T["gc_motivo_conferencia"]))
+        return 1
+    print(T["gc_removido" if opcoes.remover else "gc_incluido"].format(arquivo=arquivo))
+    if existia:
+        print(T["gc_copia"].format(copia=copia))
+    return 0
+
+
 class LeitorDeArgumentos(argparse.ArgumentParser):
     """Erro de uso sai com código 1: as ferramentas tratam o código 2 do gatilho como pedido de bloqueio (R15)."""
 
@@ -4124,6 +4269,10 @@ def main(argv):
     config = comandos.add_parser("config", help="shows the effective settings")
     config.add_argument("--pasta")
     config.set_defaults(funcao=comando_config)
+    codex = comandos.add_parser("gatilho-codex", help="adds this plugin's Codex hook to the account's hooks.json, "
+                                "with the fixed path of the atual link; --remover takes it out")
+    codex.add_argument("--remover", action="store_true")
+    codex.set_defaults(funcao=comando_gatilho_codex)
     opcoes = leitor.parse_args(argv)
     try:
         return opcoes.funcao(opcoes)
