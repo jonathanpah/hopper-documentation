@@ -2,6 +2,27 @@
 
 Notable changes to this project. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The full notes of every release up to 3.3.7 are in [dev/HISTORY.md](dev/HISTORY.md).
 
+## [3.6.0] - 2026-12-13
+
+Installing and upgrading now take 1 command. Documentation runs work as in 3.5.1.
+
+### Added
+
+- `install.sh` installs the latest release, or the version given, and adds the plugin to every supported tool it finds: Claude Code (also loaded by the Grok Build terminal and editor), Codex and Antigravity. Running it again upgrades: it downloads the new release next to the installed one, waits while a documentation run is in progress, moves the `current` link (and `atual`, from 3.3.7 installations) and installs the plugin again in each tool. The Codex hook in your account stays as it is, so Codex asks for no new approval (SPEC, R64).
+  ```sh
+  curl -fsSL https://github.com/jonathanpah/hopper-documentation/releases/latest/download/install.sh | sh
+  ```
+- The README opens with what sets the plugin apart, a short demo and the install command.
+
+### Changed
+
+- CI also checks `install.sh` with shellcheck.
+- CI pins each GitHub Action to a commit hash instead of a moving major tag (`actions/checkout` v6.1.0, `actions/setup-python` v6.3.0).
+
+### Upgrade notes
+
+- Run the install command above. The manual steps in [Upgrading](README.md#upgrading) still work.
+
 ## [3.5.1] - 2026-12-13
 
 Test-only release: the program behaves as in 3.5.0.
