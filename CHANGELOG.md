@@ -2,6 +2,14 @@
 
 Notable changes to this project. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The full notes of every release up to 3.3.7 are in [dev/HISTORY.md](dev/HISTORY.md).
 
+## [3.5.1] - 2026-12-13
+
+Test-only release: the program behaves as in 3.5.0.
+
+### Changed
+
+- The hook time test (R06) and the `resume` time test (R61) now check the median of repeated runs against their limits, 300 ms and 1 second, instead of the slowest run. Every run must still finish within 5 seconds. Short pauses of the shared macOS CI machines made single runs miss the limit, and CI failed although the program was fine (SPEC, C37).
+
 ## [3.5.0] - 2026-12-13
 
 English documents now read as English. Portuguese documents do not change.
@@ -101,6 +109,7 @@ Versions 2.x were released from [hopper-documentation-anth](https://github.com/j
 
 First release: handoffs in `docs-by-hopper-documentation/`, from the `PreCompact` hook shared by Claude Code and Codex.
 
+[3.5.1]: https://github.com/jonathanpah/hopper-documentation/compare/v3.5.0...v3.5.1
 [3.5.0]: https://github.com/jonathanpah/hopper-documentation/compare/v3.4.0...v3.5.0
 [3.4.0]: https://github.com/jonathanpah/hopper-documentation/compare/v3.3.7...v3.4.0
 [3.3.7]: https://github.com/jonathanpah/hopper-documentation/compare/v3.2.0...v3.3.7

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""hopper-documentation 3.5.0.
+"""hopper-documentation 3.5.1.
 
 Documents Claude Code, Codex, Grok Build (terminal and editor) and Antigravity conversations in 7 Markdown documents
 in the project's docs-by-hopper-documentation folder: index, full conversation, simplified conversation, decisions,
@@ -12,7 +12,7 @@ import time
 START = time.monotonic()
 import resource  # noqa: E402
 
-# The hook runs on every turn and exits within 300 ms, including Python startup (R06). The recorded duration adds the
+# The hook runs on every turn, and its median run exits within 300 ms, including Python startup (R06, C37). The recorded duration adds the
 # processor time Python startup used before the 1st instruction to the wait since that instruction, as an estimate of
 # startup.
 _USAGE = resource.getrusage(resource.RUSAGE_SELF)
@@ -41,7 +41,7 @@ from pathlib import Path  # noqa: E402
 # When run as a program, the module is called __main__.
 sys.modules.setdefault("hopper_documentation", sys.modules[__name__])
 
-VERSION = "3.5.0"
+VERSION = "3.5.1"
 DOC_FOLDER = "docs-by-hopper-documentation"
 DEFAULT_LIMIT = 150000
 TOKENS_PER_IMAGE = 5000

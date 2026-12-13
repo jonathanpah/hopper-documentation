@@ -84,12 +84,12 @@ Failures are recorded in document 1 and in the data folder. When the project fol
 
 ## Installation
 
-Clone a release under `~/.local/share/hopper-documentation/` and point the `current` link at it. Keep this exact location: the Codex hook runs the program through `~/.local/share/hopper-documentation/current`. The example installs `v3.5.0`.
+Clone a release under `~/.local/share/hopper-documentation/` and point the `current` link at it. Keep this exact location: the Codex hook runs the program through `~/.local/share/hopper-documentation/current`. The example installs `v3.5.1`.
 
 ```sh
 BASE="$HOME/.local/share/hopper-documentation"
-DEST="$BASE/v3.5.0"
-git -c advice.detachedHead=false clone -q --depth 1 --branch v3.5.0 \
+DEST="$BASE/v3.5.1"
+git -c advice.detachedHead=false clone -q --depth 1 --branch v3.5.1 \
   https://github.com/jonathanpah/hopper-documentation.git "$DEST"
 ln -sfn "$DEST" "$BASE/current"
 PACKAGE="$BASE/current/hopper-documentation"

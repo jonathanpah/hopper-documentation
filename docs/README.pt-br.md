@@ -81,12 +81,12 @@ As falhas ficam registradas no documento 1 e na pasta de dados. Quando não dá 
 
 ## Instalação
 
-Clone uma versão dentro de `~/.local/share/hopper-documentation/` e aponte o link `current` para ela. Mantenha exatamente esse local, porque o gatilho do Codex roda o programa por `~/.local/share/hopper-documentation/current`. O exemplo instala a `v3.5.0`.
+Clone uma versão dentro de `~/.local/share/hopper-documentation/` e aponte o link `current` para ela. Mantenha exatamente esse local, porque o gatilho do Codex roda o programa por `~/.local/share/hopper-documentation/current`. O exemplo instala a `v3.5.1`.
 
 ```sh
 BASE="$HOME/.local/share/hopper-documentation"
-DEST="$BASE/v3.5.0"
-git -c advice.detachedHead=false clone -q --depth 1 --branch v3.5.0 \
+DEST="$BASE/v3.5.1"
+git -c advice.detachedHead=false clone -q --depth 1 --branch v3.5.1 \
   https://github.com/jonathanpah/hopper-documentation.git "$DEST"
 ln -sfn "$DEST" "$BASE/current"
 PACKAGE="$BASE/current/hopper-documentation"

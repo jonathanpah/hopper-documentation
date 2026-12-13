@@ -4,6 +4,7 @@ import json
 import os
 import signal
 import sqlite3
+import statistics
 import subprocess
 import sys
 import time
@@ -13,6 +14,7 @@ from pathlib import Path
 from support import (
     MEASURED_ENVIRONMENT,
     CASES,
+    CEILING_SECONDS,
     HARNESS,
     LANGUAGE,
     PACKAGE,
@@ -166,9 +168,9 @@ class Hook(AcceptanceCase):
             self.assertFalse(has_key(value, "async"), "R05: " + file)
 
     def test_R06_hook_saves_input_starts_check_and_exits_fast(self):
-        """20 hook runs, each within 300 ms including Python startup, with empty output and exit code 0, on a 50 MB
-        history without read permission. The hook writes its own line, and the check runs later in a separate
-        process."""
+        """20 hook runs, with a median within 300 ms including Python startup and none above the ceiling (C37), with
+        empty output and exit code 0, on a 50 MB history without read permission. The hook writes its own line, and the
+        check runs later in a separate process."""
         path = self.sandbox.claude_history(HOOK_CASE_CONVERSATION)
         path.parent.mkdir(parents=True, exist_ok=True)
         with path.open("wb") as f:
@@ -185,12 +187,15 @@ class Hook(AcceptanceCase):
             durations.append(time.monotonic() - start)
             self.assertEqual(r.returncode, 0, "R06: " + r.stderr)
             self.assertEqual(r.stdout, "", "R06: the hook wrote to standard output")
-        self.assertLessEqual(max(durations), 0.3, "R06: hook duration in seconds: %r" % durations)
+        self.assertLessEqual(statistics.median(durations), 0.3, "R06: hook durations in seconds: %r" % durations)
+        self.assertLessEqual(max(durations), CEILING_SECONDS, "R06: hook durations in seconds: %r" % durations)
         hook_lines = self.lines("hook", conversation=HOOK_CASE_CONVERSATION)
         self.assertEqual(len(hook_lines), 20, "R06: 1 line per hook run")
+        recorded = [l.get("duration_ms", 10**9) for l in hook_lines]
+        self.assertLessEqual(statistics.median(recorded), 300, "R06: recorded durations in ms: %r" % recorded)
+        self.assertLessEqual(max(recorded), CEILING_SECONDS * 1000, "R06: recorded durations in ms: %r" % recorded)
         for l in hook_lines:
             self.assertEqual(l.get("surface"), "claude-code", "R06")
-            self.assertLessEqual(l.get("duration_ms", 10**9), 300, "R06")
             self.assertTrue(
                 {"date", "kind", "surface", "conversation", "duration_ms", "result", "reason"} <= set(l),
                 "R06: fields of the hook line",

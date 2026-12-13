@@ -49,7 +49,7 @@
   "document_5": {"kind": "F", "source_in_message": 4, "or_in_ai_message_with_tool": "nota.txt"}
  },
  "run_wait_minutes": 35,
- "hook_time": {"message": "Responda só: ok {n}.", "count": 14, "last_lines": 20, "max_duration_ms": 300},
+ "hook_time": {"message": "Responda só: ok {n}.", "count": 14, "last_lines": 20, "median_duration_ms": 300, "ceiling_duration_ms": 5000},
  "limit_run": {"message": "Escreva um texto de 400 palavras sobre a cor azul em painéis.", "token_limit": 1000},
  "closing": {"message": "Documente a conversa."},
  "other_conversation": {"messages": ["Documente a conversa {codigo_s2}.", "Documente a conversa 00000000."],

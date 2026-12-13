@@ -4,9 +4,10 @@ The synthetic folder `dev/acceptance/cases/resume/project/` is in Portuguese, so
 Portuguese texts in both test languages (R48). Only the folder without conversations uses the configured language."""
 
 import json
+import statistics
 import time
 
-from support import CASES, TEXT, TEXTS, AcceptanceCase, copy_folder, write_json, inventory, reads
+from support import CASES, CEILING_SECONDS, TEXT, TEXTS, AcceptanceCase, copy_folder, write_json, inventory, reads
 
 PT = TEXTS["pt-br"]
 FOLDER = CASES / "resume" / "project"
@@ -54,17 +55,22 @@ class Resume(AcceptanceCase):
         return sandbox.project / PT["doc_folder"]
 
     def resume(self, *arguments, sandbox=None, extra=None):
-        """Runs the command in the project folder and checks the exit code, duration, files and AI calls (R61)."""
+        """Runs the command in the project folder and checks the exit code, files and AI calls, and the duration against
+        the ceiling (R61, C37)."""
+        return self.timed_resume(*arguments, sandbox=sandbox, extra=extra)[0]
+
+    def timed_resume(self, *arguments, sandbox=None, extra=None):
+        """Like `resume`, and also returns the duration in seconds."""
         sandbox = sandbox or self.sandbox
         before = inventory(sandbox.root)
         start = time.monotonic()
         r = sandbox.invoke("resume", *arguments, cwd=sandbox.project, extra=extra)
         duration = time.monotonic() - start
         self.success(r, "R61")
-        self.assertLessEqual(duration, 1.0, "R61: duration in seconds")
+        self.assertLessEqual(duration, CEILING_SECONDS, "R61: duration in seconds")
         self.assertEqual(inventory(sandbox.root), before, "R61: the command wrote files")
         self.assertEqual(sandbox.calls(), [], "R61: the command called a model")
-        return r.stdout
+        return r.stdout, duration
 
     def test_R61_most_recent_conversation(self):
         """Without `--conversation`, the output is the one for the conversation with the newest last message, with the
@@ -222,8 +228,8 @@ class Resume(AcceptanceCase):
         self.assertEqual(others[-1], PT["resume_how"], "R61")
 
     def test_R61_large_document_2(self):
-        """Edge case: document 2 is tens of megabytes, with a part that is not UTF-8 in the middle. The command finishes
-        within 1 second and finds the last message."""
+        """Edge case: document 2 is tens of megabytes, with a part that is not UTF-8 in the middle. Over 5 runs, the
+        median finishes within 1 second, and each run finds the last message."""
         doc = self.install_docs()
         d2 = doc / PT["conversations"] / "2026-12-10-c41e7a92" / PT["d2"]
         text = reads(d2).encode("utf-8")
@@ -234,7 +240,12 @@ class Resume(AcceptanceCase):
         )
         d2.write_bytes(text[:middle] + block + b"\xff\xfe\n" + block + b"\n" + text[middle:])
         self.assertGreater(d2.stat().st_size, 20 * 1024 * 1024)
-        self.assertEqual(self.resume(), DEFAULT_OUTPUT, "R61")
+        durations = []
+        for _ in range(5):
+            output, duration = self.timed_resume()
+            self.assertEqual(output, DEFAULT_OUTPUT, "R61")
+            durations.append(duration)
+        self.assertLessEqual(statistics.median(durations), 1.0, "R61: durations in seconds: %r" % durations)
 
     def new_message(self, doc, folder, n, timestamp, text, code=DELAYS):
         """Appends 1 message to the conversation's document 2, in the document 2 format."""
