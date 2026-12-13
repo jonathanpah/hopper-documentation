@@ -1,1 +1,1 @@
-Let's continue the delinquency spreadsheet migration where we left off.
+Let's continue the donations spreadsheet migration where we left off.

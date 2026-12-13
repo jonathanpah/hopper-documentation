@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""hopper-documentation 3.3.4.
+"""hopper-documentation 3.3.5.
 
 Documenta conversas do Claude Code, do Codex, do Grok Build (terminal e editor) e do Antigravity em 7 documentos
 Markdown na pasta docs-by-hopper-documentation do projeto: índice, conversa integral, conversa simplificada,
@@ -40,7 +40,7 @@ from pathlib import Path  # noqa: E402
 # Os adaptadores importam o núcleo por este nome. Rodando como programa, o módulo se chama __main__.
 sys.modules.setdefault("hopper_documentation", sys.modules[__name__])
 
-VERSAO = "3.3.4"
+VERSAO = "3.3.5"
 PASTA_DOC = "docs-by-hopper-documentation"
 LIMITE_PADRAO = 150000
 TOKENS_POR_IMAGEM = 5000

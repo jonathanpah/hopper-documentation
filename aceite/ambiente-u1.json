@@ -26,7 +26,7 @@
     "agy plugin validate <pacote>",
     "agy plugin install <pacote>"
    ],
-   "caminho_c16": "os mesmos de S5, na conta jpah do Linux, por SSH"
+   "caminho_c16": "os mesmos de S5, na conta A do Linux, por SSH"
   }
  },
  "cursor_plugin_campo_de_gatilho": "hooks",

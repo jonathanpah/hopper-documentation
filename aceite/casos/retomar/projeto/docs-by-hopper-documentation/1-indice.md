@@ -13,6 +13,6 @@ Pasta do projeto: /tmp/projeto-teste
 
 | Conversa | Ferramenta | Início | Última mensagem | Última rodada | Resultado | Assunto |
 | --- | --- | --- | --- | --- | --- | --- |
-| [c41e7a92](conversas/2026-12-10-c41e7a92/) | Claude Code | 2026-12-10 | M8-c41e7a92 | 2026-12-10 11:20 -03:00 | concluída | Relatório de vacância de novembro do Shopping Exemplo, com 2 bases de ABL |
-| [5b80d3f1](conversas/2026-12-08-5b80d3f1/) | Codex | 2026-12-08 | M8-5b80d3f1 | 2026-12-08 16:50 -03:00 | concluída | Migração da planilha de inadimplência dos lojistas para um banco DuckDB |
-| [e2f9a6b4](conversas/2026-12-04-e2f9a6b4/) | Antigravity | 2026-12-04 | M4-e2f9a6b4 | 2026-12-04 10:20 -03:00 | concluída | Roteiro do workshop de lojistas de janeiro |
+| [c41e7a92](conversas/2026-12-10-c41e7a92/) | Claude Code | 2026-12-10 | M8-c41e7a92 | 2026-12-10 11:20 -03:00 | concluída | Relatório de atrasos de novembro da Biblioteca Exemplo, com 2 bases de acervo |
+| [5b80d3f1](conversas/2026-12-08-5b80d3f1/) | Codex | 2026-12-08 | M8-5b80d3f1 | 2026-12-08 16:50 -03:00 | concluída | Migração da planilha de doações da biblioteca para um banco DuckDB |
+| [e2f9a6b4](conversas/2026-12-04-e2f9a6b4/) | Antigravity | 2026-12-04 | M4-e2f9a6b4 | 2026-12-04 10:20 -03:00 | concluída | Roteiro do workshop de voluntários de janeiro |

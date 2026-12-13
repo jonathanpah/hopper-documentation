@@ -1,5 +1,15 @@
 # Registro de mudanças / Changelog
 
+## 3.3.5
+
+### Português
+
+Não muda o comportamento do plugin. Os critérios e os exemplos de teste deixam de citar a máquina, as contas e os aliases de acesso remoto do mantenedor, que passam a ter nomes genéricos. Os exemplos do comando `retomar` passam ao tema de uma biblioteca.
+
+### English
+
+Does not change the plugin's behavior. The criteria and test examples no longer name the maintainer's machine, accounts and remote access aliases, which now have generic names. The `retomar` command examples now use a library theme.
+
 ## 3.3.4
 
 ### Português

@@ -3,14 +3,14 @@
 - Conversa: e2f9a6b4-1c3d-4e5f-8a9b-0c1d2e3f4a5b
 - Ferramenta: Antigravity
 - Pasta do projeto: /tmp/projeto-teste
-- Assunto: Roteiro do workshop de lojistas de janeiro
+- Assunto: Roteiro do workshop de voluntários de janeiro
 - Última mensagem coberta: M4-e2f9a6b4
 - Data da rodada: 2026-12-04 10:20 -03:00
 - Redator: gemini-4-hydrogen-high (modelo pedido, não informado pela ferramenta)
 
 ## Objetivo
 
-Montar o roteiro de 2 horas do workshop de lojistas de janeiro. (M1-e2f9a6b4)
+Montar o roteiro de 2 horas do workshop de voluntários de janeiro. (M1-e2f9a6b4)
 
 ## Pautas e estado atual
 

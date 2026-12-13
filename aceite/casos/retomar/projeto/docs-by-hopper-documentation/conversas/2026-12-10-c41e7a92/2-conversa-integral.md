@@ -8,36 +8,36 @@
 ## M1-c41e7a92 · 2026-12-10 09:00 -03:00 · Usuário
 <!-- registros: c41e7a92-r01 c41e7a92-r01 -->
 
-Preciso do relatório de vacância de novembro do Shopping Exemplo. Use a base do sistema de gestão de 30/11.
+Preciso do relatório de atrasos de novembro da Biblioteca Exemplo. Use a base do sistema de gestão de 30/11.
 
 ## M2-c41e7a92 · 2026-12-10 09:20 -03:00 · Claude
 <!-- registros: c41e7a92-r02 c41e7a92-r02 -->
 
-Escrevi calcular_vacancia.py, que calcula a vacância por mês a partir dessa base.
+Escrevi calcular_atrasos.py, que calcula o atraso por mês a partir dessa base.
 
-Ferramenta: Write · calcular_vacancia.py
+Ferramenta: Write · calcular_atrasos.py
 
 ## M3-c41e7a92 · 2026-12-10 09:40 -03:00 · Usuário
 <!-- registros: c41e7a92-r03 c41e7a92-r03 -->
 
-Loja em obra conta como vaga até abrir ao público.
+Empréstimo renovado conta como em dia até o novo prazo.
 
 ## M4-c41e7a92 · 2026-12-10 10:30 -03:00 · Claude
 <!-- registros: c41e7a92-r04 c41e7a92-r04 -->
 
-As seções 1 a 3 do relatório estão em relatorio-vacancia-novembro.md.
+As seções 1 a 3 do relatório estão em relatorio-atrasos-novembro.md.
 
-Ferramenta: Write · relatorio-vacancia-novembro.md
+Ferramenta: Write · relatorio-atrasos-novembro.md
 
 ## M5-c41e7a92 · 2026-12-10 10:45 -03:00 · Usuário
 <!-- registros: c41e7a92-r05 c41e7a92-r05 -->
 
-Calcule a taxa de novembro com as 2 bases de ABL.
+Calcule a taxa de novembro com as 2 bases de acervo.
 
 ## M6-c41e7a92 · 2026-12-10 11:00 -03:00 · Claude
 <!-- registros: c41e7a92-r06 c41e7a92-r06 -->
 
-Com a ABL bruta, a vacância de novembro fica em 6,8%. Com a ABL própria, fica em 7,4%. A seção 4, de comentários, depende da base escolhida.
+Com o acervo total, o atraso de novembro fica em 6,8%. Com o acervo circulante, fica em 7,4%. A seção 4, de comentários, depende da base escolhida.
 
 ## M7-c41e7a92 · 2026-12-10 11:10 -03:00 · Usuário
 <!-- registros: c41e7a92-r07 c41e7a92-r07 -->
