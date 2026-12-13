@@ -1,10 +1,10 @@
 # hopper-documentation
 
-**English** | [Português (Brasil)](README.pt-br.md)
+**English** | [Português (Brasil)](docs/README.pt-br.md)
 
 A plugin that documents AI conversations in 7 Markdown documents, in Claude Code, Codex, Grok Build (terminal and editor) and Antigravity, on macOS and Linux. Each conversation has its own documents 2, 3 and 7, and the project folder has 1 copy of documents 1, 4, 5 and 6 for all conversations. A conversation has only document 2 until its first run with the model. With the documents, another person or another session continues the work without rereading the conversation. The documents are in English or in Portuguese (Brazil).
 
-Read the [skill](hopper-documentation/skills/hopper-documentation/SKILL.md), the [writing rules](hopper-documentation/skills/hopper-documentation/writing-rules.md), the [document templates](hopper-documentation/skills/hopper-documentation/templates.md) or the [document index](index.md). Version 3.0.0 replaces `hopper-documentation-anth` and `hopper-documentation-openai` 2.1.0; see the [changelog](CHANGELOG.md).
+Read the [skill](hopper-documentation/skills/hopper-documentation/SKILL.md), the [writing rules](hopper-documentation/skills/hopper-documentation/writing-rules.md), the [document templates](hopper-documentation/skills/hopper-documentation/templates.md) or the [document index](docs/index.md). Version 3.0.0 replaces `hopper-documentation-anth` and `hopper-documentation-openai` 2.1.0; see the [changelog](CHANGELOG.md).
 
 ## What gets written
 
@@ -59,13 +59,13 @@ A failed run is recorded in document 1 and in the data folder. A failure to writ
 
 ## Installation
 
-Clone the version you want into a fixed folder. The example uses the `v3.3.5` tag.
+Clone the version you want into a fixed folder. The example uses the `v3.3.6` tag.
 
 ```sh
 BASE="$HOME/.local/share/hopper-documentation"
-DEST="$BASE/v3.3.5"
+DEST="$BASE/v3.3.6"
 git init -q "$DEST"
-git -C "$DEST" fetch -q --depth 1 https://github.com/jonathanpah/hopper-documentation.git v3.3.5
+git -C "$DEST" fetch -q --depth 1 https://github.com/jonathanpah/hopper-documentation.git v3.3.6
 git -C "$DEST" checkout -q FETCH_HEAD
 ln -sfn "$DEST" "$BASE/atual"
 PACKAGE="$BASE/atual/hopper-documentation"
@@ -133,13 +133,13 @@ The data folder also keeps the logs `verificacoes.jsonl` (1 line per check, with
 
 ## Tests
 
-The spec's acceptance tests are in `aceite/`, and the executor's tests are in `tests/`. Both run with Python 3.9 or newer, from the repository root, and the `HOPPER_DOCUMENTATION_IDIOMA` variable picks the language of the documents, `pt-br` (default) or `en`.
+The spec's acceptance tests are in `dev/aceite/`, and the executor's tests are in `dev/tests/`. Both run with Python 3.9 or newer, from the repository root, and the `HOPPER_DOCUMENTATION_IDIOMA` variable picks the language of the documents, `pt-br` (default) or `en`.
 
 ```sh
-(cd aceite/testes && TZ=UTC HOPPER_DOCUMENTATION_IDIOMA=en python3 -m unittest discover -s . -p 'test_*.py')
-HOPPER_DOCUMENTATION_IDIOMA=en python3 -m unittest discover -s tests
+(cd dev/aceite/testes && TZ=UTC HOPPER_DOCUMENTATION_IDIOMA=en python3 -m unittest discover -s . -p 'test_*.py')
+HOPPER_DOCUMENTATION_IDIOMA=en python3 -m unittest discover -s dev/tests
 ```
 
 ## License
 
-MIT. See [LICENSE](LICENSE). [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Code of Conduct](CODE_OF_CONDUCT.md)
+MIT. See [LICENSE](LICENSE). [Contributing](.github/CONTRIBUTING.md) · [Security](.github/SECURITY.md) · [Code of Conduct](.github/CODE_OF_CONDUCT.md)

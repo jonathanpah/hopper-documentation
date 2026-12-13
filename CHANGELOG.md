@@ -1,5 +1,15 @@
 # Registro de mudanças / Changelog
 
+## 3.3.6
+
+### Português
+
+Não muda o comportamento do plugin nem a instalação. A raiz do repositório fica só com o plugin, o `README.md`, a licença, este registro, o `AGENTS.md` e as pastas. A spec, os critérios de aceite e os testes passam para `dev/`. O README em português e o índice técnico passam para `docs/`. O guia de contribuição, a política de segurança e o código de conduta passam para `.github/`, cada um com o inglês e o português no mesmo arquivo.
+
+### English
+
+Does not change the plugin's behavior or installation. The repository root keeps only the plugin, `README.md`, the license, this changelog, `AGENTS.md` and the folders. The spec, the acceptance criteria and the tests move to `dev/`. The Portuguese README and the technical index move to `docs/`. The contributing guide, the security policy and the code of conduct move to `.github/`, each with English and Portuguese in the same file.
+
 ## 3.3.5
 
 ### Português
