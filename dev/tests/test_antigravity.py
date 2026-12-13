@@ -1,6 +1,6 @@
-"""Testes do executor do adaptador do Antigravity (U7). Conferem o leitor fora do caso B1 de S5 (volume em vários pontos
-de partida, formato, pedido recusado ou fora de chamada de comando, passo repetido, imagem lida por ferramenta) e o
-redator `agy` (comando, regras, entrada em stream-json e saída). Só biblioteca padrão, Python 3.9."""
+"""Executor tests for the Antigravity adapter. They check the reader beyond the Antigravity copy case (volume from
+several starting points, format, a refused request or one outside a shell call, a repeated step, an image read by a
+tool) and the `agy` writer (command, rules, stream-json input and output). Standard library only, Python 3.9."""
 import importlib.util
 import json
 import re
@@ -10,317 +10,318 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from carregar import CASOS, N, RAIZ
+from load import CASES, N, ROOT
 
-AGY = N.carregar_adaptador("antigravity")
-CASO = CASOS / "b1" / "s5"
-PEDIDO = 'python3 "/x/skills/hopper-documentation/scripts/hopper_documentation.py" pedido'
-
-
-def frase_com_valor_sintetico():
-    """A frase do usuário com o valor sintético do caso B1 de S5 (passo 18), lida do caso: R55 só aceita o valor em
-    `dev/aceite/casos/**` e `dev/aceite/roteiro.json`."""
-    for linha in (CASO / "historico.jsonl").read_text(encoding="utf-8").splitlines():
-        registro = json.loads(linha)
-        if registro.get("step_index") == 18:
-            return re.search(r"<USER_REQUEST>\s*(.*?)\s*</USER_REQUEST>", registro["content"], re.S).group(1)
-    raise AssertionError("passo 18 ausente no caso B1 de S5")
+AGY = N.load_adapter("antigravity")
+CASE = CASES / "copy" / "antigravity"
+REQUEST = 'python3 "/x/skills/hopper-documentation/scripts/hopper_documentation.py" request'
 
 
-def volume_de_referencia():
-    especificacao = importlib.util.spec_from_file_location("volume_de_aceite", str(RAIZ / "dev" / "aceite" / "volume.py"))
-    valor = importlib.util.module_from_spec(especificacao)
-    especificacao.loader.exec_module(valor)
-    return valor
+def phrase_with_synthetic_value():
+    """The user's sentence with the synthetic value of the Antigravity copy case (step 18), read from the case: R55 only
+    accepts that value in `dev/acceptance/cases/**` and `dev/acceptance/scenario.json`."""
+    for line in (CASE / "history.jsonl").read_text(encoding="utf-8").splitlines():
+        record = json.loads(line)
+        if record.get("step_index") == 18:
+            return re.search(r"<USER_REQUEST>\s*(.*?)\s*</USER_REQUEST>", record["content"], re.S).group(1)
+    raise AssertionError("step 18 missing from the Antigravity copy case")
 
 
-def usuario(passo, texto, **extra):
-    return dict({"step_index": passo, "source": "USER_EXPLICIT", "type": "USER_INPUT", "status": "DONE",
-                 "created_at": "2026-12-08T23:5%dZ" % (passo % 10),
+def reference_volume():
+    specification = importlib.util.spec_from_file_location("acceptance_volume", str(ROOT / "dev" / "acceptance" / "volume.py"))
+    value = importlib.util.module_from_spec(specification)
+    specification.loader.exec_module(value)
+    return value
+
+
+def user(step, text, **extra):
+    return dict({"step_index": step, "source": "USER_EXPLICIT", "type": "USER_INPUT", "status": "DONE",
+                 "created_at": "2026-12-08T23:5%dZ" % (step % 10),
                  "content": "<USER_REQUEST>\n%s\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nhora\n</ADDITIONAL_METADATA>"
-                            % texto}, **extra)
+                            % text}, **extra)
 
 
-def resposta(passo, conteudo=None, chamadas=None, **extra):
-    linha = {"step_index": passo, "source": "MODEL", "type": "PLANNER_RESPONSE", "status": "DONE",
-             "created_at": "2026-12-08T23:5%dZ" % (passo % 10), "thinking": "pensando"}
-    if conteudo is not None:
-        linha["content"] = conteudo
-    if chamadas is not None:
-        linha["tool_calls"] = chamadas
-    return dict(linha, **extra)
+def response(step, content=None, calls=None, **extra):
+    line = {"step_index": step, "source": "MODEL", "type": "PLANNER_RESPONSE", "status": "DONE",
+             "created_at": "2026-12-08T23:5%dZ" % (step % 10), "thinking": "pensando"}
+    if content is not None:
+        line["content"] = content
+    if calls is not None:
+        line["tool_calls"] = calls
+    return dict(line, **extra)
 
 
-def resultado(passo, conteudo, **extra):
-    return dict({"step_index": passo, "source": "MODEL", "type": "GENERIC", "status": "DONE",
-                 "created_at": "2026-12-08T23:5%dZ" % (passo % 10), "content": conteudo}, **extra)
+def result(step, content, **extra):
+    return dict({"step_index": step, "source": "MODEL", "type": "GENERIC", "status": "DONE",
+                 "created_at": "2026-12-08T23:5%dZ" % (step % 10), "content": content}, **extra)
 
 
-def comando(texto):
-    return {"name": "run_command", "args": {"CommandLine": texto, "WaitMsBeforeAsync": 5000}}
+def command(text):
+    return {"name": "run_command", "args": {"CommandLine": text, "WaitMsBeforeAsync": 5000}}
 
 
 class Ctx:
-    def __init__(self, historico):
-        self.superficie, self.historico, self.estado, self.autor = "antigravity", str(historico), {}, "Gemini"
-        self.observacoes = []
+    def __init__(self, history):
+        self.surface, self.history, self.state, self.author = "antigravity", str(history), {}, "Gemini"
+        self.observations = []
 
 
-class Leitor(unittest.TestCase):
+class Reader(unittest.TestCase):
     def setUp(self):
-        self.pasta = Path(tempfile.mkdtemp(prefix="agy-"))
-        self.addCleanup(shutil.rmtree, str(self.pasta), True)
-        self.caminho = self.pasta / "transcript_full.jsonl"
+        self.folder = Path(tempfile.mkdtemp(prefix="agy-"))
+        self.addCleanup(shutil.rmtree, str(self.folder), True)
+        self.path = self.folder / "transcript_full.jsonl"
 
-    def grava(self, *linhas, modo="w"):
-        with open(self.caminho, modo, encoding="utf-8") as arquivo:
-            for linha in linhas:
-                arquivo.write((linha if isinstance(linha, str) else json.dumps(linha, ensure_ascii=False)) + "\n")
+    def write(self, *lines, mode="w"):
+        with open(self.path, mode, encoding="utf-8") as file:
+            for line in lines:
+                file.write((line if isinstance(line, str) else json.dumps(line, ensure_ascii=False)) + "\n")
 
-    def ler(self, posicao=0):
-        return AGY.ler({"historico": str(self.caminho)}, posicao, {})
+    def read(self, position=0):
+        return AGY.read({"history": str(self.path)}, position, {})
 
-    def test_volume_do_caso_em_varios_pontos(self):
-        """B6: o volume confere com dev/aceite/volume.py no caso B1 de S5, do início e a partir de cada linha."""
-        caso = json.loads((CASO / "caso.json").read_text(encoding="utf-8"))
-        historico = CASO / caso["historico"]
-        leitura = AGY.ler({"historico": str(historico)}, 0, {})
-        self.assertEqual((leitura["caracteres"], leitura["imagens"]),
-                         (caso["volume"]["caracteres"], caso["volume"]["imagens"]))
-        referencia = volume_de_referencia()
-        dados = historico.read_bytes()
-        posicao = 0
-        while posicao < len(dados):
-            esperado = referencia.contar(str(historico), "antigravity", posicao)
-            leitura = AGY.ler({"historico": str(historico)}, posicao, {})
-            self.assertEqual((leitura["caracteres"], leitura["imagens"]),
-                             (esperado["caracteres"], esperado["imagens"]), posicao)
-            posicao = dados.index(b"\n", posicao) + 1
+    def test_case_volume_at_several_points(self):
+        """Volume rule: the volume matches dev/acceptance/volume.py on the Antigravity copy case, from the start and
+        from each line."""
+        case = json.loads((CASE / "case.json").read_text(encoding="utf-8"))
+        history = CASE / case["history"]
+        reading = AGY.read({"history": str(history)}, 0, {})
+        self.assertEqual((reading["characters"], reading["images"]),
+                         (case["volume"]["characters"], case["volume"]["images"]))
+        reference = reference_volume()
+        data = history.read_bytes()
+        position = 0
+        while position < len(data):
+            expected = reference.count_volume(str(history), "antigravity", position)
+            reading = AGY.read({"history": str(history)}, position, {})
+            self.assertEqual((reading["characters"], reading["images"]),
+                             (expected["characters"], expected["images"]), position)
+            position = data.index(b"\n", position) + 1
 
-    def test_formato_e_historico_ausente(self):
-        """C13 e R14: histórico ausente; 1º registro sem `type`; parte nova sem nenhuma linha JSON; e parte nova só
-        com tipos desconhecidos param sem avançar a posição. Um registro sem `step_index` no início da parte nova é
-        lido, e a posição avança."""
-        with self.assertRaises(N.HistoricoNaoEncontrado):
-            self.ler()
-        for linhas in ([{"step_index": 0, "content": "x"}], [{"step_index": 0, "type": 3, "content": "x"}],
-                       [{"step_index": 0, "content": "x"}, usuario(1, "oi")], ["texto"],
+    def test_format_and_missing_history(self):
+        """C13 and R14: a missing history, a 1st record without `type`, a new part without any JSON line, and a new part
+        with only unknown types stop without moving the position. A record without `step_index` at the start of the
+        new part is read, and the position moves."""
+        with self.assertRaises(N.HistoryNotFound):
+            self.read()
+        for lines in ([{"step_index": 0, "content": "x"}], [{"step_index": 0, "type": 3, "content": "x"}],
+                       [{"step_index": 0, "content": "x"}, user(1, "oi")], ["text"],
                        [{"step_index": 0, "type": "USER_MESSAGE_V2", "content": "x"},
                         {"step_index": 1, "type": "MODEL_TURN", "text": "y"}]):
-            with self.subTest(linhas=linhas):
-                self.grava(*linhas)
-                with self.assertRaises(N.FormatoNaoReconhecido):
-                    self.ler()
-        self.grava(usuario(0, "oi"), resposta(1, "olá"))
-        fim = self.ler()["posicao"]
-        self.grava({"step_index": 2, "type": "CHECKPOINT", "content": "x"}, usuario(3, "mais"), modo="a")
-        self.assertEqual(self.ler(fim)["linhas"], 2)
-        fim = self.ler(fim)["posicao"]
-        self.grava({"type": "CHECKPOINT"}, {"type": "USER_INPUT", "content": "<USER_REQUEST>\nsem passo\n</USER_REQUEST>"},
-                   modo="a")
-        leitura = self.ler(fim)
-        self.assertEqual((leitura["linhas"], leitura["caracteres"]), (2, len("<USER_REQUEST>\nsem passo\n</USER_REQUEST>")))
-        self.assertEqual(leitura["posicao"], self.caminho.stat().st_size)
+            with self.subTest(lines=lines):
+                self.write(*lines)
+                with self.assertRaises(N.UnrecognizedFormat):
+                    self.read()
+        self.write(user(0, "oi"), response(1, "olá"))
+        end = self.read()["position"]
+        self.write({"step_index": 2, "type": "CHECKPOINT", "content": "x"}, user(3, "mais"), mode="a")
+        self.assertEqual(self.read(end)["lines"], 2)
+        end = self.read(end)["position"]
+        self.write({"type": "CHECKPOINT"}, {"type": "USER_INPUT", "content": "<USER_REQUEST>\nsem passo\n</USER_REQUEST>"},
+                   mode="a")
+        reading = self.read(end)
+        self.assertEqual((reading["lines"], reading["characters"]), (2, len("<USER_REQUEST>\nsem passo\n</USER_REQUEST>")))
+        self.assertEqual(reading["position"], self.path.stat().st_size)
 
-    def test_campo_em_forma_desconhecida_conta_como_texto(self):
-        """Caso de borda de R09: um `content` que não é texto conta pelos textos dele, nunca como imagem."""
-        self.grava(resposta(1, [{"type": "file", "data": "a" * 30}], [{"name": "x", "args": {}}]))
-        leitura = self.ler()
-        self.assertEqual((leitura["caracteres"], leitura["imagens"]), (30 + len("pensando") + 1 + 2, 0))
+    def test_field_in_unknown_shape_counts_as_text(self):
+        """R09 edge case: a `content` that is not text counts by its texts, never as an image."""
+        self.write(response(1, [{"type": "file", "data": "a" * 30}], [{"name": "x", "args": {}}]))
+        reading = self.read()
+        self.assertEqual((reading["characters"], reading["images"]), (30 + len("pensando") + 1 + 2, 0))
 
-    def test_pedido_com_e_sem_aspas_recusado_e_fora_de_comando(self):
-        """C09 e R17: o pedido vale na chamada de comando, com ou sem aspas e com --conversa; não vale quando o
-        resultado traz a recusa do usuário nem em chamada que não é de comando."""
-        self.grava(usuario(0, "rode"), resposta(1, None, [comando(PEDIDO)]), resultado(2, "pedido registrado"),
-                   resposta(3, None, [comando(PEDIDO.replace('"', "") + " --conversa 1a2b3c4d")]),
-                   resultado(4, "ok"),
-                   resposta(5, None, [comando(PEDIDO)]), resultado(6, "Command was rejected by the user."),
-                   resposta(7, None, [{"name": "write_to_file", "args": {"Content": PEDIDO, "TargetFile": "/x/a"}}]),
-                   resultado(8, "ok"), resposta(9, "pronto"))
-        self.assertEqual(self.ler()["pedidos"], ["", "1a2b3c4d"])
+    def test_request_quoted_unquoted_refused_and_outside_command(self):
+        """C09 and R17: the request counts in a shell call, with or without quotes and with --conversation; it does not
+        count when the result carries the user's refusal, or in a call that is not a shell call."""
+        self.write(user(0, "run"), response(1, None, [command(REQUEST)]), result(2, "request recorded"),
+                   response(3, None, [command(REQUEST.replace('"', "") + " --conversation 1a2b3c4d")]),
+                   result(4, "ok"),
+                   response(5, None, [command(REQUEST)]), result(6, "Command was rejected by the user."),
+                   response(7, None, [{"name": "write_to_file", "args": {"Content": REQUEST, "TargetFile": "/x/a"}}]),
+                   result(8, "ok"), response(9, "pronto"))
+        self.assertEqual(self.read()["requests"], ["", "1a2b3c4d"])
 
-    def test_recusa_vale_so_para_a_chamada_do_resultado(self):
-        """C09 e caso de borda de R17: com várias chamadas na mesma linha, o resultado de ordem k é o da chamada k; a
-        recusa que aparece no resultado de outra chamada não anula o pedido."""
-        lida = {"name": "read_file", "args": {"Path": "/x/notas.md"}}
-        self.grava(usuario(0, "rode"), resposta(1, None, [lida, comando(PEDIDO)]),
-                   resultado(2, "As notas dizem: the job was cancelled by the user ontem."), resultado(3, "ok"),
-                   resposta(4, None, [lida, comando(PEDIDO + " --conversa 1a2b3c4d")]), resultado(5, "ok"),
-                   resultado(6, "Command was rejected by the user."), resposta(7, "pronto"))
-        self.assertEqual(self.ler()["pedidos"], [""])
+    def test_refusal_applies_only_to_its_call(self):
+        """C09 and R17 edge case: with several calls on the same line, the k-th result belongs to the k-th call; a
+        refusal in another call's result does not cancel the request."""
+        read_one = {"name": "read_file", "args": {"Path": "/x/notas.md"}}
+        self.write(user(0, "run"), response(1, None, [read_one, command(REQUEST)]),
+                   result(2, "As notas dizem: the job was cancelled by the user ontem."), result(3, "ok"),
+                   response(4, None, [read_one, command(REQUEST + " --conversation 1a2b3c4d")]), result(5, "ok"),
+                   result(6, "Command was rejected by the user."), response(7, "pronto"))
+        self.assertEqual(self.read()["requests"], [""])
 
-    def test_copia_marcas_imagens_passo_repetido_e_resultados(self):
-        """Anexo B e R26: as marcas saem; cada item de `media` do usuário vira o texto fixo de imagem; a imagem lida
-        por ferramenta (`media` em GENERIC) e o raciocínio ficam fora; os resultados não interrompem a mensagem da IA;
-        o texto vem antes das linhas de ferramenta; um USER_INPUT que fica vazio sem as marcas não parte a mensagem da
-        IA; um passo repetido conta 1 vez; a hora é `created_at`."""
-        frase = frase_com_valor_sintetico()
-        self.grava(usuario(0, "veja", media=[{"mime_type": "image/png", "uri": "/x/a.png"}] * 2),
-                   resposta(1, "Vou ler.", [{"name": "read_file", "args": {"Path": "/x/a.png"}}]),
-                   resultado(2, "lido", media=[{"mime_type": "image/png", "uri": "/x/a.png"}]),
-                   resposta(3, None, [comando("ls")]), resultado(4, "a.png"),
+    def test_copy_markers_images_repeated_step_and_results(self):
+        """Antigravity copy rules and R26: the markers are removed; each user `media` item becomes the fixed image text;
+        an image read by a tool (`media` in GENERIC) and the reasoning are left out; results do not interrupt the
+        model's message; the text comes before the tool lines; a USER_INPUT that is empty without the markers does
+        not split the model's message; a repeated step counts once; the time is `created_at`."""
+        phrase = phrase_with_synthetic_value()
+        self.write(user(0, "veja", media=[{"mime_type": "image/png", "uri": "/x/a.png"}] * 2),
+                   response(1, "Vou ler.", [{"name": "read_file", "args": {"Path": "/x/a.png"}}]),
+                   result(2, "lido", media=[{"mime_type": "image/png", "uri": "/x/a.png"}]),
+                   response(3, None, [command("ls")]), result(4, "a.png"),
                    {"step_index": 8, "type": "USER_INPUT", "created_at": "2026-12-08T23:58Z",
                     "content": "<ADDITIONAL_METADATA>\nhora\n</ADDITIONAL_METADATA>"},
-                   resposta(5, "Pronto."), resposta(5, "Pronto de novo."),
+                   response(5, "Pronto."), response(5, "Done again."),
                    {"step_index": 6, "type": "CHECKPOINT", "created_at": "2026-12-08T23:56Z"},
-                   usuario(7, frase))
-        registros = AGY.registros_da_copia(Ctx(self.caminho))
-        mensagens = AGY.mensagens_da_copia(registros, Ctx(self.caminho))
-        resumo = [(m["autor"], m["texto"], m["primeiro"], m["ultimo"], m["hora"]) for m in mensagens]
-        imagem, ferramenta = N.T["imagem"], N.T["ferramenta"]
-        self.assertEqual(resumo, [
-            (N.T["autores"]["usuario"], "veja\n\n%s\n\n%s" % (imagem, imagem), "0", "0", "2026-12-08T23:50Z"),
-            ("Gemini", "Vou ler.\n\n%sread_file · /x/a.png\n\n%srun_command\n\nPronto." % (ferramenta, ferramenta),
+                   user(7, phrase))
+        records = AGY.copy_records(Ctx(self.path))
+        messages = AGY.copy_messages_list(records, Ctx(self.path))
+        summary = [(m["author"], m["text"], m["first"], m["last"], m["time"]) for m in messages]
+        image, tool = N.T["image"], N.T["tool"]
+        self.assertEqual(summary, [
+            (N.T["authors"]["user"], "veja\n\n%s\n\n%s" % (image, image), "0", "0", "2026-12-08T23:50Z"),
+            ("Gemini", "Vou ler.\n\n%sread_file · /x/a.png\n\n%srun_command\n\nPronto." % (tool, tool),
              "1", "5", "2026-12-08T23:51Z"),
-            (N.T["autores"]["usuario"], N.ocultar(frase), "7", "7", "2026-12-08T23:57Z")])
-        valor = frase.split()[-2]
-        self.assertNotEqual(N.ocultar(frase), frase)
-        self.assertNotIn(valor, mensagens[-1]["texto"])
+            (N.T["authors"]["user"], N.redact(phrase), "7", "7", "2026-12-08T23:57Z")])
+        value = phrase.split()[-2]
+        self.assertNotEqual(N.redact(phrase), phrase)
+        self.assertNotIn(value, messages[-1]["text"])
 
 
-class Redator(unittest.TestCase):
+class Writer(unittest.TestCase):
     def setUp(self):
-        self.pasta = Path(tempfile.mkdtemp(prefix="agy-redator-"))
-        self.addCleanup(shutil.rmtree, str(self.pasta), True)
+        self.folder = Path(tempfile.mkdtemp(prefix="agy-writer-"))
+        self.addCleanup(shutil.rmtree, str(self.folder), True)
 
-    def test_comando_regras_e_entrada(self):
-        """Anexo D e revisão de U1, item 6: `-p ""`, stream-json nos 2 sentidos, o esquema por --json-schema, o
-        arquivo de regras na pasta de arquivos da chamada, fora da temporária, e a entrada como 1 evento `user` com a
-        instrução no início."""
-        arquivos, temporaria = self.pasta / "redator-1-arquivos", self.pasta / "redator-1"
-        arquivos.mkdir()
-        temporaria.mkdir()
-        argv = AGY.comando_do_redator("/bin/agy", "gemini-4-hydrogen-high", None, "instrução", {"type": "object"},
-                                      str(arquivos), str(temporaria))
+    def test_command_rules_and_input(self):
+        """Writer command: `-p ""`, stream-json in both directions, the schema through --json-schema, the rules file in
+        the call's file folder, outside the temporary folder, and the input as 1 `user` event with the instruction at
+        the start."""
+        files, temporary = self.folder / "writer-1-files", self.folder / "writer-1"
+        files.mkdir()
+        temporary.mkdir()
+        argv = AGY.writer_command("/bin/agy", "gemini-4-hydrogen-high", None, "instruction", {"type": "object"},
+                                      str(files), str(temporary))
         self.assertEqual(argv[:8], ["/bin/agy", "-p", "", "--input-format", "stream-json", "--output-format",
                                     "stream-json", "--model"])
         self.assertEqual(argv[argv.index("--json-schema") + 1], '{"type": "object"}')
-        regras = Path(argv[argv.index("--settings") + 1])
-        self.assertEqual(regras.parent, arquivos)
-        self.assertEqual(json.loads(regras.read_text(encoding="utf-8")), AGY.REGRAS_DO_REDATOR)
+        rules = Path(argv[argv.index("--settings") + 1])
+        self.assertEqual(rules.parent, files)
+        self.assertEqual(json.loads(rules.read_text(encoding="utf-8")), AGY.WRITER_RULES)
         self.assertEqual(argv[-1], "--sandbox")
-        self.assertEqual(list(temporaria.iterdir()), [])
-        entrada = AGY.entrada_completa("<trecho_novo>x\n\"y\"</trecho_novo>", "instrução", {"type": "object"})
-        self.assertTrue(entrada.endswith("\n") and entrada.count("\n") == 1)
-        self.assertEqual(json.loads(entrada), {"event": "user", "message": {
-            "role": "user", "content": "<instrucao>instrução</instrucao>\n\n<trecho_novo>x\n\"y\"</trecho_novo>"}})
+        self.assertEqual(list(temporary.iterdir()), [])
+        hook_input = AGY.full_input("<new_segment>x\n\"y\"</new_segment>", "instruction", {"type": "object"})
+        self.assertTrue(hook_input.endswith("\n") and hook_input.count("\n") == 1)
+        self.assertEqual(json.loads(hook_input), {"event": "user", "message": {
+            "role": "user", "content": "<instruction>instruction</instruction>\n\n<new_segment>x\n\"y\"</new_segment>"}})
 
-    def test_saida_do_agy(self):
-        """R30 e R32: a resposta vem de `structured_output` (objeto ou texto JSON de objeto); o modelo vem de `init` e
-        os tokens de `usage`; sem `init`, vale o modelo pedido como não informado; status de erro, código diferente de
-        0 ou resposta fora de objeto falham com o motivo; as tentativas são os passos de ferramenta, contados 1 vez
-        por `step_index`, e ficam vazias sem passos na saída."""
-        def saida(objeto, modelo="gemini-4-hydrogen-high", status="SUCCESS", **extra):
-            eventos = [{"event": "init", "init": {"model": modelo}}] if modelo else []
-            eventos += [{"event": "step_update", "step_update": {"step_index": 0, "step_type": "user_input"}},
-                        {"event": "result", "result": dict({"status": status, "structured_output": objeto,
+    def test_agy_output(self):
+        """R30 and R32: the answer comes from `structured_output` (an object or the JSON text of an object); the model
+        comes from `init` and the tokens from `usage`; without `init`, the requested model counts as not reported; an
+        error status, a nonzero exit code or an answer that is not an object fail with the reason; attempts are the
+        tool steps, counted once per `step_index`, and are empty without steps in the output."""
+        def output(obj, model="gemini-4-hydrogen-high", status="SUCCESS", **extra):
+            events = [{"event": "init", "init": {"model": model}}] if model else []
+            events += [{"event": "step_update", "step_update": {"step_index": 0, "step_type": "user_input"}},
+                        {"event": "result", "result": dict({"status": status, "structured_output": obj,
                                                             "usage": {"output_tokens": 9}}, **extra)}]
-            return "\n".join(json.dumps(e, ensure_ascii=False) for e in eventos) + "\n"
-        pedido = "gemini-4-hydrogen-high"
-        self.assertEqual(AGY.interpretar_saida(0, saida({"a": 1}), "", "", pedido), ({"a": 1}, {pedido: 9}, 0))
-        passos = [{"event": "step_update", "step_update": {"step_index": i, "step_type": t, "state": e}}
+            return "\n".join(json.dumps(e, ensure_ascii=False) for e in events) + "\n"
+        request = "gemini-4-hydrogen-high"
+        self.assertEqual(AGY.parse_output(0, output({"a": 1}), "", "", request), ({"a": 1}, {request: 9}, 0))
+        steps = [{"event": "step_update", "step_update": {"step_index": i, "step_type": t, "state": e}}
                   for i, t, e in ((1, "tool", "ACTIVE"), (1, "tool", "DONE"), (2, "tool", "DONE"),
                                   (3, "agent_response", "DONE"))]
-        com_passos = "\n".join(json.dumps(p) for p in passos) + "\n" + saida({"a": 1})
-        self.assertEqual(AGY.interpretar_saida(0, com_passos, "", "", pedido)[2], 2)
-        sem_passos = "\n".join(l for l in saida({"a": 1}).split("\n") if "step_update" not in l)
-        self.assertEqual(AGY.interpretar_saida(0, sem_passos, "", "", pedido)[2], "")
-        self.assertEqual(AGY.interpretar_saida(0, saida('{"a": 1}', "outro"), "", "", pedido)[:2],
-                         ({"a": 1}, {"outro": 9}))
-        self.assertEqual(AGY.interpretar_saida(0, saida({"a": 1}, None), "", "", pedido)[1],
-                         {pedido: N.T["nao_informado"]})
-        # Modelo informado sem os tokens de saída: vale o modelo informado (R32).
-        self.assertEqual(AGY.interpretar_saida(0, saida({"a": 1}, "outro", usage={}), "", "", pedido)[1],
-                         {"outro": None})
-        self.assertEqual(AGY.interpretar_saida(0, saida({"a": 1}, usage={}), "", "", pedido)[1], {pedido: None})
-        # U+2028 cru dentro de um texto do JSON não parte o evento (R30).
-        self.assertEqual(AGY.interpretar_saida(0, saida({"a": "x\u2028y\u0085z"}), "", "", pedido)[0],
+        with_steps = "\n".join(json.dumps(p) for p in steps) + "\n" + output({"a": 1})
+        self.assertEqual(AGY.parse_output(0, with_steps, "", "", request)[2], 2)
+        without_steps = "\n".join(l for l in output({"a": 1}).split("\n") if "step_update" not in l)
+        self.assertEqual(AGY.parse_output(0, without_steps, "", "", request)[2], "")
+        self.assertEqual(AGY.parse_output(0, output('{"a": 1}', "other"), "", "", request)[:2],
+                         ({"a": 1}, {"other": 9}))
+        self.assertEqual(AGY.parse_output(0, output({"a": 1}, None), "", "", request)[1],
+                         {request: N.T["not_reported"]})
+        # Model reported without output tokens: the reported model counts (R32).
+        self.assertEqual(AGY.parse_output(0, output({"a": 1}, "other", usage={}), "", "", request)[1],
+                         {"other": None})
+        self.assertEqual(AGY.parse_output(0, output({"a": 1}, usage={}), "", "", request)[1], {request: None})
+        # A raw U+2028 inside a JSON string does not split the event (R30).
+        self.assertEqual(AGY.parse_output(0, output({"a": "x\u2028y\u0085z"}), "", "", request)[0],
                          {"a": "x\u2028y\u0085z"})
-        for objeto in ("texto", [1], None, '{"a": '):
-            with self.subTest(objeto=objeto), self.assertRaises(N.Falha) as erro:
-                AGY.interpretar_saida(0, saida(objeto), "", "", pedido)
-            self.assertEqual(str(erro.exception), N.T["motivo_esquema"])
-        with self.assertRaises(N.Falha) as erro:
-            AGY.interpretar_saida(1, saida(None, None, "ERROR", error="authentication failed or timed out"),
-                                  "Error: authentication required.\n", "", pedido)
-        self.assertIn("authentication failed or timed out", str(erro.exception))
-        self.assertIn("authentication required", str(erro.exception))
-        with self.assertRaises(N.Falha):
-            AGY.interpretar_saida(0, saida({"a": 1}, status="ERROR"), "", "", pedido)
+        for obj in ("text", [1], None, '{"a": '):
+            with self.subTest(obj=obj), self.assertRaises(N.Failure) as error:
+                AGY.parse_output(0, output(obj), "", "", request)
+            self.assertEqual(str(error.exception), N.T["reason_schema"])
+        with self.assertRaises(N.Failure) as error:
+            AGY.parse_output(1, output(None, None, "ERROR", error="authentication failed or timed out"),
+                                  "Error: authentication required.\n", "", request)
+        self.assertIn("authentication failed or timed out", str(error.exception))
+        self.assertIn("authentication required", str(error.exception))
+        with self.assertRaises(N.Failure):
+            AGY.parse_output(0, output({"a": 1}, status="ERROR"), "", "", request)
 
 
-class Orcamento(unittest.TestCase):
-    """R43 com o orçamento do google (revisão de U1, item 6): o evento stream-json inteiro, em bytes UTF-8, fica no
-    orçamento, mesmo com quebras de linha, aspas, barras invertidas e acentos, que crescem dentro do JSON."""
-    LINHA = 'config["ação"] = "não é \\"válido\\" em C:\\\\pasta"\n'
+class Budget(unittest.TestCase):
+    """R43 with Google's input budget: the whole stream-json event, in UTF-8 bytes, stays within the budget, even with
+    line breaks, quotes, backslashes and accented letters, which grow inside JSON."""
+    LINE = 'config["ação"] = "não é \\"válido\\" em C:\\\\pasta"\n'
 
-    def test_medidas_do_evento(self):
-        texto = 'a\n"b"\\ç'
-        self.assertEqual(AGY.tamanho_no_texto(texto), len('a\\n\\"b\\"\\\\ç'.encode("utf-8")))
-        evento = AGY.entrada_completa(texto, "instrução", {})
-        self.assertEqual(AGY.tamanho_da_entrada(evento), len(evento.encode("utf-8")))
+    def test_event_measures(self):
+        text = 'a\n"b"\\ç'
+        self.assertEqual(AGY.size_in_text(text), len('a\\n\\"b\\"\\\\ç'.encode("utf-8")))
+        event = AGY.full_input(text, "instruction", {})
+        self.assertEqual(AGY.input_size(event), len(event.encode("utf-8")))
 
-    def test_evento_no_orcamento_com_partes_e_corte(self):
-        sys.path.insert(0, str(RAIZ / "dev" / "aceite" / "testes"))
+    def test_event_within_budget_with_parts_and_truncation(self):
+        sys.path.insert(0, str(ROOT / "dev" / "acceptance" / "tests"))
         try:
-            import apoio
-            from test_redator import acrescenta_mensagens_do_usuario
+            import support
+            from test_writer import append_user_messages
         finally:
-            sys.path.remove(str(RAIZ / "dev" / "aceite" / "testes"))
-        orcamento = N.ORCAMENTOS["google"]
-        for tamanho, quantas, cortada in ((60000, 4, False), (250000, 1, True)):
-            with self.subTest(tamanho=tamanho):
-                amb = apoio.Ambiente()
-                self.addCleanup(amb.limpa)
-                c = amb.instala("s5")
-                textos = [(("Mensagem %d. " % n) + self.LINHA * 12000)[:tamanho].rstrip() for n in range(1, quantas + 1)]
-                acrescenta_mensagens_do_usuario(c, textos)
-                amb.rodada(c)
-                chamadas = amb.chamadas()
-                self.assertTrue(chamadas)
-                for chamada in chamadas:
-                    self.assertLessEqual(len(chamada["stdin_bruto"].encode("utf-8")), orcamento)
-                aviso = N.T["cortada"].split("{n}")[0]
-                if cortada:
-                    self.assertTrue(any(aviso in ch["stdin"] for ch in chamadas))
-                    self.assertGreater(max(len(ch["stdin_bruto"].encode("utf-8")) for ch in chamadas), orcamento - 5000)
+            sys.path.remove(str(ROOT / "dev" / "acceptance" / "tests"))
+        budget = N.BUDGETS["google"]
+        for size, how_many, truncated in ((60000, 4, False), (250000, 1, True)):
+            with self.subTest(size=size):
+                sandbox = support.Sandbox()
+                self.addCleanup(sandbox.clean)
+                c = sandbox.install("antigravity")
+                texts = [(("Message %d. " % n) + self.LINE * 12000)[:size].rstrip() for n in range(1, how_many + 1)]
+                append_user_messages(c, texts)
+                sandbox.run(c)
+                calls = sandbox.calls()
+                self.assertTrue(calls)
+                for call in calls:
+                    self.assertLessEqual(len(call["raw_stdin"].encode("utf-8")), budget)
+                warning = N.T["truncated"].split("{n}")[0]
+                if truncated:
+                    self.assertTrue(any(warning in call_info["stdin"] for call_info in calls))
+                    self.assertGreater(max(len(call_info["raw_stdin"].encode("utf-8")) for call_info in calls), budget - 5000)
                 else:
-                    self.assertGreaterEqual(len(chamadas), 2)
-                    juntos = "".join(ch["stdin"] for ch in chamadas)
-                    self.assertFalse(any(aviso in ch["stdin"] for ch in chamadas))
-                    for t in textos:
-                        self.assertIn(t, juntos)
+                    self.assertGreaterEqual(len(calls), 2)
+                    together = "".join(call_info["stdin"] for call_info in calls)
+                    self.assertFalse(any(warning in call_info["stdin"] for call_info in calls))
+                    for t in texts:
+                        self.assertIn(t, together)
 
-    def test_nova_tentativa_no_orcamento(self):
-        """R43: a nova tentativa, com os problemas da resposta anterior no fim da entrada, também fica no orçamento
-        em bytes, mesmo quando a 1ª entrada chega ao teto e os problemas trazem emoji ou caracteres de controle."""
-        sys.path.insert(0, str(RAIZ / "dev" / "aceite" / "testes"))
+    def test_retry_within_budget(self):
+        """R43: the retry, with the previous answer's problems at the end of the input, also stays within the byte
+        budget, even when the 1st input reaches the limit and the problems carry emoji or control characters."""
+        sys.path.insert(0, str(ROOT / "dev" / "acceptance" / "tests"))
         try:
-            import apoio
-            from test_redator import acrescenta_mensagens_do_usuario
+            import support
+            from test_writer import append_user_messages
         finally:
-            sys.path.remove(str(RAIZ / "dev" / "aceite" / "testes"))
-        orcamento = N.ORCAMENTOS["google"]
-        chaves = ("objetivo", "pautas_e_estado", "proximo_passo", "decisoes_e_autorizacoes", "restricoes",
-                  "descobertas", "pendencias", "lacunas", "como_retomar")
-        for situacao in ("\U0001F600" * 600, "\x01" * 1500, '"ção" ' * 300):
-            with self.subTest(situacao=situacao[:2]):
-                amb = apoio.Ambiente()
-                self.addCleanup(amb.limpa)
-                c = amb.instala("s5")
-                acrescenta_mensagens_do_usuario(c, ["Mensagem grande. " + "texto comum de prosa " * 15000])
-                item = {"ref": "N1", "tipo": "D", "texto": "x", "origem": ["N1"], "situacao": situacao,
-                        "recomendacao": "", "depende_de": ""}
-                corrigivel = amb.resposta_objeto({
-                    "nada_relevante": True, "resumo": "r", "conversa_simplificada": "**Assunto: r.**\n\nr",
-                    "itens_novos": [item], "mudancas": [], "handoff": {k: "x" for k in chaves}})
-                amb.rodada(c, respostas=[amb.neutra(), corrigivel, amb.neutra()])
-                chamadas = amb.chamadas()
-                self.assertGreaterEqual(len(chamadas), 3)
-                problemas = N.T["nova_tentativa"].split("{problemas}")[0]
-                self.assertTrue(any(problemas in ch["stdin"] for ch in chamadas))
-                for chamada in chamadas:
-                    self.assertLessEqual(len(chamada["stdin_bruto"].encode("utf-8")), orcamento)
+            sys.path.remove(str(ROOT / "dev" / "acceptance" / "tests"))
+        budget = N.BUDGETS["google"]
+        key_names = ("goal", "topics_and_state", "next_step", "decisions_and_authorizations", "constraints",
+                  "findings", "pending_items", "gaps", "how_to_resume")
+        for status in ("\U0001F600" * 600, "\x01" * 1500, '"ção" ' * 300):
+            with self.subTest(status=status[:2]):
+                sandbox = support.Sandbox()
+                self.addCleanup(sandbox.clean)
+                c = sandbox.install("antigravity")
+                append_user_messages(c, ["Mensagem grande. " + "plain prose text " * 15000])
+                item = {"ref": "N1", "kind": "D", "text": "x", "source": ["N1"], "status": status,
+                        "recommendation": "", "depends_on": ""}
+                fixable = sandbox.object_response({
+                    "nothing_relevant": True, "summary": "r", "simplified_conversation": "**Assunto: r.**\n\nr",
+                    "new_items": [item], "changes": [], "handoff": {k: "x" for k in key_names}})
+                sandbox.run(c, responses=[sandbox.neutral(), fixable, sandbox.neutral()])
+                calls = sandbox.calls()
+                self.assertGreaterEqual(len(calls), 3)
+                problems = N.T["retry"].split("{problems}")[0]
+                self.assertTrue(any(problems in call_info["stdin"] for call_info in calls))
+                for call in calls:
+                    self.assertLessEqual(len(call["raw_stdin"].encode("utf-8")), budget)
 
 
 if __name__ == "__main__":

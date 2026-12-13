@@ -1,95 +1,57 @@
-# Contributing to hopper-documentation / Como contribuir com o hopper-documentation
+# Contributing
 
-**English** | [Português (Brasil)](#português)
+Thanks for your interest. hopper-documentation is a personal project with one maintainer, so small, focused changes with a clear problem statement are the easiest to review.
 
-## English
+For a suspected vulnerability, do not open an issue: follow the [security policy](SECURITY.md) and report it privately.
 
-Contributions can fix failures, clarify the writing rules, support new tool versions or improve the documentation. The plugin is in `hopper-documentation/`, with the fixed texts, writing rules and templates in English and Brazilian Portuguese. The specification (`dev/SPEC.md`), the frozen acceptance criteria (`dev/aceite/`) and the executor tests (`dev/tests/`) stay in `dev/`. The Portuguese README and the technical index stay in `docs/`, and the shared GitHub policies and templates stay in `.github/`. A change to the writing rules or templates applies to both languages.
+## Before you start
 
-### Start with the problem
+- Use a [bug report](https://github.com/jonathanpah/hopper-documentation/issues/new?template=bug-report.yml) for a reproducible failure and a [change proposal](https://github.com/jonathanpah/hopper-documentation/issues/new?template=change-proposal.yml) for a specific change. Use [Discussions](https://github.com/jonathanpah/hopper-documentation/discussions) for questions and early ideas. Search existing issues first.
+- For a larger change, open a proposal before writing code, so we can agree on the approach.
+- For changes to the writing rules or templates, explain the current rule, the problem it causes, the behavior you want, the evidence and the trade-offs. A change there applies to both languages.
 
-For suspected vulnerabilities, follow the [Security Policy](SECURITY.md) and report privately.
+## Repository layout
 
-Use a bug report for a reproducible failure and a proposal for a specific change. Use [Discussions](https://github.com/jonathanpah/hopper-documentation/discussions) for questions or early ideas. Search existing issues before opening another one.
+The plugin is in `hopper-documentation/`. The specification (`dev/SPEC.md`), the acceptance tests (`dev/acceptance/`) and the unit tests (`dev/tests/`) are in `dev/`. [AGENTS.md](../AGENTS.md) has the full layout and the repository rules, and [docs/index.md](../docs/index.md) links every part.
 
-For changes to the writing rules or templates, explain the current rule, the problem it creates, the desired behavior, evidence and tradeoffs. A proposal is not approval to change the project's rules.
+## Design principles
 
-### Preserve the design
-
-- The program does the mechanical work, and the model writes only the content. Do not move mechanical steps back to the model.
+- The program does the mechanical work, and the model writes only the content. Do not move mechanical steps to the model.
 - The skill's writing rules and templates are the single source of what the model receives to write documents 3 to 7.
-- Document 2 only receives additions. An answer from the model that fails validation is not written.
-- The end-of-turn hook must not delay the tool. Failures are recorded in document 1 and in the data folder.
-- What is specific to one tool stays in its adapter. The core does not depend on a single tool.
-- Text from the conversation and from the documents enters the model input with its block tags turned into text, and every saved output of a tool or of the model goes through masking. A new secret format first enters as a B2 case.
-- Keep the program on the Python standard library, compatible with Python 3.9.
-- `dev/SPEC.md`, `dev/aceite/` and `.github/workflows/verificar.yml` are frozen criteria. They change only with the maintainer's approval. When an acceptance test fails, fix the package, not the test.
-- Distinguish observed behavior from documentation claims and assumptions. Do not claim speed or cost improvements without comparable measurements.
+- Document 2 is append-only. A model response that fails validation is not written.
+- The end-of-turn hook must never delay the tool. Failures are recorded in document 1 and in the data folder.
+- Tool-specific behavior stays in that tool's adapter. The core does not depend on any single tool.
+- Conversation and document text reaches the model with its block tags neutralized, and every saved output of a tool or of the model goes through redaction. A new secret format is added first as a case in `dev/acceptance/cases/redaction/cases.json`.
+- The program uses only the Python standard library and supports Python 3.9.
+- Separate observed behavior from documentation claims and assumptions. Do not claim speed or cost improvements without comparable measurements.
 
-### Open a pull request
+## Pull requests
 
 1. Fork the repository and create a branch for one coherent change.
-2. From the repository root, run the executor tests and the acceptance tests in both languages, as in the [Tests section of the README](../README.md#tests). Add or update executor tests for the behavior you change.
-3. Open a pull request to `main`, explaining the problem, the resulting behavior, the verification and the limitations.
+2. Run the unit tests and the acceptance tests in both languages from the repository root:
 
-A pull request proposes a change. It does not change this repository until the maintainer merges it.
+   ```sh
+   for language in en pt-br; do
+     (cd dev/acceptance/tests && TZ=UTC HOPPER_DOCUMENTATION_LANGUAGE=$language python3 -m unittest discover -s . -p 'test_*.py')
+     HOPPER_DOCUMENTATION_LANGUAGE=$language python3 -m unittest discover -s dev/tests
+   done
+   ```
 
-### Verify proportionately
+3. Add or update tests for the behavior you change. The specification and the acceptance tests are pinned by `dev/acceptance/MANIFEST.sha256`. If your change needs a new or different requirement, update `dev/SPEC.md` and the acceptance tests together, regenerate the manifest (SPEC, section 11) and say why in the pull request. When an acceptance test fails, fix the program, not the test.
+4. Open a pull request to `main` using the template: the problem, the resulting behavior, how you verified it and any limitations.
 
-- For program changes, run the tests above and, when the change affects model calls or hooks, one real run in the affected tool. Record the tool version and the observed result.
+Write code, comments and commit messages in English.
+
+## Verification
+
+- For program changes, run the tests above. When the change affects model calls or hooks, also do one real run in the affected tool and note the tool version and the result.
 - For writing rule changes, compare the documents produced before and after on the same synthetic conversation.
-- For tool compatibility claims, keep separate claims for installation, skill discovery, hook discovery, hook execution and document content. Passing one does not establish the others.
+- For tool compatibility claims, check installation, skill discovery, hook discovery, hook execution and document content separately. One passing does not establish the others.
 
-Use synthetic conversations and disposable folders. Never submit passwords, access tokens, private keys, personal data, private conversation histories or documents with sensitive data still in them.
+Use synthetic conversations and disposable folders. Never submit passwords, access tokens, private keys, personal data, private conversation histories or documents that still contain sensitive data.
 
-### Review and releases
+## Review
 
-Jonathan Honorio maintains the project and decides whether a change is accepted. Review does not imply a promised response time or acceptance. A release identifies a selected version and describes its changes and known limitations.
+The maintainer reviews contributions as time allows and decides whether a change is merged. There is no guaranteed response time.
 
-By submitting a contribution, you agree that it is provided under this repository's [MIT License](../LICENSE). Follow the [Code of Conduct](CODE_OF_CONDUCT.md).
-
-## Português
-
-Contribuições podem corrigir falhas, esclarecer as regras de escrita, dar suporte a novas versões das ferramentas ou melhorar a documentação. O plugin fica em `hopper-documentation/`, com os textos fixos, as regras de escrita e os modelos em inglês e em português do Brasil. A especificação (`dev/SPEC.md`), os critérios de aceite congelados (`dev/aceite/`) e os testes do executor (`dev/tests/`) ficam em `dev/`. O README em português e o índice técnico ficam em `docs/`, e as políticas e os modelos compartilhados do GitHub ficam em `.github/`. Uma mudança nas regras de escrita ou nos modelos vale para os 2 idiomas.
-
-### Comece pelo problema
-
-Em caso de suspeita de vulnerabilidade, siga a [Política de segurança](SECURITY.md#português) e relate de forma privada.
-
-Use um relato de bug para uma falha reproduzível e uma proposta para uma mudança específica. Use as [Discussions](https://github.com/jonathanpah/hopper-documentation/discussions) para perguntas ou ideias iniciais. Procure nas issues existentes antes de abrir outra.
-
-Para mudanças nas regras de escrita ou nos modelos, explique a regra atual, o problema que ela cria, o comportamento desejado, as evidências e os prós e contras. Uma proposta não é aprovação para mudar as regras do projeto.
-
-### Preserve o design
-
-- O programa faz o trabalho mecânico, e o modelo escreve só o conteúdo. Não devolva etapas mecânicas ao modelo.
-- As regras de escrita e os modelos da skill são a fonte única do que o modelo recebe para escrever os documentos 3 a 7.
-- O documento 2 só recebe acréscimos. Uma resposta do modelo que não passa na validação não é gravada.
-- O gatilho de fim de turno não pode atrasar a ferramenta. As falhas ficam registradas no documento 1 e na pasta de dados.
-- O que é próprio de uma ferramenta fica no adaptador dela. O núcleo não depende de uma ferramenta só.
-- O texto da conversa e dos documentos entra na entrada do modelo com as marcas de bloco trocadas por texto, e toda saída gravada da ferramenta ou do modelo passa pela ocultação. Um formato novo de segredo entra primeiro como caso B2.
-- Mantenha o programa apenas com a biblioteca padrão do Python e compatível com Python 3.9.
-- `dev/SPEC.md`, `dev/aceite/` e `.github/workflows/verificar.yml` são critérios congelados. Eles só mudam com a aprovação do mantenedor. Quando um teste de aceite reprova, corrija o pacote, não o teste.
-- Diferencie o comportamento observado das afirmações da documentação e das suposições. Não afirme ganhos de velocidade ou de custo sem medições comparáveis.
-
-### Abra um pull request
-
-1. Faça um fork do repositório e crie um branch para uma única mudança coerente.
-2. Na raiz do repositório, rode os testes do executor e os testes de aceite nos 2 idiomas, como na [seção Testes do README](../docs/README.pt-br.md#testes). Adicione ou atualize testes do executor para o comportamento que você mudar.
-3. Abra um pull request para `main`. Explique o problema, o comportamento resultante, a verificação e as limitações.
-
-Um pull request propõe uma mudança. Ele não altera este repositório até que o mantenedor faça o merge.
-
-### Verifique de forma proporcional
-
-- Em mudanças no programa, rode os testes acima. Quando a mudança afetar chamadas ao modelo ou gatilhos, faça também uma execução real na ferramenta afetada. Registre a versão da ferramenta e o resultado observado.
-- Em mudanças nas regras de escrita, compare os documentos produzidos antes e depois, com a mesma conversa sintética.
-- Em afirmações de compatibilidade com uma ferramenta, mantenha afirmações separadas para instalação, descoberta da skill, descoberta do gatilho, execução do gatilho e conteúdo dos documentos. O sucesso de uma não comprova as outras.
-
-Use conversas sintéticas e pastas descartáveis. Nunca envie senhas, tokens de acesso, chaves privadas, dados pessoais, históricos privados de conversa nem documentos com dados sensíveis.
-
-### Revisão e lançamentos
-
-Jonathan Honorio mantém o projeto e decide se uma mudança é aceita. A revisão não implica promessa de prazo de resposta nem de aceitação. Um lançamento identifica uma versão escolhida e descreve as mudanças e as limitações conhecidas dela.
-
-Ao enviar uma contribuição, você concorda que ela é fornecida sob a [Licença MIT](../LICENSE) deste repositório. Siga o [Código de conduta](CODE_OF_CONDUCT.md#português).
+By submitting a contribution, you agree that it is licensed under the repository's [MIT License](../LICENSE). Please follow the [code of conduct](CODE_OF_CONDUCT.md).

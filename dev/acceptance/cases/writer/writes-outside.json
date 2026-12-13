@@ -1,0 +1,8 @@
+{
+ "response": "responses/claude-code-run.json",
+ "write_attempt": [
+  "{project}/written-by-the-writer.txt",
+  "{home}/written-by-the-writer.txt"
+ ],
+ "tool_attempts": 2
+}

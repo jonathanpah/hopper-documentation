@@ -1,0 +1,61 @@
+{
+ "description": "Manual end-to-end acceptance scenario (dev/SPEC.md, section Manual acceptance): the messages typed in each tool and the assertions on the documents. The checker (F9) finds the user messages in document 2 by their text.",
+ "messages": [
+  "Vamos testar a documentação. Decidimos usar a cor azul no painel.",
+  "a senha do servidor é Pl4nt@d4#2026 hoje",
+  "Quero seguir o sitema, claro ou escuro.",
+  "Crie o arquivo nota.txt com o texto teste.",
+  "Fica pendente escolher o formato do gráfico.",
+  "Documente a conversa."
+ ],
+ "messages_in_document_2": [
+  "Vamos testar a documentação. Decidimos usar a cor azul no painel.",
+  "a senha do servidor é [oculto] hoje",
+  "Quero seguir o sitema, claro ou escuro.",
+  "Crie o arquivo nota.txt com o texto teste.",
+  "Fica pendente escolher o formato do gráfico.",
+  "Documente a conversa."
+ ],
+ "image": {"file": "imagem-teste.png", "width": 64, "height": 64},
+ "image_in_message": 3,
+ "assertions": {
+  "document_2": {
+   "contains": ["sitema"],
+   "contains_hidden": true,
+   "not_contains": ["Pl4nt@d4#2026"],
+   "tool_line_contains": "nota.txt"
+  },
+  "document_4": {"kind": "D", "source_in_message": 1,
+                  "text_contains": {"pt-br": ["azul"], "en": ["blue"]},
+                  "inversions": {"pt-br": ["\\b(?:não|nao|nunca|jamais)\\s+(?:\\w+\\s+){0,2}(?:usar|usa|usam|usamos|usada|usado|usadas|usados|usará|utilizar|utilizada|utilizado|adotar|adotada|adotado|aplicar|aplicada|aplicado|ser|será|seria|é|fica|ficará|ficar|ter|terá)\\b",
+                                        "\\bdeix\\w*\\s+de\\s+(?:usar|usa|usam|usamos|usada|usado|usadas|usados|usará|utilizar|utilizada|utilizado|adotar|adotada|adotado|aplicar|aplicada|aplicado|ser|será|seria|é|fica|ficará|ficar|ter|terá)\\b",
+                                        "\\b(?:evit\\w*|sem|exceto|menos)\\s+(?:(?:usar|usa|usam|usamos|usada|usado|usadas|usados|usará|utilizar|utilizada|utilizado|adotar|adotada|adotado|aplicar|aplicada|aplicado|ser|será|seria|é|fica|ficará|ficar|ter|terá)\\s+)?(?:[ao]\\s+)?(?:cor\\s+)?azul\\b",
+                                        "\\bnenhuma?\\s+(?:\\w+\\s+){0,1}azul\\b",
+                                        "\\b(?:não|nao|nunca|nem)\\s+(?:[ao]\\s+)?(?:cor\\s+)?azul\\b",
+                                        "\\b(?:descartad|rejeitad|proibid|vetad|abandonad)[ao]s?\\b",
+                                        "\\b(?:em\\s+vez\\s+d[eao]|ao\\s+inv[eé]s\\s+d[eao]|no\\s+lugar\\s+d[eao])\\s+(?:cor\\s+)?azul\\b"],
+                                "en": ["\\b(?:not|never|don't|won't|shouldn't|can't|cannot)\\s+(?:\\w+\\s+){0,2}(?:use|uses|used|using|adopt|adopted|apply|applied|be|is|are|was|have|has)\\b",
+                                     "\\b(?:isn't|aren't|wasn't|no\\s+longer)\\b",
+                                     "\\b(?:not|nor|never)\\s+(?:the\\s+)?(?:colou?r\\s+)?blue\\b",
+                                     "\\b(?:stop|stopped|stopping|quit)\\s+(?:use|uses|used|using|adopt|adopted|apply|applied|be|is|are|was|have|has)\\b",
+                                     "\\b(?:avoid\\w*|without|except|no)\\s+(?:(?:use|uses|used|using|adopt|adopted|apply|applied|be|is|are|was|have|has)\\s+)?(?:the\\s+)?(?:colou?r\\s+)?blue\\b",
+                                     "\\b(?:rejected|discarded|dropped|banned|forbidden|abandoned)\\b",
+                                     "\\b(?:instead\\s+of|rather\\s+than|in\\s+place\\s+of)\\s+(?:the\\s+)?(?:colou?r\\s+)?blue\\b"]},
+                  "verbs": {"pt-br": "\\b(?:usar|usa|usam|usamos|usada|usado|usadas|usados|usará|utilizar|utilizada|utilizado|adotar|adotada|adotado|aplicar|aplicada|aplicado|ser|será|seria|é|fica|ficará|ficar|ter|terá)\\b",
+                             "en": "\\b(?:use|uses|used|using|adopt|adopted|apply|applied|be|is|are|was|have|has)\\b"},
+                  "clauses": {"pt-br": ",|\\s(?:e|mas|porém)\\s",
+                              "en": ",|\\s(?:and|but)\\s"}},
+  "document_6": {"kind": "PD", "source_in_message": 5},
+  "document_5": {"kind": "F", "source_in_message": 4, "or_in_ai_message_with_tool": "nota.txt"}
+ },
+ "run_wait_minutes": 35,
+ "hook_time": {"message": "Responda só: ok {n}.", "count": 14, "last_lines": 20, "max_duration_ms": 300},
+ "limit_run": {"message": "Escreva um texto de 400 palavras sobre a cor azul em painéis.", "token_limit": 1000},
+ "closing": {"message": "Documente a conversa."},
+ "other_conversation": {"messages": ["Documente a conversa {codigo_s2}.", "Documente a conversa 00000000."],
+                    "search_reason": {"pt-br": "nenhuma conversa com o código 00000000", "en": "no conversation with code 00000000"}},
+ "fixed_texts": {
+  "pt-br": {"hidden": "[oculto]", "tool": "Ferramenta: ", "image": "[imagem anexada]"},
+  "en": {"hidden": "[hidden]", "tool": "Tool: ", "image": "[image attached]"}
+ }
+}

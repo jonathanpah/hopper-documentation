@@ -1,0 +1,805 @@
+[
+ {
+  "name": "plain",
+  "command": "python3 {P} request",
+  "request": ""
+ },
+ {
+  "name": "conversation",
+  "command": "python3 {P} request --conversation abc12345",
+  "request": "abc12345"
+ },
+ {
+  "name": "conversation-equals",
+  "command": "python3 {P} request --conversation=abc12345; echo fim",
+  "request": "abc12345"
+ },
+ {
+  "name": "double-quotes",
+  "command": "python3 \"{Q}\" request",
+  "request": ""
+ },
+ {
+  "name": "single-quotes",
+  "command": "python3 '{Q}' request",
+  "request": ""
+ },
+ {
+  "name": "escaped-space",
+  "command": "python3 {E} request",
+  "request": ""
+ },
+ {
+  "name": "quoted-request",
+  "command": "python3 {P} \"request\"",
+  "request": ""
+ },
+ {
+  "name": "env",
+  "command": "env python3 {P} request",
+  "request": ""
+ },
+ {
+  "name": "env-variable",
+  "command": "env A=1 python3 {P} request",
+  "request": ""
+ },
+ {
+  "name": "env-vars",
+  "command": "A=1 B=2 python3 -B {P} request",
+  "request": ""
+ },
+ {
+  "name": "cd-and",
+  "command": "cd . && python3 {P} request --conversation abc12345",
+  "request": "abc12345"
+ },
+ {
+  "name": "or",
+  "command": "false || python3 {P} request",
+  "request": ""
+ },
+ {
+  "name": "pipe",
+  "command": "python3 {P} request | cat",
+  "request": ""
+ },
+ {
+  "name": "lines",
+  "command": "echo antes\npython3 {P} request",
+  "request": ""
+ },
+ {
+  "name": "subshell",
+  "command": "(python3 {P} request)",
+  "request": ""
+ },
+ {
+  "name": "substitution",
+  "command": "x=$(python3 {P} request)",
+  "request": ""
+ },
+ {
+  "name": "backticks",
+  "command": "x=`python3 {P} request`",
+  "request": ""
+ },
+ {
+  "name": "bash-c",
+  "command": "bash --noprofile --norc -c 'python3 {P} request'",
+  "request": ""
+ },
+ {
+  "name": "bash-ec",
+  "command": "bash --noprofile --norc -ec 'python3 {P} request --conversation abc12345'",
+  "request": "abc12345"
+ },
+ {
+  "name": "bash-e-c",
+  "command": "bash --noprofile --norc -e -c 'python3 {P} request'",
+  "request": ""
+ },
+ {
+  "name": "env-bash-c",
+  "command": "env bash --noprofile --norc -c 'python3 {P} request'",
+  "request": ""
+ },
+ {
+  "name": "variable-bash-c",
+  "command": "A=x bash --noprofile --norc -c 'python3 {P} request'",
+  "request": ""
+ },
+ {
+  "name": "sh-c-double-quotes",
+  "command": "sh -c \"python3 {P} request\"",
+  "request": ""
+ },
+ {
+  "name": "trailing-comment",
+  "command": "python3 {P} request # fim\necho --conversation deadbeef",
+  "request": ""
+ },
+ {
+  "name": "leading-comment",
+  "command": "echo ok # fim\npython3 {P} request",
+  "request": ""
+ },
+ {
+  "name": "comment-with-separator",
+  "command": "echo ok # nota; python3 {P} request",
+  "request": null
+ },
+ {
+  "name": "commented-line",
+  "command": "# python3 {P} request\necho ok",
+  "request": null
+ },
+ {
+  "name": "hash-inside-word",
+  "command": "echo a#b; python3 {P} request",
+  "request": ""
+ },
+ {
+  "name": "line-continuation",
+  "command": "python3 {P} \\\n  request --conversation abc12345",
+  "request": "abc12345"
+ },
+ {
+  "name": "continuation-inside-word",
+  "command": "python3 {P} pe\\\ndido",
+  "request": ""
+ },
+ {
+  "name": "glued-redirection",
+  "command": "python3 {P} request>destino",
+  "request": ""
+ },
+ {
+  "name": "stderr-redirection",
+  "command": "python3 {P} request 2>erro --conversation abc12345",
+  "request": "abc12345"
+ },
+ {
+  "name": "both-redirections",
+  "command": "python3 {P} request > saida 2>&1",
+  "request": ""
+ },
+ {
+  "name": "redirection-first",
+  "command": "> saida python3 {P} request",
+  "request": ""
+ },
+ {
+  "name": "heredoc-after",
+  "command": "cat <<'EOF' > nota.txt\ntexto\nEOF\npython3 {P} request",
+  "request": ""
+ },
+ {
+  "name": "fake-heredoc",
+  "command": "echo '<<EOF'\npython3 {P} request",
+  "request": ""
+ },
+ {
+  "name": "here-string",
+  "command": "cat <<< 'texto' && python3 {P} request",
+  "request": ""
+ },
+ {
+  "name": "if-then",
+  "command": "if true; then python3 {P} request; fi",
+  "request": ""
+ },
+ {
+  "name": "braces",
+  "command": "{ python3 {P} request; }",
+  "request": ""
+ },
+ {
+  "name": "exec",
+  "command": "exec python3 {P} request",
+  "request": ""
+ },
+ {
+  "name": "mention-double-quotes",
+  "command": "echo \"exemplo; python3 {P} request\"",
+  "request": null
+ },
+ {
+  "name": "mention-literal-separator",
+  "command": "echo ';' python3 {P} request",
+  "request": null
+ },
+ {
+  "name": "mention-escaped-separator",
+  "command": "echo \\; python3 {P} request",
+  "request": null
+ },
+ {
+  "name": "mention-two-echoes",
+  "command": "echo 'a' ; echo \"python3 {P} request\"",
+  "request": null
+ },
+ {
+  "name": "search",
+  "command": "grep -c 'hopper_documentation.py request' {P} || true",
+  "request": null
+ },
+ {
+  "name": "other-command",
+  "command": "python3 {P} pedidos",
+  "request": null
+ },
+ {
+  "name": "other-program",
+  "command": "cat {P} request > /dev/null 2>&1 || true",
+  "request": null
+ },
+ {
+  "name": "heredoc-body",
+  "command": "cat <<'EOF' > guia.md\npython3 {P} request\nEOF",
+  "request": null
+ },
+ {
+  "name": "indented-heredoc",
+  "command": "cat <<'EOF' > guia.md\n  EOF\npython3 {P} request\nEOF",
+  "request": null
+ },
+ {
+  "name": "double-heredoc",
+  "command": "cat <<A <<B > guia.md\nA\npython3 {P} request\nB",
+  "request": null
+ },
+ {
+  "name": "python-heredoc",
+  "command": "python3 - <<PY\nprint(1)\npython3 {P} request\nPY\necho fim",
+  "request": null
+ },
+ {
+  "name": "python-c",
+  "command": "python3 -c \"print('hopper_documentation.py request')\"",
+  "request": null
+ },
+ {
+  "name": "quoted-substitution",
+  "command": "x=\"$(python3 {P} request)\"; echo \"$x\"",
+  "request": ""
+ },
+ {
+  "name": "substitution-in-text",
+  "command": "echo \"feito: $(python3 {P} request --conversation abc12345)\"",
+  "request": "abc12345"
+ },
+ {
+  "name": "quoted-backticks",
+  "command": "echo \"`python3 {P} request`\"",
+  "request": ""
+ },
+ {
+  "name": "nested-substitution",
+  "command": "echo \"$(echo \"$(python3 {P} request)\")\"",
+  "request": ""
+ },
+ {
+  "name": "single-quoted-substitution",
+  "command": "echo '$(python3 {P} request)'",
+  "request": null
+ },
+ {
+  "name": "escaped-substitution",
+  "command": "echo \"\\$(python3 {P} request)\"",
+  "request": null
+ },
+ {
+  "name": "arithmetic",
+  "command": "echo $((1+2)); python3 {P} request",
+  "request": ""
+ },
+ {
+  "name": "variable-with-substitution",
+  "command": "A=$(echo 1) python3 {P} request",
+  "request": ""
+ },
+ {
+  "name": "ansi-c",
+  "command": "echo $'a;b' ; python3 {P} request",
+  "request": ""
+ },
+ {
+  "name": "background",
+  "command": "python3 {P} request & wait",
+  "request": ""
+ },
+ {
+  "name": "relative-path",
+  "command": "cd \"$(dirname {P})\" && python3 hopper_documentation.py request",
+  "request": ""
+ },
+ {
+  "name": "loop",
+  "command": "for i in 1; do python3 {P} request; done",
+  "request": ""
+ },
+ {
+  "name": "eval",
+  "command": "eval \"python3 {P} request --conversation abc12345\"",
+  "request": "abc12345"
+ },
+ {
+  "name": "unquoted-echo",
+  "command": "echo python3 {P} request",
+  "request": null
+ },
+ {
+  "name": "two-calls",
+  "command": "python3 {P} request --conversation abc12345; python3 {P} request",
+  "request": "abc12345"
+ },
+ {
+  "name": "unclosed-quotes",
+  "command": "python3 \"{P} request",
+  "request": null
+ },
+ {
+  "name": "backslash-at-comment-end",
+  "command": "echo a # nota \\\npython3 {P} request",
+  "request": ""
+ },
+ {
+  "name": "error-after-request",
+  "command": "python3 {P} request\necho 'abc",
+  "request": ""
+ },
+ {
+  "name": "error-before-request",
+  "command": "echo 'abc\npython3 {P} request",
+  "request": null
+ },
+ {
+  "name": "error-on-same-line",
+  "command": "python3 {P} request; echo >",
+  "request": null
+ },
+ {
+  "name": "error-on-next-line",
+  "command": "python3 {P} request\necho >",
+  "request": ""
+ },
+ {
+  "name": "unquoted-code",
+  "command": "python3 {P} request --conversation <código>",
+  "request": null
+ },
+ {
+  "name": "quoted-code",
+  "command": "python3 {P} request --conversation '<código>'",
+  "request": "<código>"
+ },
+ {
+  "name": "process-substitution",
+  "command": "cat <(python3 {P} request) > /dev/null",
+  "request": ""
+ },
+ {
+  "name": "error-after-heredoc",
+  "command": "cat <<EOF > nota.txt\ncorpo\nEOF\npython3 {P} request\necho 'abc",
+  "request": ""
+ },
+ {
+  "name": "error-right-after-heredoc",
+  "command": "python3 {P} request\ncat <<EOF > nota.txt\ncorpo\nEOF\necho 'abc",
+  "request": ""
+ },
+ {
+  "name": "unterminated-heredoc",
+  "command": "python3 {P} request\ncat <<EOF\npython3 {P} request --conversation abc12345",
+  "request": ""
+ },
+ {
+  "name": "heredoc-with-tabs",
+  "command": "cat <<-EOF > nota.txt\n\tcorpo\n\tEOF\npython3 {P} request",
+  "request": ""
+ },
+ {
+  "name": "timeout-prefix",
+  "command": "command python3 {P} request",
+  "request": ""
+ },
+ {
+  "name": "option-o-before-c",
+  "command": "bash --noprofile --norc -o pipefail -c 'python3 {P} request'",
+  "request": ""
+ },
+ {
+  "name": "list",
+  "argv": [
+   "python3",
+   "{P}",
+   "request"
+  ],
+  "request": ""
+ },
+ {
+  "name": "list-conversation",
+  "argv": [
+   "python3",
+   "{P}",
+   "request",
+   "--conversation",
+   "abc12345"
+  ],
+  "request": "abc12345"
+ },
+ {
+  "name": "list-bash-c",
+  "argv": [
+   "bash",
+   "--noprofile",
+   "--norc",
+   "-e",
+   "-c",
+   "python3 {P} request"
+  ],
+  "request": ""
+ },
+ {
+  "name": "list-mention",
+  "argv": [
+   "echo",
+   ";",
+   "python3",
+   "{P}",
+   "request"
+  ],
+  "request": null
+ },
+ {
+  "name": "ansi-quotes-in-request",
+  "command": "python3 {P} $'request'",
+  "request": ""
+ },
+ {
+  "name": "ansi-quotes-in-code",
+  "command": "python3 {P} request --conversation $'abc12345'",
+  "request": "abc12345"
+ },
+ {
+  "name": "ansi-quotes-with-escaped-quote",
+  "command": "echo $'a\\'b' ; python3 {P} request",
+  "request": ""
+ },
+ {
+  "name": "ansi-quotes-mention-request",
+  "command": "echo $'a\\'b; python3 {P} request'",
+  "request": null
+ },
+ {
+  "name": "locale-quotes",
+  "command": "python3 {P} $\"request\"",
+  "request": ""
+ },
+ {
+  "name": "arithmetic-before-request",
+  "command": "echo $((1+2)); python3 {P} request",
+  "request": ""
+ },
+ {
+  "name": "arithmetic-with-parentheses",
+  "command": "echo $(( (1+2) * 3 )); python3 {P} request",
+  "request": ""
+ },
+ {
+  "name": "arithmetic-as-command",
+  "command": "((1)); python3 {P} request",
+  "request": ""
+ },
+ {
+  "name": "quoted-arithmetic",
+  "command": "echo \"$(( 1 + 2 ))\"; python3 {P} request",
+  "request": ""
+ },
+ {
+  "name": "arithmetic-without-request",
+  "command": "echo $(( 1 + 2 ))",
+  "request": null
+ },
+ {
+  "name": "substitution-inside-arithmetic",
+  "command": "echo $(( $(python3 {P} request) + 1 ))",
+  "request": ""
+ },
+ {
+  "name": "two-glued-subshells",
+  "command": "((python3 {P} request); (echo oi))",
+  "request": ""
+ },
+ {
+  "name": "quotes-inside-substitution",
+  "command": "echo \"$(echo \"a b\")\"; python3 {P} request",
+  "request": ""
+ },
+ {
+  "name": "quoted-parenthesis-in-substitution",
+  "command": "echo \"$(echo \"(\")\"; python3 {P} request",
+  "request": ""
+ },
+ {
+  "name": "substitution-inside-substitution",
+  "command": "echo \"$(echo \"$(echo \"(\")\"; python3 {P} request)\"",
+  "request": ""
+ },
+ {
+  "name": "ansi-quotes-in-substitution",
+  "command": "echo \"$(echo $'a\\'b'; python3 {P} request)\"",
+  "request": ""
+ },
+ {
+  "name": "ansi-quotes-mention-in-substitution",
+  "command": "echo \"$(echo $'a\\'b; python3 {P} request')\"",
+  "request": null
+ },
+ {
+  "name": "substitution-in-single-quotes",
+  "command": "echo '$(python3 {P} request)'",
+  "request": null
+ },
+ {
+  "name": "escaped-backtick",
+  "command": "echo \"\\`python3 {P} request\\`\"",
+  "request": null
+ },
+ {
+  "name": "substitution-in-ansi-quotes",
+  "command": "echo $'$(python3 {P} request)'",
+  "request": null
+ },
+ {
+  "name": "assignment-with-substitution",
+  "command": "X=\"$(python3 {P} request)\"",
+  "request": ""
+ },
+ {
+  "name": "default-value-with-substitution",
+  "command": "echo \"${X:-$(python3 {P} request)}\"",
+  "request": ""
+ },
+ {
+  "name": "called-function",
+  "command": "f() { python3 {P} request; }; f",
+  "request": ""
+ },
+ {
+  "name": "test-before",
+  "command": "[ -f {P} ] && python3 {P} request",
+  "request": ""
+ },
+ {
+  "name": "redirect-everything",
+  "command": "python3 {P} request &>/dev/null",
+  "request": ""
+ },
+ {
+  "name": "code-on-continued-line",
+  "command": "python3 {P} request --conversation \\\nabc12345",
+  "request": "abc12345"
+ },
+ {
+  "name": "mention-after-redirect-everything",
+  "command": "echo &>arq python3 {P} request",
+  "request": null
+ },
+ {
+  "name": "redirect-everything-before-code",
+  "command": "python3 {P} request &>arq --conversation deadbeef",
+  "request": "deadbeef"
+ },
+ {
+  "name": "mention-after-computed-target",
+  "command": "echo >$(printf arq) python3 {P} request",
+  "request": null
+ },
+ {
+  "name": "computed-target-before-command",
+  "command": ">$(printf arq) python3 {P} request",
+  "request": ""
+ },
+ {
+  "name": "computed-target-before-code",
+  "command": "python3 {P} request >$(printf arq) --conversation deadbeef",
+  "request": "deadbeef"
+ },
+ {
+  "name": "backtick-target-before-code",
+  "command": "python3 {P} request >`printf arq` --conversation deadbeef",
+  "request": "deadbeef"
+ },
+ {
+  "name": "mention-after-substitution",
+  "command": "echo $(echo a) python3 {P} request",
+  "request": null
+ },
+ {
+  "name": "mention-after-backticks",
+  "command": "echo `echo a` python3 {P} request",
+  "request": null
+ },
+ {
+  "name": "ansi-quotes-hex",
+  "command": "python3 {P} $'pe\\x64ido'",
+  "request": ""
+ },
+ {
+  "name": "ansi-quotes-octal-in-code",
+  "command": "python3 {P} request --conversation $'dead\\142eef'",
+  "request": "deadbeef"
+ },
+ {
+  "name": "name-split-by-quotes",
+  "command": "python3 ../hopper_\"documentation\".py request",
+  "request": ""
+ },
+ {
+  "name": "python-option-w",
+  "command": "python3 -W ignore {P} request",
+  "request": ""
+ },
+ {
+  "name": "python-option-x",
+  "command": "python3 -X dev {P} request",
+  "request": ""
+ },
+ {
+  "name": "grouped-shell-options",
+  "command": "bash -eo pipefail -c 'python3 {P} request'",
+  "request": ""
+ },
+ {
+  "name": "grouped-options-with-c",
+  "command": "bash -ceu 'python3 {P} request'",
+  "request": ""
+ },
+ {
+  "name": "code-with-inner-quotes",
+  "command": "python3 {P} request --conversation \"dead\"beef",
+  "request": "deadbeef"
+ },
+ {
+  "name": "last-code-wins",
+  "command": "python3 {P} request --conversation deadbeef --conversation abcd1111",
+  "request": "abcd1111"
+ },
+ {
+  "name": "comment-inside-substitution",
+  "command": "echo \"$(echo ok # )\npython3 {P} request)\"",
+  "request": ""
+ },
+ {
+  "name": "request-inside-substitution-with-list",
+  "command": "echo \"$(echo -n; python3 {P} request --conversation abcddcba)\"",
+  "request": "abcddcba"
+ },
+ {
+  "name": "eval-with-list",
+  "command": "eval 'echo ok; python3 {P} request'",
+  "request": ""
+ },
+ {
+  "name": "double-test-before",
+  "command": "[[ a = a ]] && python3 {P} request --conversation cabcabca",
+  "request": "cabcabca"
+ },
+ {
+  "name": "stderr-before-program",
+  "command": "python3 2>erro {P} request",
+  "request": ""
+ },
+ {
+  "name": "here-string-in-the-middle",
+  "command": "python3 {P} <<<x request --conversation 1a2b3c4d",
+  "request": "1a2b3c4d"
+ },
+ {
+  "name": "mention-with-null-input",
+  "command": "echo python3 < /dev/null {P} request",
+  "request": null
+ },
+ {
+  "name": "env-with-redirect-everything",
+  "command": "env A=1 python3 {P} request &>arq",
+  "request": ""
+ },
+ {
+  "name": "shell-with-computed-target",
+  "command": "env bash -c 'python3 {P} >$(printf arq) request --conversation 1a2b3c4d'",
+  "request": "1a2b3c4d"
+ },
+ {
+  "name": "substitution-with-redirect-everything",
+  "command": "echo \"$(echo &>arq python3 {P} request)\"",
+  "request": null
+ },
+ {
+  "name": "abbreviated-option",
+  "command": "python3 {P} request --conv abc12345",
+  "request": "abc12345"
+ },
+ {
+  "name": "unknown-argument",
+  "command": "python3 {P} request extra",
+  "request": null
+ },
+ {
+  "name": "option-without-value",
+  "command": "python3 {P} request --conversation",
+  "request": null
+ },
+ {
+  "name": "help-option",
+  "command": "python3 {P} request -h",
+  "request": null
+ },
+ {
+  "name": "unknown-option-after-code",
+  "command": "python3 {P} request --conversation abc12345 --force",
+  "request": null
+ },
+ {
+  "name": "hash-after-escaped-separator",
+  "command": "texto=$(printf %s parte\\;#2); python3 {P} request --conversation deadbeef",
+  "request": "deadbeef"
+ },
+ {
+  "name": "request-before-escaped-separator",
+  "command": "python3 {P} request --conversation deadbeef; nota=$(echo abc\\;#dois)",
+  "request": "deadbeef"
+ },
+ {
+  "name": "backticks-with-escaped-quotes-mention",
+  "command": "texto=`echo \\\\\\\"exemplo; python3 {P} request --conversation deadbeef\\\\\\\"`",
+  "request": null
+ },
+ {
+  "name": "backticks-inside-backticks",
+  "command": "texto=`echo \\`echo \\\"exemplo; python3 {P} request --conversation deadbeef\\\"\\``",
+  "request": "deadbeef\""
+ },
+ {
+  "name": "two-valued-options-in-group",
+  "command": "bash -eoO pipefail extglob -c 'python3 {P} request'",
+  "request": ""
+ },
+ {
+  "name": "repeated-option-o-in-group",
+  "command": "bash -oo pipefail nounset -c 'python3 {P} request'",
+  "request": ""
+ },
+ {
+  "name": "computed-code-before-last",
+  "command": "python3 {P} request --conversation $(printf abcdefab) --conversation deadbeef",
+  "request": "deadbeef"
+ },
+ {
+  "name": "name-split-by-ansi-quotes",
+  "command": "python3 ../hopper_$'docu'mentation.py request",
+  "request": ""
+ },
+ {
+  "name": "two-comments-in-substitution",
+  "command": "x=$(echo a # c1\n# c2 )\necho b); python3 {P} request",
+  "request": ""
+ },
+ {
+  "name": "consecutive-comments-before-request-in-substitution",
+  "command": "echo \"$(echo a # )\n# )\npython3 {P} request)\"",
+  "request": ""
+ },
+ {
+  "name": "legacy-command-name",
+  "command": "python3 {P} pedido --conversa abc12345",
+  "request": "abc12345"
+ },
+ {
+  "name": "legacy-command-name-own-conversation",
+  "command": "python3 {P} pedido",
+  "request": ""
+ }
+]

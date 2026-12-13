@@ -1,24 +1,33 @@
-# Mapa do repositório
+# AGENTS.md
 
-- `hopper-documentation/` é o pacote do plugin e tem só o que a instalação usa: os 4 manifestos (`.claude-plugin/`, `.codex-plugin/`, `.cursor-plugin/` e `.antigravity-plugin/`), os catálogos do Claude Code e do Codex, os gatilhos em `hooks/` e em `hooks.json` (Antigravity) e a skill em `skills/hopper-documentation/`. O manifesto do Codex não aponta gatilho. O comando `gatilho-codex` copia o grupo de `hooks/codex.json` para o `hooks.json` da conta, para que o Codex não peça aprovação a cada versão (C35). O terminal e o editor do Grok Build carregam o plugin do Claude Code. O manifesto `.cursor-plugin/` e `hooks/grok-build-editor.json` servem só à instalação direta no editor.
-- A skill contém `SKILL.md`, licença, `agents/openai.yaml`, as regras de escrita e os modelos nos 2 idiomas e os programas em `scripts/`. O núcleo é `hopper_documentation.py`, e os adaptadores, 1 por ferramenta, são `claude_code.py`, `codex.py`, `grok_build.py` e `antigravity.py`.
-- O idioma dos documentos vem da chave `idioma` de `config.json`, com padrão `en`. Uma pasta de documentação que já existe mantém o idioma dela. Os textos fixos dos 2 idiomas ficam em `TEXTOS`, no núcleo.
-- `.agents/plugins/marketplace.json` na raiz é o catálogo do Codex e aponta o pacote.
-- `dev/` guarda o material de construção e verificação, que a instalação não usa: `dev/SPEC.md`, `dev/aceite/` e `dev/tests/`.
-- `dev/tests/` contém os testes do executor, com dados sintéticos e sem chamada a modelos. `dev/tests/carregar.py` carrega o pacote e usa o idioma de `HOPPER_DOCUMENTATION_IDIOMA`, com padrão `pt-br`.
-- `dev/SPEC.md` define os requisitos, as decisões e o inventário, escritos para a versão 3.0.0 e atualizados a cada versão seguinte. `dev/aceite/` contém os testes congelados, o conferidor, os casos de teste (escritos à mão ou capturados de conversas de teste e saneados, C29), as avaliações de acionamento, o roteiro e o manifesto de integridade. `dev/aceite/testes/executar.py` roda o programa nos testes com as esperas, os limites e as interrupções trocados, sem código de teste no programa.
-- `.github/` contém o guia de contribuição, a política de segurança e o código de conduta, cada um com os 2 idiomas no mesmo arquivo, os modelos de issue e de PR e a verificação do GitHub, que roda os testes nos 2 idiomas.
-- `README.md` explica o plugin em inglês, e `docs/README.pt-br.md`, em português. `docs/index.md` reúne a documentação técnica.
-- Na raiz ficam só o pacote, `README.md`, `LICENSE`, `CHANGELOG.md`, este arquivo, o `.gitignore` e as pastas `.agents/`, `.github/`, `dev/` e `docs/`. Um arquivo novo vai para a pasta da função dele, nunca para a raiz.
+Instructions for people and AI coding assistants who change this repository. Read [dev/SPEC.md](dev/SPEC.md) before changing behavior: it is the source of truth, and every requirement there has acceptance tests.
 
-## Regras
+## Layout
 
-- `dev/SPEC.md`, `dev/aceite/` e `.github/workflows/verificar.yml` são critérios congelados. Eles só mudam com autorização escrita do proprietário, com o `dev/aceite/MANIFESTO.sha256` refeito e uma marca `criterios-v3.0.0-<n>` nova. Diante de um teste de aceite que reprova, corrija o pacote, nunca o teste.
-- Autorização permanente do proprietário, de 2026-12-11: já estão autorizadas as mudanças em `dev/SPEC.md`, `dev/aceite/` e `.github/workflows/verificar.yml` que implementam um pedido dele, com o manifesto refeito e a marca `criterios-v3.0.0-<n>` nova. Depois que o aceite passa, também estão autorizados incorporar o PR à `main` por squash e enviar a marca da versão. Qualquer outra ação no GitHub continua pedindo autorização, e a regra de corrigir o pacote, nunca o teste, continua valendo.
-- Antes de cada commit, rode os testes do executor e os testes de aceite nos 2 idiomas, como na seção de testes do `README.md`.
-- O repositório é público. Use só dados sintéticos, inclusive nas capturas de conversas de teste, saneadas antes do commit (C29). Históricos, diagnósticos e evidências reais ficam fora do Git, e o teste T55 procura e-mails, endereços IP, caminhos com nome de usuário e segredos.
-- Os commits e as marcas usam o nome `Jonathan Honorio` e o e-mail privado do GitHub, que o comando `gh api user --jq '"\(.id)+\(.login)" + "@users.noreply.github.com"'` mostra. A incorporação por squash feita pelo GitHub usa o e-mail definido nas configurações de e-mail da conta, e `gh pr merge --author-email` recusa o e-mail privado. Nomes de máquinas, contas e aliases de SSH aparecem só com nomes genéricos, como o MacBook de teste e as contas A e B do Linux.
-- A pasta `docs-by-hopper-documentation/` na raiz, quando existe, é gravada pelo plugin, fica fora do Git e não se edita à mão.
-- Não crie `CLAUDE.md`. As instruções do repositório ficam neste arquivo.
+- `hopper-documentation/` is the plugin package and holds only what an installation uses: the 4 manifests (`.claude-plugin/`, `.codex-plugin/`, `.cursor-plugin/` and `.antigravity-plugin/`), the Claude Code and Codex marketplaces, the hooks in `hooks/` and `hooks.json` (Antigravity) and the skill in `skills/hopper-documentation/`.
+  - The Codex manifest declares no hook. The `codex-hook` command copies the group in `hooks/codex.json` to the account's `hooks.json`, so that Codex does not ask for approval on every version (SPEC, C35).
+  - The Grok Build terminal and editor load the Claude Code plugin. `.cursor-plugin/` and `hooks/grok-build-editor.json` exist only for a direct install in the editor.
+- The skill holds `SKILL.md`, its license, `agents/openai.yaml`, the writing rules and templates in English (`writing-rules.md`, `templates.md`) and Portuguese (`writing-rules.pt-br.md`, `templates.pt-br.md`), and the program in `scripts/`: the core, `hopper_documentation.py`, and one adapter per tool, `claude_code.py`, `codex.py`, `grok_build.py` and `antigravity.py`.
+- The document language comes from the `language` key of `config.json`, `en` by default. An existing documentation folder keeps its language. The fixed texts of both languages are in `TEXTS`, in the core.
+- `.agents/plugins/marketplace.json` is the Codex marketplace and points at the package.
+- `dev/` holds what building and testing need and an installation does not:
+  - `dev/SPEC.md`, the specification.
+  - `dev/acceptance/`, the acceptance tests, the documentation checker, the test cases, the trigger evals, the manual scenario and `MANIFEST.sha256`. `tests/harness.py` runs the program with shorter waits, lower limits and injected interruptions, so the program carries no test code.
+  - `dev/tests/`, the unit tests. `load.py` loads the package in the language of `HOPPER_DOCUMENTATION_LANGUAGE` (`en` by default).
+  - `dev/HISTORY.md`, the detailed notes of every release up to 3.3.7.
+- `.github/` holds CI, the issue and pull request templates, and the contributing guide, security policy and code of conduct.
+- `docs/` holds the Portuguese README and the repository map (`docs/index.md`).
+- The root holds only the package, `README.md`, `LICENSE`, `CHANGELOG.md`, this file, `.gitignore` and the folders above. A new file goes in the folder for its purpose, never in the root.
 
-O programa, o conferidor e os testes usam Python 3.9 ou mais novo e só a biblioteca padrão.
+## Rules
+
+- **Pinned files.** `dev/SPEC.md`, `dev/acceptance/` and `.github/workflows/ci.yml` are pinned by `dev/acceptance/MANIFEST.sha256` (SPEC, section 11). After changing any of them, regenerate the manifest with the command in that section. When an acceptance test fails, fix the program, not the test. A test changes only when its requirement changes or the test itself is wrong, and the pull request says which.
+- **Standing authorization for AI assistants.** Once the maintainer has approved a piece of work, an assistant may change the pinned files to implement it, regenerate the manifest, squash-merge the pull request into `main` once CI passes, and push the release tag, without asking again. Anything destructive outside this flow, or a change of direction, needs the maintainer's decision.
+- **Tests.** Before each commit, run the unit tests and the acceptance tests in both languages (`HOPPER_DOCUMENTATION_LANGUAGE=en` and `pt-br`), as in the Development section of the README.
+- **Data.** The repository is public. Use only synthetic data, including captures of test conversations, which are sanitized before they are committed (SPEC, C29). Real histories, diagnostics and evidence stay out of Git. `test_repository.py` scans every tracked file for email addresses, IP addresses, home paths with a user name and secrets.
+- **Identity.** Commits and tags use the name `Jonathan Honorio` and the GitHub no-reply email that `gh api user --jq '"\(.id)+\(.login)@users.noreply.github.com"'` prints. Machines, accounts and SSH aliases appear only with generic names.
+- **Language.** Code, comments, tests, commit messages and repository documents are in English. Portuguese appears only in the Portuguese fixed texts, writing rules and templates, in `docs/README.pt-br.md`, and in test data that exercises Portuguese documents.
+- A `docs-by-hopper-documentation/` folder in the root, when present, is written by the plugin, stays out of Git and is never edited by hand.
+- Do not create `CLAUDE.md`. Repository instructions live in this file.
+
+The program, the checker and the tests use Python 3.9 or newer and only the standard library.

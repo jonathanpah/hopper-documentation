@@ -15,9 +15,9 @@ The skill records the conversation in 7 Markdown documents in the project's `doc
 - The decisions, implemented functions and pending items have an identifier, a source and a status. Implemented functions include any completed delivery.
 - The handoff brings the goal, current state, next step, decisions, constraints, findings, pending items, gaps and how to resume.
 
-The program copies the full conversation without AI. Documents 3 to 7 come from the writer of the tool's maker, called without tools and following the writing rules and templates of the documents' language: [writing-rules.md](writing-rules.md) and [templates.md](templates.md) in English, [regras-de-escrita.md](regras-de-escrita.md) and [modelos.md](modelos.md) in Portuguese. The program checks the response, numbers the items and writes the documents.
+The program copies the full conversation without AI. Documents 3 to 7 come from the writer of the tool's maker, called without tools and following the writing rules and templates of the documents' language: [writing-rules.md](writing-rules.md) and [templates.md](templates.md) in English, [writing-rules.pt-br.md](writing-rules.pt-br.md) and [templates.pt-br.md](templates.pt-br.md) in Portuguese. The program checks the response, numbers the items and writes the documents.
 
-The documents are in English unless `config.json` sets `"idioma": "pt-br"`. A folder that already has documents keeps their language.
+The documents are in English unless `config.json` sets `"language": "pt-br"`. A folder that already has documents keeps their language.
 
 ## How the skill runs
 
@@ -34,13 +34,13 @@ When the user explicitly asks to document or record this conversation, save prog
 1. Run the command below.
 
    ```sh
-   python3 "<this skill's folder>/scripts/hopper_documentation.py" pedido
+   python3 "<this skill's folder>/scripts/hopper_documentation.py" request
    ```
 
-   To document another conversation, add `--conversa <code>` with the code the user gives, as in "document conversation 57f1a26f". The code has 8 or 12 characters, or is the whole identifier without separators, and appears in the table of the folder's index. Use the code whole, as the index shows it. The other conversation must have run on this same machine and account. With `--conversa`, the command documents that conversation before it answers, which can take several minutes, so give it the longest timeout your command tool allows. The command writes to the plugin's data folder and to the other conversation's folder and calls the writer, so a sandboxed command tool, such as Codex's, needs permission to write outside the project and to use the network. Ask for it when the tool offers it.
+   To document another conversation, add `--conversation <code>` with the code the user gives, as in "document conversation 57f1a26f". The code has 8 or 12 characters, or is the whole identifier without separators, and appears in the table of the folder's index. Use the code whole, as the index shows it. The other conversation must have run on this same machine and account. With `--conversation`, the command documents that conversation before it answers, which can take several minutes, so give it the longest timeout your command tool allows. The command writes to the plugin's data folder and to the other conversation's folder and calls the writer, so a sandboxed command tool, such as Codex's, needs permission to write outside the project and to use the network. Ask for it when the tool offers it.
 
 2. Repeat to the user the line the command prints, without changing the text.
-3. Without `--conversa`, continue the response normally, without waiting for the documentation. It runs at the end of this response, and the result appears in the folder's index. With `--conversa`, when the line gives the path of the handoff and the user wants to continue that conversation, read that handoff before going on. When the line says the documentation did not finish, or the command stops before it answers, the documentation runs again at the end of this response.
+3. Without `--conversation`, continue the response normally, without waiting for the documentation. It runs at the end of this response, and the result appears in the folder's index. With `--conversation`, when the line gives the path of the handoff and the user wants to continue that conversation, read that handoff before going on. When the line says the documentation did not finish, or the command stops before it answers, the documentation runs again at the end of this response.
 
 ### Resuming
 
@@ -49,11 +49,11 @@ When the user asks to continue or resume work from an earlier conversation or se
 1. Run the command below in the project folder. It only reads the documentation. It prints where the most recent conversation stopped, its next step, whether its handoff is up to date and the other conversations of the folder.
 
    ```sh
-   python3 "<this skill's folder>/scripts/hopper_documentation.py" retomar
+   python3 "<this skill's folder>/scripts/hopper_documentation.py" resume
    ```
 
-2. If the user named other work, or if the most recent conversation is this same conversation, run the command again with `--conversa <code>` for the conversation in the list that matches.
-3. If the output says that the handoff is behind or does not exist, run the `pedido` command with the same `--conversa <code>` before continuing, as described in Documenting, and read the handoff it points to.
+2. If the user named other work, or if the most recent conversation is this same conversation, run the command again with `--conversation <code>` for the conversation in the list that matches.
+3. If the output says that the handoff is behind or does not exist, run the `request` command with the same `--conversation <code>` before continuing, as described in Documenting, and read the handoff it points to.
 4. Tell the user where the work stopped and what the next step is, and continue from there. Read the full handoff when you need more detail.
 
 A request to go on with a task already in progress in this conversation is not a request to resume: just continue it.

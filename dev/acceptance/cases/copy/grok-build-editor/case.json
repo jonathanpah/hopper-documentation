@@ -1,0 +1,47 @@
+{
+ "_description": "Copy case for the Grok Build editor, captured in version 3.33.34 on macOS on 2026-12-08 and sanitized under C29. history.jsonl holds lines 1 to 25 of the conversation JSONL (messages 1 to 5, with message 3 both wrong and corrected), second-run.jsonl holds lines 26 to 28 (message 6), and unquoted.jsonl is the same history with the request command unquoted in the tool call (R17). database.sqlite is the session database up to the end of the turn of message 5 (cursorDiskKV rows up to rowid 231), and second-run-database.sqlite is the whole database (C13). Under R55, both databases had 28 reasoning signatures, 1 image and 1 image blob ID replaced by padding of the same length, the user name in the tool prompt's example path replaced by user and, in 1 reasoning record with a binary envelope, the colon after the word password replaced by a comma so that redaction does not take the next text for a password. None of this changes the volume. The JSONL has no time per line, so the expected headers carry YYYY-MM-DD HH:MM where the time of the first check goes (R28), and the date of the conversation folder comes from that check. Lines 5 and 15 are turn_ended records with status error and composer_abort_controller_aborted: the editor recorded that both answers were interrupted, and each becomes 1 Event message with the fixed interruption text (R24); other turn_ended lines do not become messages. The expected document 2 and the simulated writer responses for both runs, in cases/writer/responses/, were written by hand from the formats in dev/SPEC.md: 1 decision, 1 function and 1 open item in run 1, and 1 decision in run 2. This file only describes the case for the tests.",
+ "surface": "grok-build-editor",
+ "conversation": "a4b7a7a3-5686-475e-9ffc-8ed630ecf450",
+ "code": "a4b7a7a3",
+ "date": "2026-12-08",
+ "no_time": true,
+ "history": "history.jsonl",
+ "second_run": "second-run.jsonl",
+ "unquoted": "unquoted.jsonl",
+ "database": "database.sqlite",
+ "second_run_database": "second-run-database.sqlite",
+ "request_in_history": true,
+ "expected": "expected-{language}.md",
+ "expected_second_run": "expected-m15-{language}.md",
+ "response": "responses/grok-build-editor-run.json",
+ "second_run_response": "responses/grok-build-editor-run-m15.json",
+ "last_message": 14,
+ "covers": [
+  "user",
+  "ia",
+  "image",
+  "linha_de_ferramenta",
+  "turn_ended",
+  "interruption"
+ ],
+ "excluded": [
+  "<timestamp>",
+  "image_files",
+  "user_query",
+  "The following images were provided",
+  "These files can be read",
+  "turn_ended",
+  "composer_abort",
+  "ls -la",
+  "working_directory",
+  "glob_pattern",
+  "head_limit",
+  "8:53 PM"
+ ],
+ "volume": {
+  "characters": 8220,
+  "images": 2,
+  "estimated_tokens": 12349,
+  "read_from": "volume.py on this case's database.sqlite, the editor volume source in environment.json (volume rules in dev/SPEC.md and C13)"
+ }
+}
