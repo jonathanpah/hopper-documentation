@@ -1,0 +1,15 @@
+{
+ "_description": "Volume case for Claude Code, captured on macOS on 2026-12-08 and sanitized under C29 (paths, e-mail addresses and accounts replaced; text that names third-party services or shows command output from outside the test folder replaced by a fixed text) and R55 (2 images replaced by a minimal image, 28 base64 scripts from a third-party hook replaced by [hidden], and the JSON \\u escape in 23 field names, without changing the volume). history.jsonl holds messages 1 to 6 and proves that the volume (R09) and the request (R17) are read from the real Claude Code format. The volume was counted by volume.py. This file only describes the case for the tests.",
+ "surface": "claude-code",
+ "conversation": "16238f50-0f66-4255-9df3-0d8562a24243",
+ "code": "16238f50",
+ "date": "2026-12-09",
+ "history": "history.jsonl",
+ "request_in_history": true,
+ "volume": {
+  "characters": 4912,
+  "images": 1,
+  "estimated_tokens": 7233,
+  "read_from": "volume.py on this case's history.jsonl (volume rules in dev/SPEC.md)"
+ }
+}

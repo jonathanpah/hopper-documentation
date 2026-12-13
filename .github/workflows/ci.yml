@@ -1,0 +1,105 @@
+# Runs on pull requests, on pushes to main and on release tags.
+# This file is a pinned file: see "Change control" in dev/SPEC.md.
+name: ci
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  pinned-files:
+    name: pinned files
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - name: Check dev/acceptance/MANIFEST.sha256
+        shell: bash
+        run: |
+          set -euo pipefail
+          manifest=dev/acceptance/MANIFEST.sha256
+          git ls-files dev/SPEC.md dev/acceptance .github/workflows/ci.yml \
+            | grep -vxF "$manifest" | LC_ALL=C sort > "$RUNNER_TEMP/tracked.txt"
+          sed -E 's/^[0-9a-f]{64}  //' "$manifest" | LC_ALL=C sort > "$RUNNER_TEMP/listed.txt"
+          if ! diff -u "$RUNNER_TEMP/listed.txt" "$RUNNER_TEMP/tracked.txt"; then
+            echo "::error::The manifest does not list exactly the tracked pinned files."
+            exit 1
+          fi
+          if ! sha256sum --check --strict --quiet "$manifest"; then
+            echo "::error::A pinned file does not match its hash in the manifest."
+            exit 1
+          fi
+      - name: List pinned files changed by this pull request
+        if: github.event_name == 'pull_request'
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          changed=$(git diff --name-only "$BASE_SHA"...HEAD -- dev/SPEC.md dev/acceptance .github/workflows/ci.yml)
+          {
+            echo "### Pinned files changed by this pull request"
+            if [ -n "$changed" ]; then printf -- '- `%s`\n' $changed; else echo "None."; fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  lint:
+    name: lint
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.15"
+      - name: Install ruff
+        run: python3 -m pip install ruff==0.17.7
+      - name: Check formatting and lint (settings in pyproject.toml)
+        run: |
+          python3 -m ruff format --check hopper-documentation dev
+          python3 -m ruff check hopper-documentation dev
+
+  test:
+    name: test (${{ matrix.os }}, Python ${{ matrix.python }}, ${{ matrix.language }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+        python: ["3.9", "3.15"]
+        language: [en, pt-br]
+    env:
+      HOPPER_DOCUMENTATION_LANGUAGE: ${{ matrix.language }}
+      TZ: UTC
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Acceptance tests
+        shell: bash
+        run: |
+          set -o pipefail
+          cd dev/acceptance/tests
+          python3 -m unittest discover -s . -p 'test_*.py' -v 2>&1 | tee "$RUNNER_TEMP/acceptance.log"
+          grep -Eq '^Ran [1-9][0-9]* tests? in ' "$RUNNER_TEMP/acceptance.log"
+      - name: Unit tests
+        if: always()
+        shell: bash
+        run: |
+          set -o pipefail
+          python3 -m unittest discover -s dev/tests -v 2>&1 | tee "$RUNNER_TEMP/unit.log"
+          grep -Eq '^Ran [1-9][0-9]* tests? in ' "$RUNNER_TEMP/unit.log"
+      - name: Summarize failures by requirement
+        if: failure()
+        shell: bash
+        run: |
+          # Acceptance test names start with the requirement ID, such as test_R12_..., so the summary groups by it.
+          cat "$RUNNER_TEMP"/*.log 2>/dev/null \
+            | grep -E '^(FAIL|ERROR): test_' \
+            | sed -E 's/^(FAIL|ERROR): (test_[A-Za-z0-9_]+) \(([^)]*)\).*/\1 \2 \3/' \
+            | sort | uniq -c || true

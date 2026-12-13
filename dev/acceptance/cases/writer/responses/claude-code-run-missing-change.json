@@ -1,0 +1,33 @@
+{
+ "nothing_relevant": false,
+ "summary": "Cor azul decidida para o painel",
+ "simplified_conversation": "**Assunto: cor do painel.**\n\nO usuário decidiu usar a cor azul no painel. (M7-3f9c2a71)",
+ "new_items": [],
+ "changes": [
+  {
+   "id": "PD99-3f9c2a71",
+   "status": "encerrada em M7-3f9c2a71 (formato escolhido)",
+   "source": [
+    "M7-3f9c2a71"
+   ]
+  },
+  {
+   "id": "PD1-3f9c2a71",
+   "status": "encerrada em M7-3f9c2a71 (formato escolhido)",
+   "source": [
+    "M7-3f9c2a71"
+   ]
+  }
+ ],
+ "handoff": {
+  "goal": "Definir o painel. (M7-3f9c2a71)",
+  "topics_and_state": "O painel vai ser azul. (M7-3f9c2a71)",
+  "next_step": "Aplicar a cor azul. (M7-3f9c2a71)",
+  "decisions_and_authorizations": "D1-3f9c2a71 vigente. (M1-3f9c2a71)",
+  "constraints": "Nenhuma restrição registrada. (M1-3f9c2a71 a M7-3f9c2a71)",
+  "findings": "Nenhuma tentativa descartada. (M1-3f9c2a71 a M7-3f9c2a71)",
+  "pending_items": "PD1-3f9c2a71 encerrada. (M7-3f9c2a71)",
+  "gaps": "Nenhuma lacuna nova. (M7-3f9c2a71)",
+  "how_to_resume": "Aplicar a cor no painel. (M7-3f9c2a71)"
+ }
+}

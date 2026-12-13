@@ -1,0 +1,15 @@
+{
+ "_description": "Volume case for Codex, captured on macOS on 2026-12-08 and sanitized under C29 (paths and accounts replaced; text that names third-party services or files outside the test folder replaced by a fixed text) and R55 (1 image replaced by a minimal image and 2 encrypted contents replaced by a fixed text, without changing the volume). rollout.jsonl holds messages 1 to 6 and proves that the volume (R09) and the request (R17) are read from the real Codex format. The volume was counted by volume.py. This file only describes the case for the tests.",
+ "surface": "codex",
+ "conversation": "01a25824-d209-7940-84b1-7a055088dfae",
+ "code": "01a25824",
+ "date": "2026-12-09",
+ "rollout": "rollout.jsonl",
+ "request_in_history": true,
+ "volume": {
+  "characters": 24712,
+  "images": 1,
+  "estimated_tokens": 12061,
+  "read_from": "volume.py on this case's rollout.jsonl (volume rules in dev/SPEC.md)"
+ }
+}

@@ -1,0 +1,39 @@
+{
+ "_description": "Copy case carried over unchanged from version 2.1.0 of the Codex plugin: history.json, second-run.json, fork.json, in-progress.json and the expected bodies of document 2. The simulated Codex returns history.json through the app server. The check reads a synthetic rollout that the tests build from the same turns (Sandbox.codex_rollout in tests/support.py). This file only describes the case for the tests.",
+ "surface": "codex",
+ "conversation": "01a2b3c4-5d6e-7f80-9a1b-2c3d4e5f6a7b",
+ "code": "4e5f6a7b",
+ "date": "2026-03-14",
+ "app_server": "history.json",
+ "second_run": "second-run.json",
+ "in_progress": "in-progress.json",
+ "fork": "fork.json",
+ "expected": "expected-{language}.md",
+ "expected_second_run": "expected-m15-{language}.md",
+ "last_message": 14,
+ "response": "responses/codex-run.json",
+ "second_run_response": "responses/codex-run-m15.json",
+ "covers": [
+  "user",
+  "ia",
+  "image",
+  "linha_de_ferramenta",
+  "resultado_de_ferramenta",
+  "raciocinio",
+  "plan",
+  "interruption",
+  "turn_failure",
+  "resumo_de_compactacao",
+  "subagente",
+  "instrucoes_do_projeto"
+ ],
+ "excluded": [
+  "regras do projeto",
+  "AGENTS.md instructions",
+  "raciocínio interno",
+  "contexto de hook",
+  "environment_context",
+  "subAgentActivity",
+  "aggregatedOutput"
+ ]
+}

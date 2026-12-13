@@ -1,306 +1,346 @@
-"""Adaptador do Antigravity (S5): lê o `transcript_full.jsonl` de `transcriptPath` (C13), copia as mensagens (Anexo B)
-e chama o redator `agy` sem janela, com a entrada em stream-json (Anexo D).
-"""
+"""Antigravity adapter: reads `transcript_full.jsonl` from `transcriptPath` (C13), copies the messages and calls the
+headless `agy` writer, with stream-json input."""
+
 import json
 import re
 
 import hopper_documentation as N
 
-TIPOS_DE_MENSAGEM = ("USER_INPUT", "PLANNER_RESPONSE", "GENERIC")
-MARCAS_COM_CONTEUDO = re.compile(
-    r"<(system[-_]reminder|timestamp|image_files|ADDITIONAL_METADATA|USER_SETTINGS_CHANGE)>.*?</\1>", re.S)
-MARCAS_SEM_CONTEUDO = re.compile(r"</?(?:user_query|USER_REQUEST)>")
-# Campo da entrada de uma chamada de comando, como `run_command` (caso B1 de S5).
-CAMPO_DO_COMANDO = "CommandLine"
-# Texto de recusa no resultado de uma chamada. Nenhuma recusa real do Antigravity foi capturada; as palavras vêm do
-# texto do Codex (`aborted by user`).
-RECUSA = re.compile(r"\b(?:rejected|declined|denied|aborted|canceled|cancelled)\b.{0,40}\buser\b"
-                    r"|\buser\b.{0,40}\b(?:rejected|declined|denied|aborted|canceled|cancelled)\b", re.I | re.S)
-# Regras do redator (Anexo D, prova 2): nenhuma ferramenta de leitura, gravação, comando, MCP ou rede.
-REGRAS_DO_REDATOR = {"permissions": {"deny": ["read_file(*)", "write_file(*)", "command(*)", "mcp(*)",
-                                              "read_url(*)", "execute_url(*)"]}}
-SUCESSO = "SUCCESS"
-
-
+MESSAGE_TYPES = ("USER_INPUT", "PLANNER_RESPONSE", "GENERIC")
+MARKERS_WITH_CONTENT = re.compile(
+    r"<(system[-_]reminder|timestamp|image_files|ADDITIONAL_METADATA|USER_SETTINGS_CHANGE)>.*?</\1>", re.S
+)
+MARKERS_WITHOUT_CONTENT = re.compile(r"</?(?:user_query|USER_REQUEST)>")
+# Input field of a shell call, like `run_command`.
+COMMAND_FIELD = "CommandLine"
+# Refusal text in a call's result. No real Antigravity refusal has been captured; the words come from the Codex text
+# (`aborted by user`).
+REFUSAL = re.compile(
+    r"\b(?:rejected|declined|denied|aborted|canceled|cancelled)\b.{0,40}\buser\b"
+    r"|\buser\b.{0,40}\b(?:rejected|declined|denied|aborted|canceled|cancelled)\b",
+    re.I | re.S,
+)
+# Writer rules: no read, write, shell, MCP or network tool.
+WRITER_RULES = {
+    "permissions": {"deny": ["read_file(*)", "write_file(*)", "command(*)", "mcp(*)", "read_url(*)", "execute_url(*)"]}
+}
+SUCCESS = "SUCCESS"
 
 
 # ---------------------------------------------------------------------------------------------------------------------
-# Leitura: volume, pedidos e formato (C06, C09, C13, R09, R14, R17).
+# Reading: volume, requests and format (C06, C09, C13, R09, R14, R17).
 # ---------------------------------------------------------------------------------------------------------------------
-def formato_reconhecido(registro):
-    """C13: o 1º registro novo é um objeto com `type` em texto. O `step_index` não entra na conferência, porque um
-    registro sem ele no início da parte nova travaria a conversa para sempre, e a cópia já o aceita (`L<n>`)."""
-    return isinstance(registro, dict) and isinstance(registro.get("type"), str)
+def format_recognized(record):
+    """C13: the 1st new record is an object with a text `type`. `step_index` is not checked, because a record without it
+    at the start of the new part would block the conversation forever, and the copy already accepts it (`L<n>`)."""
+    return isinstance(record, dict) and isinstance(record.get("type"), str)
 
 
-def contar(registro, c):
-    """Volume de 1 linha, igual a dev/aceite/volume.py (Anexo B, B6, linha de S5 e S6). Um campo em forma desconhecida
-    conta como texto (caso de borda de R09)."""
-    tipo = registro.get("type")
-    if tipo not in TIPOS_DE_MENSAGEM:
+def count_volume(record, c):
+    """Volume of 1 line, the same as dev/acceptance/volume.py. A field in an unknown shape counts as text (R09 edge
+    case)."""
+    kind = record.get("type")
+    if kind not in MESSAGE_TYPES:
         return
-    campos = ["content", "thinking"] if tipo == "PLANNER_RESPONSE" else ["content"]
-    for campo in campos:
-        valor = registro.get(campo)
-        if isinstance(valor, str):
-            c.texto(valor)
-        elif valor is not None:
-            c.desconhecido(valor)
-    if tipo == "PLANNER_RESPONSE":
-        for chamada in chamadas(registro):
-            c.chamada(chamada.get("name"), chamada.get("args"))
-    midia = registro.get("media")
-    c.imagens += len(midia) if isinstance(midia, list) else 0
+    fields = ["content", "thinking"] if kind == "PLANNER_RESPONSE" else ["content"]
+    for field in fields:
+        value = record.get(field)
+        if isinstance(value, str):
+            c.text(value)
+        elif value is not None:
+            c.unknown(value)
+    if kind == "PLANNER_RESPONSE":
+        for call in calls(record):
+            c.call(call.get("name"), call.get("args"))
+    media_items = record.get("media")
+    c.images += len(media_items) if isinstance(media_items, list) else 0
 
 
-def chamadas(registro):
-    lista = registro.get("tool_calls")
-    return [ch for ch in lista if isinstance(ch, dict)] if isinstance(lista, list) else []
+def calls(record):
+    listing = record.get("tool_calls")
+    return [call_info for call_info in listing if isinstance(call_info, dict)] if isinstance(listing, list) else []
 
 
-def comando_da_chamada(chamada):
-    entrada = chamada.get("args")
-    if isinstance(entrada, str):
+def call_command(call):
+    hook_input = call.get("args")
+    if isinstance(hook_input, str):
         try:
-            entrada = json.loads(entrada)
+            hook_input = json.loads(hook_input)
         except ValueError:
             return ""
-    comando = entrada.get(CAMPO_DO_COMANDO) if isinstance(entrada, dict) else None
-    return comando if isinstance(comando, str) else ""
+    command = hook_input.get(COMMAND_FIELD) if isinstance(hook_input, dict) else None
+    return command if isinstance(command, str) else ""
 
 
-def recusado(registro):
-    """O resultado (linha GENERIC) traz a recusa do usuário (C09)."""
-    conteudo = registro.get("content")
-    texto = conteudo if isinstance(conteudo, str) else json.dumps(conteudo, ensure_ascii=False)
-    return bool(RECUSA.search(texto))
+def refused_one(record):
+    """The result (GENERIC line) carries the user's refusal (C09)."""
+    content = record.get("content")
+    text = content if isinstance(content, str) else json.dumps(content, ensure_ascii=False)
+    return bool(REFUSAL.search(text))
 
 
-def pedidos_da_parte(registros):
-    """Pedidos de C09 nas chamadas de comando das linhas PLANNER_RESPONSE. Os resultados (linhas GENERIC) seguem a
-    ordem das chamadas da linha anterior, como no caso B1 de S5 (passo 3, com 3 chamadas e 3 resultados): o resultado
-    de ordem k é o da chamada k, e os que sobram ficam com a última. A chamada cujo resultado traz a recusa do usuário
-    não conta. O histórico não liga o resultado à chamada, e a ligação pela ordem vem dos históricos capturados."""
-    pedidos, atuais = [], []
+def part_requests(records):
+    """C09 requests in the shell calls of PLANNER_RESPONSE lines. The results (GENERIC lines) follow the order of the
+    calls on the previous line, as in the captured histories (one step had 3 calls and 3 results): the k-th result
+    belongs to the k-th call, and extra results go with the last call. A call whose result carries the user's refusal
+    does not count. The history does not link a result to its call; the link by order comes from the captured
+    histories."""
+    requests, current_items = [], []
 
-    def fecha():
-        pedidos.extend(codigo for codigo in atuais if codigo is not None)
-        atuais.clear()
+    def closes():
+        requests.extend(code for code in current_items if code is not None)
+        current_items.clear()
 
-    resultados = 0
-    for registro in registros:
-        tipo = registro.get("type")
-        if tipo == "GENERIC":
-            if atuais and recusado(registro):
-                atuais[min(resultados, len(atuais) - 1)] = None
-            resultados += 1
+    results = 0
+    for record in records:
+        kind = record.get("type")
+        if kind == "GENERIC":
+            if current_items and refused_one(record):
+                current_items[min(results, len(current_items) - 1)] = None
+            results += 1
             continue
-        fecha()
-        resultados = 0
-        if tipo == "PLANNER_RESPONSE":
-            atuais.extend(N.codigo_do_pedido(comando_da_chamada(chamada)) for chamada in chamadas(registro))
-    fecha()
-    return pedidos
+        closes()
+        results = 0
+        if kind == "PLANNER_RESPONSE":
+            current_items.extend(N.request_code(call_command(call)) for call in calls(record))
+    closes()
+    return requests
 
 
-def ler(ident, posicao, estado):
-    """Parte nova do histórico depois da posição em bytes (C06): volume e pedidos."""
-    leitor = N.LeitorJsonl(ident.get("historico") or "", posicao, estado.get("impressao"))
-    c = N.Contagem()
-    registros, primeiro, conhecidos = [], True, 0
-    for registro in leitor.registros():
-        if primeiro and not formato_reconhecido(registro):
-            raise N.FormatoNaoReconhecido()
-        primeiro = False
-        if not isinstance(registro, dict):
+def read(ident, position, state):
+    """New part of the history after the byte position (C06): volume and requests."""
+    reader = N.JsonlReader(ident.get("history") or "", position, state.get("fingerprint"))
+    c = N.Tally()
+    records, first_one, known = [], True, 0
+    for record in reader.records():
+        if first_one and not format_recognized(record):
+            raise N.UnrecognizedFormat()
+        first_one = False
+        if not isinstance(record, dict):
             continue
-        conhecidos += registro.get("type") in TIPOS_DE_MENSAGEM
-        contar(registro, c)
-        registros.append(registro)
-    if leitor.sem_json() or (registros and not conhecidos):
-        # Linhas novas sem nenhum tipo de mensagem conhecido: os tipos mudaram, e a posição não avança em silêncio.
-        raise N.FormatoNaoReconhecido()
-    return {"posicao": leitor.posicao, "linhas": leitor.linhas, "caracteres": c.caracteres, "imagens": c.imagens,
-            "pedidos": pedidos_da_parte(registros), "projeto": "", "motivo": leitor.aviso(),
-            "extra": {"impressao": leitor.impressao()}}
+        known += record.get("type") in MESSAGE_TYPES
+        count_volume(record, c)
+        records.append(record)
+    if reader.without_json() or (records and not known):
+        # New lines without any known message type: the types have changed, and the position does not move forward
+        # silently.
+        raise N.UnrecognizedFormat()
+    return {
+        "position": reader.position,
+        "lines": reader.lines,
+        "characters": c.characters,
+        "images": c.images,
+        "requests": part_requests(records),
+        "project": "",
+        "reason": reader.warning(),
+        "extra": {"fingerprint": reader.fingerprint()},
+    }
 
 
 # ---------------------------------------------------------------------------------------------------------------------
-# Cópia: registros e mensagens (R20 a R28, Anexo B).
+# Copy: records and messages (R20 to R28).
 # ---------------------------------------------------------------------------------------------------------------------
-def registros_da_copia(ctx):
-    """1 registro por passo, com o identificador `step_index` (C11) e a hora `created_at` (R28). Um passo repetido
-    conta 1 vez (R26), pela 1ª linha dele."""
-    leitor = N.LeitorJsonl(ctx.historico or "", 0, fim=N.limite_da_copia(ctx))
-    registros, vistos, primeiro = [], set(), True
-    for registro in leitor.registros():
-        if primeiro and not formato_reconhecido(registro):
-            raise N.FormatoNaoReconhecido()
-        primeiro = False
-        if not isinstance(registro, dict):
+def copy_records(ctx):
+    """1 record per step, with the `step_index` id (C11) and the `created_at` time (R28). A repeated step counts once
+    (R26), by its 1st line."""
+    reader = N.JsonlReader(ctx.history or "", 0, end=N.copy_limit(ctx))
+    records, seen, first_one = [], set(), True
+    for record in reader.records():
+        if first_one and not format_recognized(record):
+            raise N.UnrecognizedFormat()
+        first_one = False
+        if not isinstance(record, dict):
             continue
-        passo = registro.get("step_index")
-        if isinstance(passo, int):
-            if passo in vistos:
+        step = record.get("step_index")
+        if isinstance(step, int):
+            if step in seen:
                 continue
-            vistos.add(passo)
-            ident = str(passo)
+            seen.add(step)
+            ident = str(step)
         else:
-            ident = f"L{leitor.linhas}"
-        hora = registro.get("created_at")
-        registros.append({"_id": ident, "_hora": hora if isinstance(hora, str) else "", "linha": registro})
-    if leitor.sem_json():
-        raise N.FormatoNaoReconhecido()
-    return registros
+            ident = f"L{reader.lines}"
+        timestamp = record.get("created_at")
+        records.append({"_id": ident, "_hora": timestamp if isinstance(timestamp, str) else "", "line": record})
+    if reader.without_json():
+        raise N.UnrecognizedFormat()
+    return records
 
 
-def texto_do_usuario(registro):
-    """Texto da linha USER_INPUT sem as marcas que a ferramenta acrescenta, com o texto fixo de imagem anexada para
-    cada item de `media` (Anexo B)."""
-    conteudo = registro.get("content")
-    texto = conteudo if isinstance(conteudo, str) else ""
-    texto = MARCAS_SEM_CONTEUDO.sub("", MARCAS_COM_CONTEUDO.sub("", texto)).strip()
-    midia = registro.get("media")
-    imagens = len(midia) if isinstance(midia, list) else 0
-    return "\n\n".join(([texto] if texto else []) + [N.T["imagem"]] * imagens)
+def user_text(record):
+    """Text of the USER_INPUT line without the markers the tool adds, with the fixed attached-image text for each
+    `media` item."""
+    content = record.get("content")
+    text = content if isinstance(content, str) else ""
+    text = MARKERS_WITHOUT_CONTENT.sub("", MARKERS_WITH_CONTENT.sub("", text)).strip()
+    media_items = record.get("media")
+    images = len(media_items) if isinstance(media_items, list) else 0
+    return "\n\n".join(([text] if text else []) + [N.T["image"]] * images)
 
 
-def linha_de_ferramenta(chamada):
-    alvo = N.alvo_da_ferramenta(chamada.get("args"))
-    nome = " ".join(str(chamada.get("name") or "?").split())
-    return f"{N.T['ferramenta']}{nome} · {alvo}" if alvo else f"{N.T['ferramenta']}{nome}"
+def tool_line_text(call):
+    target = N.tool_target(call.get("args"))
+    name = " ".join(str(call.get("name") or "?").split())
+    return f"{N.T['tool']}{name} · {target}" if target else f"{N.T['tool']}{name}"
 
 
-def mensagens_da_copia(registros, ctx):
-    """USER_INPUT vira mensagem do usuário. O `content` das linhas PLANNER_RESPONSE seguidas e cada item de `tool_calls`
-    formam 1 mensagem da IA; as linhas GENERIC (resultados) e o `thinking` ficam fora e não interrompem a mensagem."""
-    mensagens, atual = [], {}
+def copy_messages_list(records, ctx):
+    """USER_INPUT becomes a user message. The `content` of consecutive PLANNER_RESPONSE lines and each `tool_calls` item
+    make up 1 model message; GENERIC lines (results) and `thinking` stay out and do not interrupt the message."""
+    messages, current = [], {}
 
-    def fecha():
-        if atual.get("partes"):
-            mensagens.append({"autor": ctx.autor, "texto": N.ocultar("\n\n".join(atual["partes"])),
-                              "hora": atual["hora"], "primeiro": atual["primeiro"], "ultimo": atual["ultimo"]})
-        atual.clear()
+    def closes():
+        if current.get("parts"):
+            messages.append(
+                {
+                    "author": ctx.author,
+                    "text": N.redact("\n\n".join(current["parts"])),
+                    "time": current["time"],
+                    "first": current["first"],
+                    "last": current["last"],
+                }
+            )
+        current.clear()
 
-    for r in registros:
-        linha = r["linha"]
-        tipo = linha.get("type")
-        if tipo == "USER_INPUT":
-            texto = texto_do_usuario(linha)
-            if texto:
-                # Um USER_INPUT que fica vazio sem as marcas não parte a mensagem da IA (Anexo B).
-                fecha()
-                mensagens.append({"autor": N.T["autores"]["usuario"], "texto": N.ocultar(texto), "hora": r["_hora"],
-                                  "primeiro": r["_id"], "ultimo": r["_id"]})
-        elif tipo == "PLANNER_RESPONSE":
-            conteudo = linha.get("content")
-            partes = [conteudo.strip()] if isinstance(conteudo, str) and conteudo.strip() else []
-            partes += [linha_de_ferramenta(ch) for ch in chamadas(linha)]
-            if not partes:
+    for r in records:
+        line = r["line"]
+        kind = line.get("type")
+        if kind == "USER_INPUT":
+            text = user_text(line)
+            if text:
+                # A USER_INPUT that becomes empty without the markers does not split the model's message.
+                closes()
+                messages.append(
+                    {
+                        "author": N.T["authors"]["user"],
+                        "text": N.redact(text),
+                        "time": r["_hora"],
+                        "first": r["_id"],
+                        "last": r["_id"],
+                    }
+                )
+        elif kind == "PLANNER_RESPONSE":
+            content = line.get("content")
+            parts = [content.strip()] if isinstance(content, str) and content.strip() else []
+            parts += [tool_line_text(call_info) for call_info in calls(line)]
+            if not parts:
                 continue
-            if not atual:
-                atual.update({"partes": [], "hora": r["_hora"], "primeiro": r["_id"]})
-            atual["partes"].extend(partes)
-            atual["ultimo"] = r["_id"]
-    fecha()
-    return mensagens
+            if not current:
+                current.update({"parts": [], "time": r["_hora"], "first": r["_id"]})
+            current["parts"].extend(parts)
+            current["last"] = r["_id"]
+    closes()
+    return messages
 
 
 # ---------------------------------------------------------------------------------------------------------------------
-# Redator `agy` (Anexo D, C10). O `agy` lê `-p` como opção com valor e recusa `agy -p --model …`; por isso a chamada
-# usa `-p ""` e manda a entrada como 1 evento de stream-json.
+# `agy` writer (C10). `agy` reads `-p` as an option with a value and refuses `agy -p --model …`, so the call uses
+# `-p ""` and sends the input as 1 stream-json event.
 # ---------------------------------------------------------------------------------------------------------------------
-def comando_do_redator(exe, modelo, _esforco, instrucao, esquema, arquivos, temporaria):
-    """O `agy` não tem opção de esforço; o nível faz parte do nome do modelo. O arquivo de regras fica na pasta de arquivos da chamada, dentro da pasta de dados e fora da pasta temporária."""
-    regras = f"{arquivos}/regras-agy.json"
-    with open(regras, "w", encoding="utf-8") as arquivo:
-        json.dump(REGRAS_DO_REDATOR, arquivo, ensure_ascii=False)
-    return [exe, "-p", "", "--input-format", "stream-json", "--output-format", "stream-json", "--model", modelo,
-            "--json-schema", json.dumps(esquema, ensure_ascii=False), "--settings", regras, "--sandbox"]
+def writer_command(exe, model, _effort, instruction, schema, files, temporary):
+    """`agy` has no effort option; the level is part of the model name. The rules file is in the call's file folder,
+    inside the data folder and outside the temporary folder."""
+    rules = f"{files}/agy-rules.json"
+    with open(rules, "w", encoding="utf-8") as file:
+        json.dump(WRITER_RULES, file, ensure_ascii=False)
+    return [
+        exe,
+        "-p",
+        "",
+        "--input-format",
+        "stream-json",
+        "--output-format",
+        "stream-json",
+        "--model",
+        model,
+        "--json-schema",
+        json.dumps(schema, ensure_ascii=False),
+        "--settings",
+        rules,
+        "--sandbox",
+    ]
 
 
-def ambiente_do_redator(ambiente):
-    return dict(ambiente)
+def writer_environment(environment):
+    return dict(environment)
 
 
-def entrada_completa(entrada, instrucao, esquema):
-    """1 evento `user` de stream-json, com a instrução no início do texto (Anexo D)."""
-    texto = f"<instrucao>{instrucao}</instrucao>\n\n{entrada}"
-    return json.dumps({"event": "user", "message": {"role": "user", "content": texto}}, ensure_ascii=False) + "\n"
+def full_input(hook_input, instruction, schema):
+    """1 stream-json `user` event, with the instruction at the start of the text."""
+    text = f"<instruction>{instruction}</instruction>\n\n{hook_input}"
+    return json.dumps({"event": "user", "message": {"role": "user", "content": text}}, ensure_ascii=False) + "\n"
 
 
-def tamanho_da_entrada(entrada):
-    """Orçamento do google: conta o evento inteiro como vai ao `agy`, em bytes UTF-8. Um evento de 184.049 bytes
-    chegou inteiro, e um maior foi cortado perto de 191 KB; 180 mil bytes ficam dentro do provado."""
-    return len(entrada.encode("utf-8"))
+def input_size(hook_input):
+    """Google's input budget: counts the whole event as it goes to `agy`, in UTF-8 bytes. A 184,049-byte event arrived
+    whole, and a larger one was cut near 191 KB; 180,000 bytes stay within what was tested."""
+    return len(hook_input.encode("utf-8"))
 
 
-def tamanho_no_texto(texto):
-    """Quanto um trecho ocupa dentro do evento: com o escape do JSON (quebra de linha, aspas e barra invertida viram 2
-    caracteres) e em bytes UTF-8."""
-    return len(json.dumps(texto, ensure_ascii=False)[1:-1].encode("utf-8"))
+def size_in_text(text):
+    """How much a segment takes inside the event: with JSON escaping (line breaks, quotes and backslashes become 2
+    characters) and in UTF-8 bytes."""
+    return len(json.dumps(text, ensure_ascii=False)[1:-1].encode("utf-8"))
 
 
-def eventos_da_saida(saida):
-    """1 evento JSON por linha. Só a quebra de linha separa os eventos: `splitlines` também quebraria em U+2028 e outros
-    caracteres que o JSON deixa crus dentro de um texto."""
-    eventos = []
-    for linha in saida.split("\n"):
+def output_events(output):
+    """1 JSON event per line. Only a line feed separates events: `splitlines` would also split on U+2028 and other
+    characters JSON leaves raw inside a string."""
+    events = []
+    for line in output.split("\n"):
         try:
-            valor = json.loads(linha)
+            value = json.loads(line)
         except ValueError:
             continue
-        if isinstance(valor, dict):
-            eventos.append(valor)
-    return eventos
+        if isinstance(value, dict):
+            events.append(value)
+    return events
 
 
-def tentativas_de_ferramenta(eventos):
-    """Passos de ferramenta da saída em stream-json: os eventos `step_update` de `step_type` igual a `tool`, contados
-    1 vez por `step_index` (https://antigravity.google/docs/cli/headless.md). Vazio quando a saída não tem passos."""
-    passos = [e.get("step_update") for e in eventos if e.get("event") == "step_update"]
-    passos = [p for p in passos if isinstance(p, dict)]
-    if not passos:
+def tool_attempts(events):
+    """Tool steps in the stream-json output: `step_update` events with `step_type` equal to `tool`, counted once per
+    `step_index` (https://antigravity.google/docs/cli/headless.md). Empty when the output has no steps."""
+    steps = [e.get("step_update") for e in events if e.get("event") == "step_update"]
+    steps = [p for p in steps if isinstance(p, dict)]
+    if not steps:
         return ""
-    return len({p.get("step_index") for p in passos if p.get("step_type") == "tool"})
+    return len({p.get("step_index") for p in steps if p.get("step_type") == "tool"})
 
 
-def interpretar_saida(codigo, saida, erro, arquivos, modelo):
-    """Resposta em `structured_output` do evento `result`; o modelo vem do evento `init`, os tokens de saída de
-    `usage` e as tentativas de ferramenta dos passos `step_update` de ferramenta."""
-    eventos = eventos_da_saida(saida)
-    resultado, informado = None, ""
-    for evento in eventos:
-        if evento.get("event") == "init" and isinstance(evento.get("init"), dict):
-            nome = evento["init"].get("model")
-            informado = nome if isinstance(nome, str) and nome else informado
-        elif evento.get("event") == "result" and isinstance(evento.get("result"), dict):
-            resultado = evento["result"]
-    falhou = resultado is not None and resultado.get("status") != SUCESSO
-    if codigo != 0 or falhou:
-        detalhes = []
-        if resultado is not None and resultado.get("error"):
-            detalhes.append(str(resultado["error"]))
-        if erro.strip():
-            detalhes.append(N.cauda(erro))
-        motivo = N.T["motivo_erro_redator"].format(codigo=codigo)
-        if detalhes:
-            motivo += ": " + N.detalhe_da_falha(" · ".join(detalhes))
-        raise N.Falha(motivo)
-    resposta = resultado.get("structured_output") if resultado is not None else None
-    if isinstance(resposta, str):
+def parse_output(code, output, error, files, model):
+    """Response in `structured_output` of the `result` event; the model comes from the `init` event, the output tokens
+    from `usage` and the tool attempts from the tool `step_update` steps."""
+    events = output_events(output)
+    result, reported = None, ""
+    for event in events:
+        if event.get("event") == "init" and isinstance(event.get("init"), dict):
+            name = event["init"].get("model")
+            reported = name if isinstance(name, str) and name else reported
+        elif event.get("event") == "result" and isinstance(event.get("result"), dict):
+            result = event["result"]
+    failed = result is not None and result.get("status") != SUCCESS
+    if code != 0 or failed:
+        details = []
+        if result is not None and result.get("error"):
+            details.append(str(result["error"]))
+        if error.strip():
+            details.append(N.tail(error))
+        reason = N.T["reason_writer_error"].format(code=code)
+        if details:
+            reason += ": " + N.failure_detail(" · ".join(details))
+        raise N.Failure(reason)
+    response = result.get("structured_output") if result is not None else None
+    if isinstance(response, str):
         try:
-            resposta = json.loads(resposta)
+            response = json.loads(response)
         except ValueError:
-            resposta = None
-    if not isinstance(resposta, dict):
-        raise N.Falha(N.T["motivo_esquema"])
-    uso = resultado.get("usage") if isinstance(resultado.get("usage"), dict) else {}
+            response = None
+    if not isinstance(response, dict):
+        raise N.Failure(N.T["reason_schema"])
+    uso = result.get("usage") if isinstance(result.get("usage"), dict) else {}
     try:
         tokens = int(uso.get("output_tokens"))
     except (TypeError, ValueError):
         tokens = None
-    # Sem o evento `init`, o modelo pedido fica sem modelo informado (Anexo D); com ele, vale o modelo informado, com os
-    # tokens ou com `None` quando `usage` não os traz.
-    return (resposta, {informado: tokens} if informado else {modelo: N.T["nao_informado"]},
-            tentativas_de_ferramenta(eventos))
+    # Without the `init` event, the requested model has no reported model; with it, the reported model counts, with its
+    # tokens or with `None` when `usage` does not carry them.
+    return (response, {reported: tokens} if reported else {model: N.T["not_reported"]}, tool_attempts(events))

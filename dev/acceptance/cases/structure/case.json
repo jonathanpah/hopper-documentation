@@ -1,0 +1,22 @@
+{
+ "_description": "Upgrade case: a version 2.x documentation folder written by hand in the 2.1.0 format, with 1 Claude Code conversation (documents 2, 3 and 7, anchored at M6) and 1 Codex conversation (documents 3 and 7, without Tool and Subject), the old layout at the root and docs-by-hopper-documentation-openai next to it. The Claude Code conversation uses the history of the copy/claude-code case, with the second run (M7).",
+ "claude_conversation": "3f9c2a71-5b8e-4d0a-9c61-2e7f4b1a8d05",
+ "claude_code_value": "3f9c2a71",
+ "claude_date": "2026-03-14",
+ "history": [
+  "../copy/claude-code/history.jsonl",
+  "../copy/claude-code/second-run.jsonl"
+ ],
+ "codex_code": "0d4be7a9",
+ "codex_date": "2026-03-13",
+ "codex_subject": {
+  "pt-br": "relatório semanal em barras",
+  "en": "weekly bar report"
+ },
+ "response": "responses/claude-code-run-m7.json",
+ "old": [
+  "docs-by-hopper-documentation/index.md",
+  "docs-by-hopper-documentation/handoff-20260310-120000-3f9c2a71.md"
+ ],
+ "openai_folder": "docs-by-hopper-documentation-openai"
+}

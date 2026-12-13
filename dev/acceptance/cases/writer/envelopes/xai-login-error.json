@@ -1,0 +1,10 @@
+{
+ "_source": "Real writer output without a login, captured on 2026-12-08 with an empty temporary HOME, sanitized under C29. grok whoami --format json with the same HOME returns status unauthenticated, isAuthenticated false and message Not logged in.",
+ "_reason": "Not signed in",
+ "exit_code": 1,
+ "stdout_text": {
+  "type": "error",
+  "message": "Not signed in. To authenticate without a browser, run:\n  grok login --device-code\n\nAlternatively, set the XAI_API_KEY environment variable or run `grok login` on a machine with a browser."
+ },
+ "stderr": "warning: --disallowed-tools \"Write\", \"Read\", \"Grep\", \"Glob\", \"GetDynamicTools\", \"CallDynamicTool\", \"SendToCall\", \"SendToAgent\" name no tool, so they remove nothing\nError: Not signed in. To authenticate without a browser, run:\n  grok login --device-code\n\nAlternatively, set the XAI_API_KEY environment variable or run `grok login` on a machine with a browser.\n"
+}

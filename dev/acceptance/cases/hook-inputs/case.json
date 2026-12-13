@@ -1,0 +1,22 @@
+{
+ "_description": "Hook inputs for the hook-input acceptance case. The tests replace the {conversation}, {history}, {project}, {home} and {data} placeholders. In writer.json the project folder is inside the data folder, and the case history uses the same folder as the cwd of its records.",
+ "valid": [
+  "claude-code.json",
+  "codex.json",
+  "grok-build-terminal.json",
+  "grok-build-editor.json",
+  "antigravity.json"
+ ],
+ "invalid": {
+  "empty.json": "unrecognized input",
+  "text.txt": "unrecognized input",
+  "no-fields.json": "unrecognized input",
+  "claude-no-history.json": "history not found",
+  "editor-null-history.json": "history disabled in the tool",
+  "writer.json": "ignored",
+  "claude-session-title.json": "history not found"
+ },
+ "_origin": {
+  "claude-session-title.json": "Captured on 2026-12-08 from Claude Code 2.1.339: the Stop event of the `claude -p` that a conversation-title hook opens on each request. Its history is never written. Personal data removed; session_id, transcript_path and cwd became placeholders."
+ }
+}

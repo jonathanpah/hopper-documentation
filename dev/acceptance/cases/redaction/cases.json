@@ -1,0 +1,710 @@
+{
+ "source": "The Masking test class of the 2.1.0 Portuguese plugin (tests/test_hopper_documentation.py), plus the 3 cases from the redaction rules in dev/SPEC.md. Case 47 covers the \"**\" of a bold label after the field name (2026-12-10). The 6 cases added on 2026-12-11 cover GitLab tokens, Stripe restricted keys, Slack app tokens, Slack webhooks, URLs with a password and no user name, and similar text that must stay. The 4 cases added on 2026-12-12 cover Hugging Face and npm keys without digits, a bold label that is only the field name with the value on the same line, and similar text that must stay.",
+ "cases": [
+  {
+   "text": "denied; API_TOKEN=SIMPLE_123",
+   "hidden_values": [
+    "SIMPLE_123"
+   ],
+   "kept": [
+    "denied"
+   ]
+  },
+  {
+   "text": "{\"password\":\"P_123\",\"api_key\":\"K_456\",\"name\":\"visible\"}",
+   "hidden_values": [
+    "P_123",
+    "K_456"
+   ],
+   "kept": [
+    "visible"
+   ]
+  },
+  {
+   "text": "senha=\"prefix COMPLEMENT_789\" then",
+   "hidden_values": [
+    "prefix",
+    "COMPLEMENT_789"
+   ],
+   "kept": [
+    "then"
+   ]
+  },
+  {
+   "text": "password: 'a value with spaces' end",
+   "hidden_values": [
+    "a value",
+    "spaces"
+   ],
+   "kept": [
+    "end"
+   ]
+  },
+  {
+   "text": "{\"secret\":\"a\\\"b c\",\"ok\":\"yes\"}",
+   "hidden_values": [
+    "b c"
+   ],
+   "kept": [
+    "yes"
+   ]
+  },
+  {
+   "text": "Authorization: Bearer abc.def.ghi",
+   "hidden_values": [
+    "abc.def.ghi"
+   ],
+   "kept": []
+  },
+  {
+   "text": "-----BEGIN RSA PRIVATE KEY-----\nMIIE\n-----END RSA PRIVATE KEY-----",
+   "hidden_values": [
+    "MIIE"
+   ],
+   "kept": []
+  },
+  {
+   "text": "-----BEGIN PGP PRIVATE KEY BLOCK-----\nlQOYBF\n-----END PGP PRIVATE KEY BLOCK----- after",
+   "hidden_values": [
+    "lQOYBF"
+   ],
+   "kept": [
+    "after"
+   ]
+  },
+  {
+   "text": "-----BEGIN A PRIVATE KEY-----\nFIRST_PART\n-----BEGIN B PRIVATE KEY-----\nSECOND_PART\n-----END B PRIVATE KEY----- after",
+   "hidden_values": [
+    "FIRST_PART",
+    "SECOND_PART"
+   ],
+   "kept": [
+    "after"
+   ]
+  },
+  {
+   "text": "key sk-ant-FICTIONAL1234567890 used",
+   "hidden_values": [
+    "FICTIONAL1234567890"
+   ],
+   "kept": [
+    "used"
+   ]
+  },
+  {
+   "text": "tokens used 5,958; next step to be defined",
+   "hidden_values": [],
+   "kept": [
+    "tokens used 5,958",
+    "next step to be defined"
+   ]
+  },
+  {
+   "text": "password=\"open value FICTIONAL_OPEN",
+   "hidden_values": [
+    "FICTIONAL_OPEN"
+   ],
+   "kept": []
+  },
+  {
+   "text": "line one\\npassword=ESCAPED_VALUE and more",
+   "hidden_values": [
+    "ESCAPED_VALUE"
+   ],
+   "kept": [
+    "line one",
+    "and more"
+   ]
+  },
+  {
+   "text": "line one\\n--password \"FICTIONAL_F6 x\" --user x",
+   "hidden_values": [
+    "FICTIONAL_F6"
+   ],
+   "kept": [
+    "line one",
+    "--user x"
+   ]
+  },
+  {
+   "text": "line one\\nsenha é FICTIONAL_G7# hoje",
+   "hidden_values": [
+    "FICTIONAL_G7"
+   ],
+   "kept": [
+    "line one",
+    "hoje"
+   ]
+  },
+  {
+   "text": "C:\\token=WINDOWS_VALUE",
+   "hidden_values": [
+    "WINDOWS_VALUE"
+   ],
+   "kept": []
+  },
+  {
+   "text": "**jonathan**\n```text\nAb3dE5fG7hJ9kLmNpQrStUvWx12YzAaBbCc\n```",
+   "hidden_values": [
+    "Ab3dE5fG7hJ9kLmNpQrStUvWx12YzAaBbCc"
+   ],
+   "kept": [
+    "jonathan"
+   ]
+  },
+  {
+   "text": "https://claude.ai/code/artifact/Ab3dE5fG7hJ9kLmNpQrStUvWx12 call_H1RCsaHAYoBs3Zm21btuoDPS 20260928-HHMM-orchestration-tasks-module-spec",
+   "hidden_values": [],
+   "kept": [
+    "artifact/Ab3dE5fG7hJ9kLmNpQrStUvWx12",
+    "call_H1RCsaHAYoBs3Zm21btuoDPS",
+    "20260928-HHMM-orchestration-tasks-module-spec"
+   ]
+  },
+  {
+   "text": "token JWT eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0",
+   "hidden_values": [
+    "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9"
+   ],
+   "kept": [
+    "token JWT"
+   ]
+  },
+  {
+   "text": "postgres://admin:S3cretPass@db.example.com:5432/app",
+   "hidden_values": [
+    "S3cretPass"
+   ],
+   "kept": [
+    "postgres://admin:",
+    "@db.example.com"
+   ]
+  },
+  {
+   "text": "Authorization: Basic dXNlcjpwYXNzd29yZA==",
+   "hidden_values": [
+    "dXNlcjpwYXNzd29yZA"
+   ],
+   "kept": [
+    "Authorization: Basic"
+   ]
+  },
+  {
+   "text": "mysql --password Tr0ub4dor3 -u ana",
+   "hidden_values": [
+    "Tr0ub4dor3"
+   ],
+   "kept": [
+    "-u ana"
+   ]
+  },
+  {
+   "text": "a senha é Tr0ub4dor&3 e o usuário é ana",
+   "hidden_values": [
+    "Tr0ub4dor&3"
+   ],
+   "kept": [
+    "o usuário é ana"
+   ]
+  },
+  {
+   "text": "a senha é obrigatória para entrar",
+   "hidden_values": [],
+   "kept": [
+    "a senha é obrigatória para entrar"
+   ]
+  },
+  {
+   "text": "a senha do servidor é Pl4nt@d4#2026 hoje",
+   "hidden_values": [
+    "Pl4nt@d4#2026"
+   ],
+   "kept": [
+    "a senha do servidor é",
+    "hoje"
+   ]
+  },
+  {
+   "text": "a senha do servidor novo é obrigatória",
+   "hidden_values": [],
+   "kept": [
+    "a senha do servidor novo é obrigatória"
+   ]
+  },
+  {
+   "text": "tool --password \"Alpha123 bravo456\" --user reviewer",
+   "hidden_values": [
+    "Alpha123",
+    "bravo456"
+   ],
+   "kept": [
+    "--user reviewer"
+   ]
+  },
+  {
+   "text": "a senha do servidor é \"Alpha123 bravo456\" hoje",
+   "hidden_values": [
+    "Alpha123",
+    "bravo456"
+   ],
+   "kept": [
+    "hoje"
+   ]
+  },
+  {
+   "text": "tool --password \"a\\\"b c9x\" --user x",
+   "hidden_values": [
+    "a\\\"b",
+    "c9x"
+   ],
+   "kept": [
+    "--user x"
+   ]
+  },
+  {
+   "text": "the password is \"sunflower\" today",
+   "hidden_values": [
+    "sunflower"
+   ],
+   "kept": [
+    "the password is",
+    "today"
+   ]
+  },
+  {
+   "text": "password=D82504b0246DA7E7bb13dbd73588544E1a1810e2cfa8a2d4d2de01d733c1b462 --token aB12cD34-eF56-4789-aB12-cD34eF56aB78",
+   "hidden_values": [
+    "D82504b0246DA7E7",
+    "aB12cD34"
+   ],
+   "kept": [
+    "--token"
+   ]
+  },
+  {
+   "text": "unsigned eyJhbGciOiJub25lIn0.eyJzdWIiOiJyZXZpZXctdXNlciJ9. End",
+   "hidden_values": [
+    "eyJhbGciOiJub25lIn0",
+    "eyJzdWIiOiJyZXZpZXctdXNlciJ9"
+   ],
+   "kept": [
+    ". End"
+   ]
+  },
+  {
+   "text": "jwt eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJyZXZpZXctdXNlciJ9.c2lnbmF0dXJlLWZpY3RpY2lh fim",
+   "hidden_values": [
+    "eyJhbGciOiJIUzI1NiJ9",
+    "eyJzdWIiOiJyZXZpZXctdXNlciJ9",
+    "c2lnbmF0dXJlLWZpY3RpY2lh"
+   ],
+   "kept": [
+    "jwt",
+    "fim"
+   ]
+  },
+  {
+   "text": "jwt eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJyZXZpZXctdXNlciIsIm5hbWUiOiJGaWN0aWNpbyIsImlhdCI6MTUxNjIzOTAyMn0.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c fim",
+   "hidden_values": [
+    "eyJzdWIiOiJyZXZpZXctdXNlciIsIm5hbWUiOiJGaWN0aWNpbyIsImlhdCI6MTUxNjIzOTAyMn0",
+    "SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c"
+   ],
+   "kept": [
+    "jwt",
+    "fim"
+   ]
+  },
+  {
+   "text": "max_output_tokens: 4096; original_token_count=632; Tokens: 20 mil; tokens.css:12; desenhar: a; NOPASSWD: ALL",
+   "hidden_values": [],
+   "kept": [
+    "4096",
+    "632",
+    "20 mil",
+    "tokens.css:12",
+    "desenhar: a",
+    "NOPASSWD: ALL"
+   ]
+  },
+  {
+   "text": "githubToken=Gh0_FICTIONAL1 clientSecret: CS_FICTIONAL2 XAI_API_KEY=xai-FICTIONAL3 password2=PW_FICTIONAL4",
+   "hidden_values": [
+    "Gh0_FICTIONAL1",
+    "CS_FICTIONAL2",
+    "xai-FICTIONAL3",
+    "PW_FICTIONAL4"
+   ],
+   "kept": []
+  },
+  {
+   "text": "token_type: Bearer, Bearer tokens, \"Bearer \" + token",
+   "hidden_values": [],
+   "kept": [
+    "token_type: Bearer",
+    "Bearer tokens",
+    "\"Bearer \" + token"
+   ]
+  },
+  {
+   "text": "digest SHAD82504b0246DA7E7bb13dbd73588544E1a1810e2cfa8a2d4d2de01d733c1b462 key SHA256:nThbg6kXUpJWGl7E1IGOCspRomTxdCARLviKw6E5SY8",
+   "hidden_values": [],
+   "kept": [
+    "SHAD82504b0246DA7E7bb13dbd73588544E1a1810e2cfa8a2d4d2de01d733c1b462",
+    "SHA256:nThbg6kXUpJWGl7E1IGOCspRomTxdCARLviKw6E5SY8"
+   ]
+  },
+  {
+   "text": "APIToken=FICTIONAL_A1 DBPassword: FICTIONAL_B2 {\"SQLPassword\": \"FICTIONAL_C3\", \"JWTToken\": \"FICTIONAL_D4\", \"CLIENTSecret\": \"FICTIONAL_E5\"}",
+   "hidden_values": [
+    "FICTIONAL_A1",
+    "FICTIONAL_B2",
+    "FICTIONAL_C3",
+    "FICTIONAL_D4",
+    "FICTIONAL_E5"
+   ],
+   "kept": []
+  },
+  {
+   "text": "config.local.settings v1.2.3 com.example.app e30.jpg",
+   "hidden_values": [],
+   "kept": [
+    "config.local.settings",
+    "v1.2.3",
+    "com.example.app",
+    "e30.jpg"
+   ]
+  },
+  {
+   "text": "session ewogICJhbGciOiAiSFMyNTYiLAogICJ0eXAiOiAiSldUIgp9.ewogICJzdWIiOiAiYWxpY2UiCn0.dI8BL3GaZPOrAV3NvZb64eeUvq0YA3Kf0tP2uXTYMJ4 end",
+   "hidden_values": [
+    "ewogICJhbGciOiAiSFMyNTYiLAogICJ0eXAiOiAiSldUIgp9",
+    "ewogICJzdWIiOiAiYWxpY2UiCn0",
+    "dI8BL3GaZPOrAV3NvZb64eeUvq0YA3Kf0tP2uXTYMJ4"
+   ],
+   "kept": [
+    "session ",
+    " end"
+   ]
+  },
+  {
+   "text": "cookie=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.e30.hdug44quSuZJhLd5oGfwK2y4YbE-iGQjkacj63Tf41Y; path=/",
+   "hidden_values": [
+    "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9",
+    "e30",
+    "hdug44quSuZJhLd5oGfwK2y4YbE-iGQjkacj63Tf41Y"
+   ],
+   "kept": [
+    "cookie=",
+    "; path=/"
+   ]
+  },
+  {
+   "text": "a.prefix.ewogICJhbGciOiAiSFMyNTYiLAogICJ0eXAiOiAiSldUIgp9.ewogICJzdWIiOiAiYWxpY2UiCn0.dI8BL3GaZPOrAV3NvZb64eeUvq0YA3Kf0tP2uXTYMJ4",
+   "hidden_values": [
+    "ewogICJhbGciOiAiSFMyNTYiLAogICJ0eXAiOiAiSldUIgp9",
+    "ewogICJzdWIiOiAiYWxpY2UiCn0",
+    "dI8BL3GaZPOrAV3NvZb64eeUvq0YA3Kf0tP2uXTYMJ4"
+   ],
+   "kept": [
+    "a.prefix."
+   ]
+  },
+  {
+   "text": "D82504b0246DA7E7bb13dbd73588544E1a1810e2cfa8a2d4d2de01d733c1b462 aB12cD34-eF56-4789-aB12-cD34eF56aB78",
+   "hidden_values": [],
+   "kept": [
+    "D82504b0246DA7E7bb13dbd73588544E1a1810e2cfa8a2d4d2de01d733c1b462",
+    "aB12cD34-eF56-4789-aB12-cD34eF56aB78"
+   ]
+  },
+  {
+   "text": "aws key AKIAIOSFODNN7EXAMPLE usada",
+   "hidden_values": [
+    "AKIAIOSFODNN7EXAMPLE"
+   ],
+   "kept": [
+    "usada"
+   ]
+  },
+  {
+   "text": "rollout-2026-09-25T15-10-28-01a0d9c2-f84a-71f1-af16-5544f7993679.jsonl d82504b0246da7e7bb13dbd73588544e1a1810e2 HOPPER_DOCUMENTATION_LOG test_manual_codex_reports_partial_when_next_part_fails",
+   "hidden_values": [],
+   "kept": [
+    "rollout-2026-09-25T15-10-28-01a0d9c2",
+    "d82504b0246da7e7bb13dbd73588544e1a1810e2",
+    "HOPPER_DOCUMENTATION_LOG",
+    "test_manual_codex_reports_partial_when_next_part_fails"
+   ]
+  },
+  {
+   "text": "**2-Trocar a senha:** recomendo trocar hoje. senha: Kx7-Qp93",
+   "hidden_values": [
+    "Kx7-Qp93"
+   ],
+   "kept": [
+    "**2-Trocar a senha:** recomendo trocar hoje."
+   ]
+  },
+  {
+   "text": "token do GitLab glpat-fictional_example_token_01 no CI",
+   "hidden_values": [
+    "fictional_example_token_01"
+   ],
+   "kept": [
+    "token do GitLab",
+    "no CI"
+   ]
+  },
+  {
+   "text": "Stripe rk_live_fictional0example0key e rk_test_fictional0example0key fim",
+   "hidden_values": [
+    "fictional0example0key"
+   ],
+   "kept": [
+    "Stripe",
+    "fim"
+   ]
+  },
+  {
+   "text": "Slack xapp-1-fictional-example-app-token fim",
+   "hidden_values": [
+    "fictional-example-app-token"
+   ],
+   "kept": [
+    "Slack",
+    "fim"
+   ]
+  },
+  {
+   "text": "webhook https://hooks.slack.com/services/TFICTION01/BFICTION02/fictional0webhook0value pronto",
+   "hidden_values": [
+    "TFICTION01",
+    "BFICTION02",
+    "fictional0webhook0value"
+   ],
+   "kept": [
+    "https://hooks.slack.com/services/",
+    "pronto"
+   ]
+  },
+  {
+   "text": "cache em redis://:R3d1sFict1c1a@cache.example.com:6379/0 pronto",
+   "hidden_values": [
+    "R3d1sFict1c1a"
+   ],
+   "kept": [
+    "redis://:",
+    "@cache.example.com:6379/0",
+    "pronto"
+   ]
+  },
+  {
+   "text": "xapp-config, rk_live sem valor, redis://cache.example.com:6379/0 e https://hooks.slack.com/ ficam",
+   "hidden_values": [],
+   "kept": [
+    "xapp-config",
+    "rk_live sem valor",
+    "redis://cache.example.com:6379/0",
+    "https://hooks.slack.com/ ficam"
+   ]
+  },
+  {
+   "text": "token hf_Ficticio0Teste0Sintetico0Valor1 pronto",
+   "hidden_values": [
+    "hf_Ficticio0Teste0Sintetico0Valor1"
+   ],
+   "kept": [
+    "token",
+    "pronto"
+   ]
+  },
+  {
+   "text": "registro npm_xYxYxYxYxYxYxYxYxYxYxYxYxYxYxYxYxYxY pronto",
+   "hidden_values": [
+    "npm_xYxYxYxYxYxYxYxYxYxYxYxYxYxYxYxYxYxY"
+   ],
+   "kept": [
+    "registro",
+    "pronto"
+   ]
+  },
+  {
+   "text": "**senha:** Amostrafic pronto",
+   "hidden_values": [
+    "Amostrafic"
+   ],
+   "kept": [
+    "**senha:**",
+    "pronto"
+   ]
+  },
+  {
+   "text": "hf_model_name e npm_install ficam",
+   "hidden_values": [],
+   "kept": [
+    "hf_model_name",
+    "npm_install"
+   ]
+  },
+  {
+   "text": "**senha**: \"Amostrafic Outrafic\" pronto",
+   "hidden_values": [
+    "Amostrafic",
+    "Outrafic"
+   ],
+   "kept": [
+    "**senha**:",
+    "pronto"
+   ]
+  },
+  {
+   "text": "__senha:__ \"Amostrafic Outrafic\" pronto",
+   "hidden_values": [
+    "Amostrafic",
+    "Outrafic"
+   ],
+   "kept": [
+    "__senha:__",
+    "pronto"
+   ]
+  },
+  {
+   "text": "senha: `Amostrafic Outrafic` pronto",
+   "hidden_values": [
+    "Amostrafic",
+    "Outrafic"
+   ],
+   "kept": [
+    "senha:",
+    "pronto"
+   ]
+  },
+  {
+   "text": "**senha:** `Amostrafic Outrafic` pronto",
+   "hidden_values": [
+    "Amostrafic",
+    "Outrafic"
+   ],
+   "kept": [
+    "**senha:**",
+    "pronto"
+   ]
+  },
+  {
+   "text": "**Troca de senha**: feita ontem",
+   "hidden_values": [],
+   "kept": [
+    "**Troca de senha**:",
+    "feita",
+    "ontem"
+   ]
+  },
+  {
+   "text": "**senha**: `Amostrafic Outrafic` pronto",
+   "hidden_values": [
+    "Amostrafic",
+    "Outrafic"
+   ],
+   "kept": [
+    "**senha**:",
+    "pronto"
+   ]
+  },
+  {
+   "text": "**senha:**`Amostrafic Outrafic` pronto",
+   "hidden_values": [
+    "Amostrafic",
+    "Outrafic"
+   ],
+   "kept": [
+    "**senha:**",
+    "pronto"
+   ]
+  },
+  {
+   "text": "__senha__: `Amostrafic Outrafic` pronto",
+   "hidden_values": [
+    "Amostrafic",
+    "Outrafic"
+   ],
+   "kept": [
+    "__senha__:",
+    "pronto"
+   ]
+  },
+  {
+   "text": "**\"senha\":** \"Amostrafic Outrafic\" pronto",
+   "hidden_values": [
+    "Amostrafic",
+    "Outrafic"
+   ],
+   "kept": [
+    "pronto"
+   ]
+  }
+ ],
+ "whole_tokens": [
+  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhbGljZSIsInNjb3BlIjoicmVhZDpyZXBvcnRzIn0.yjWP0qacRdogC4tBxDnvDPJOmw8iQXRnTo6bq7jIHIc",
+  "ewogICJhbGciOiAiSFMyNTYiLAogICJ0eXAiOiAiSldUIgp9.ewogICJzdWIiOiAiYWxpY2UiCn0.dI8BL3GaZPOrAV3NvZb64eeUvq0YA3Kf0tP2uXTYMJ4",
+  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.e30.hdug44quSuZJhLd5oGfwK2y4YbE-iGQjkacj63Tf41Y"
+ ],
+ "spec_cases": [
+  {
+   "text": "a senha do servidor é Pl4nt@d4#2026 hoje",
+   "expected_pt-br": "a senha do servidor é [oculto] hoje",
+   "expected_en": "a senha do servidor é [hidden] hoje"
+  },
+  {
+   "text": "Quero seguir o sitema, claro ou escuro.",
+   "expected_pt-br": "Quero seguir o sitema, claro ou escuro.",
+   "expected_en": "Quero seguir o sitema, claro ou escuro."
+  },
+  {
+   "text": "Troque a senha e apague o rascunho; o token e a chave ficam no cofre.",
+   "expected_pt-br": "Troque a senha e apague o rascunho; o token e a chave ficam no cofre.",
+   "expected_en": "Troque a senha e apague o rascunho; o token e a chave ficam no cofre."
+  }
+ ],
+ "nested_json": [
+  {
+   "text": "{\"password\": \"START \\\"MIDDLE\\\" END \\\\ tail\", \"api_key\": \"K_1\", \"note\": \"visible\"}",
+   "hidden_values": [
+    "START",
+    "MIDDLE",
+    "END",
+    "K_1"
+   ],
+   "depth": 1
+  },
+  {
+   "text": "\"{\\\"password\\\": \\\"START \\\\\\\"MIDDLE\\\\\\\" END \\\\\\\\ tail\\\", \\\"api_key\\\": \\\"K_2\\\", \\\"note\\\": \\\"visible\\\"}\"",
+   "hidden_values": [
+    "START",
+    "MIDDLE",
+    "END",
+    "K_2"
+   ],
+   "depth": 2
+  },
+  {
+   "text": "\"\\\"{\\\\\\\"password\\\\\\\": \\\\\\\"START \\\\\\\\\\\\\\\"MIDDLE\\\\\\\\\\\\\\\" END \\\\\\\\\\\\\\\\ tail\\\\\\\", \\\\\\\"api_key\\\\\\\": \\\\\\\"K_3\\\\\\\", \\\\\\\"note\\\\\\\": \\\\\\\"visible\\\\\\\"}\\\"\"",
+   "hidden_values": [
+    "START",
+    "MIDDLE",
+    "END",
+    "K_3"
+   ],
+   "depth": 3
+  },
+  {
+   "text": "\"\\\"\\\\\\\"{\\\\\\\\\\\\\\\"password\\\\\\\\\\\\\\\": \\\\\\\\\\\\\\\"START \\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\"MIDDLE\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\" END \\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\ tail\\\\\\\\\\\\\\\", \\\\\\\\\\\\\\\"api_key\\\\\\\\\\\\\\\": \\\\\\\\\\\\\\\"K_4\\\\\\\\\\\\\\\", \\\\\\\\\\\\\\\"note\\\\\\\\\\\\\\\": \\\\\\\\\\\\\\\"visible\\\\\\\\\\\\\\\"}\\\\\\\"\\\"\"",
+   "hidden_values": [
+    "START",
+    "MIDDLE",
+    "END",
+    "K_4"
+   ],
+   "depth": 4
+  }
+ ]
+}

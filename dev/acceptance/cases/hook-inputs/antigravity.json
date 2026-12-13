@@ -1,0 +1,18 @@
+{
+ "conversationId": "{conversation}",
+ "rootConversationId": "{conversation}",
+ "transcriptPath": "{history}",
+ "artifactDirectoryPath": "{home}/.gemini/antigravity-cli/brain/{conversation}",
+ "workspacePaths": [
+  "{project}"
+ ],
+ "cwd": "{project}",
+ "modelName": "gemini-4-hydrogen-high",
+ "lastUserInput": "ok",
+ "hookEventName": "Stop",
+ "terminationReason": "NO_TOOL_CALL",
+ "executionNum": 0,
+ "fullyIdle": true,
+ "continuationActive": false,
+ "error": null
+}

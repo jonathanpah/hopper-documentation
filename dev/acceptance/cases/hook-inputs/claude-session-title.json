@@ -1,0 +1,15 @@
+{
+ "session_id": "{conversation}",
+ "transcript_path": "{home}/.claude/projects/-tmp-projeto-teste/{conversation}.jsonl",
+ "cwd": "{project}",
+ "prompt_id": "0320ab31-a799-44ec-a55f-ec4039bd25f3",
+ "permission_mode": "default",
+ "effort": {
+  "level": "medium"
+ },
+ "hook_event_name": "Stop",
+ "stop_hook_active": false,
+ "last_assistant_message": "SEM_PAUTA",
+ "background_tasks": [],
+ "session_crons": []
+}

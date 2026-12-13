@@ -1,7 +1,7 @@
-"""Adaptador do Codex (S2): verificação pelo JSONL de `transcript_path`, cópia pelo app-server e redator `codex exec`.
-A leitura pelo app-server e a conferência do redator vêm das decisões C01, C03 e C11 do openai 2.1.0 (Anexo D e
-Anexo I).
-"""
+"""Codex adapter: checks through the `transcript_path` JSONL, copies through the app-server and calls the `codex exec`
+writer. Reading through the app-server and checking the writer's catalog follow the design of the earlier Codex-only
+plugin (2.1.0)."""
+
 import json
 import os
 import re
@@ -12,129 +12,160 @@ import time
 import hopper_documentation as N
 
 ZSTD = b"\x28\xb5\x2f\xfd"
-INJETADOS = ("# AGENTS.md instructions", "<environment_context>", "<user_instructions>",
-             "<external_codex_apps_open_page>", "<turn_aborted>", "<subagent_notification>")
-EXCLUIDOS = {"reasoning", "functionCallOutput", "hookPrompt", "contextCompaction", "subAgentActivity", "sleep",
-             "enteredReviewMode", "exitedReviewMode"}
-RECUSAS = ("aborted by user", "rejected by user")
-LEITURA = ["--disable", "hooks", "--disable", "plugins"]
-FERRAMENTAS_DE_CODIGO = ("exec", "js")
+INJECTED = (
+    "# AGENTS.md instructions",
+    "<environment_context>",
+    "<user_instructions>",
+    "<external_codex_apps_open_page>",
+    "<turn_aborted>",
+    "<subagent_notification>",
+)
+EXCLUDED = {
+    "reasoning",
+    "functionCallOutput",
+    "hookPrompt",
+    "contextCompaction",
+    "subAgentActivity",
+    "sleep",
+    "enteredReviewMode",
+    "exitedReviewMode",
+}
+REFUSALS = ("aborted by user", "rejected by user")
+READ_FLAGS = ["--disable", "hooks", "--disable", "plugins"]
+CODE_TOOLS = ("exec", "js")
 ESCAPE = re.compile(r"\\(.)", re.S)
 GZIP = b"\x1f\x8b"
-TIPOS_DE_FERRAMENTA_DO_REDATOR = ("command_execution", "mcp_tool_call", "web_search", "file_change")
-DESLIGADOS = ("hooks", "plugins", "apps", "multi_agent", "browser_use", "computer_use", "image_generation",
-              "shell_tool", "unified_exec")
-CAMADAS_DO_USUARIO = ("user", "sessionFlags")
-# Prazos do app-server, em segundos. A partida demora mais que os pedidos seguintes.
-PRAZO_DA_PARTIDA = 120
-PRAZO_DO_PEDIDO = 30
-PRAZO_DO_FIM = 5
-
-
+WRITER_TOOL_TYPES = ("command_execution", "mcp_tool_call", "web_search", "file_change")
+DISABLED = (
+    "hooks",
+    "plugins",
+    "apps",
+    "multi_agent",
+    "browser_use",
+    "computer_use",
+    "image_generation",
+    "shell_tool",
+    "unified_exec",
+)
+USER_LAYERS = ("user", "sessionFlags")
+# App-server deadlines, in seconds. Startup takes longer than the following requests.
+STARTUP_DEADLINE = 120
+REQUEST_DEADLINE = 30
+END_DEADLINE = 5
 
 
 # ---------------------------------------------------------------------------------------------------------------------
-# App-server: JSON-RPC pela entrada e saída padrão, só leitura (C13).
+# App-server: JSON-RPC over standard input and output, read-only (C13).
 # ---------------------------------------------------------------------------------------------------------------------
-class ErroRpc(Exception):
-    def __init__(self, codigo, mensagem, metodo=""):
-        super().__init__(mensagem)
-        self.codigo = codigo
-        self.metodo = metodo
+class RpcError(Exception):
+    def __init__(self, code, message, method=""):
+        super().__init__(message)
+        self.code = code
+        self.method = method
 
-    def motivo(self):
-        return N.T["motivo_app_server"].format(metodo=self.metodo, mensagem=str(self) or self.codigo)
+    def reason(self):
+        return N.T["reason_app_server"].format(method=self.method, message=str(self) or self.code)
 
 
 class AppServer:
-    """`codex app-server --listen stdio://`, com prazo por chamada para uma resposta que não chega."""
+    """`codex app-server --listen stdio://`, with a per-call deadline for an answer that never comes."""
 
-    def __init__(self, exe, argumentos, pasta):
-        self.sequencia, self.buffer = 0, bytearray()
-        ambiente = dict(os.environ, HOPPER_DOCUMENTATION_RUN="1", PYTHONDONTWRITEBYTECODE="1")
+    def __init__(self, exe, arguments, folder):
+        self.sequence, self.buffer = 0, bytearray()
+        environment = dict(os.environ, HOPPER_DOCUMENTATION_RUN="1", PYTHONDONTWRITEBYTECODE="1")
         try:
-            self.processo = subprocess.Popen([exe, "app-server", "--listen", "stdio://"] + list(argumentos),
-                                             cwd=pasta, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                             stderr=subprocess.DEVNULL, env=ambiente)
-        except OSError as erro:
-            raise N.Falha(N.T["motivo_executavel"].format(nome="codex") + f" ({erro.strerror or erro})")
-        self.seletor = selectors.DefaultSelector()
-        self.seletor.register(self.processo.stdout, selectors.EVENT_READ)
+            self.process = subprocess.Popen(
+                [exe, "app-server", "--listen", "stdio://"] + list(arguments),
+                cwd=folder,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                env=environment,
+            )
+        except OSError as error:
+            raise N.Failure(N.T["reason_executable"].format(name="codex") + f" ({error.strerror or error})")
+        self.selector = selectors.DefaultSelector()
+        self.selector.register(self.process.stdout, selectors.EVENT_READ)
         try:
-            self.chamar("initialize", {"clientInfo": {"name": "hopper_documentation", "version": N.VERSAO},
-                                       "capabilities": {"experimentalApi": True}})
-            self.enviar({"method": "initialized"})
+            self.call_method(
+                "initialize",
+                {
+                    "clientInfo": {"name": "hopper_documentation", "version": N.VERSION},
+                    "capabilities": {"experimentalApi": True},
+                },
+            )
+            self.send({"method": "initialized"})
         except BaseException:
-            self.fechar()
+            self.close()
             raise
 
-    def enviar(self, valor):
+    def send(self, value):
         try:
-            self.processo.stdin.write((json.dumps(valor) + "\n").encode("utf-8"))
-            self.processo.stdin.flush()
+            self.process.stdin.write((json.dumps(value) + "\n").encode("utf-8"))
+            self.process.stdin.flush()
         except (BrokenPipeError, OSError):
-            raise N.Falha(N.T["motivo_leitor"].format(detalhe=str(valor.get("method"))))
+            raise N.Failure(N.T["reason_reader"].format(detail=str(value.get("method"))))
 
-    def chamar(self, metodo, params):
-        self.sequencia += 1
-        ident = self.sequencia
-        self.enviar({"id": ident, "method": metodo, "params": params})
-        fim = time.monotonic() + (PRAZO_DA_PARTIDA if metodo == "initialize" else PRAZO_DO_PEDIDO)
+    def call_method(self, method, params):
+        self.sequence += 1
+        ident = self.sequence
+        self.send({"id": ident, "method": method, "params": params})
+        end = time.monotonic() + (STARTUP_DEADLINE if method == "initialize" else REQUEST_DEADLINE)
         while True:
             while b"\n" in self.buffer:
-                linha, _, resto = bytes(self.buffer).partition(b"\n")
-                self.buffer[:] = resto
+                line, _, rest = bytes(self.buffer).partition(b"\n")
+                self.buffer[:] = rest
                 try:
-                    valor = json.loads(linha.decode("utf-8", "replace")) if linha.strip() else None
+                    value = json.loads(line.decode("utf-8", "replace")) if line.strip() else None
                 except ValueError:
                     continue
-                if not isinstance(valor, dict) or valor.get("id") != ident or "method" in valor:
+                if not isinstance(value, dict) or value.get("id") != ident or "method" in value:
                     continue
-                if "error" in valor:
-                    erro = valor["error"] if isinstance(valor["error"], dict) else {}
-                    raise ErroRpc(erro.get("code"), N.ocultar(str(erro.get("message", "")))[:300], metodo)
-                if not isinstance(valor.get("result"), dict):
-                    raise N.FormatoNaoReconhecido()
-                return valor["result"]
-            resta = fim - time.monotonic()
-            if resta <= 0:
-                raise N.Falha(N.T["motivo_leitor"].format(detalhe=metodo))
-            if self.seletor.select(resta):
-                pedaco = os.read(self.processo.stdout.fileno(), 1 << 20)
-                if not pedaco:
-                    raise N.Falha(N.T["motivo_leitor"].format(detalhe=metodo))
-                self.buffer.extend(pedaco)
+                if "error" in value:
+                    error = value["error"] if isinstance(value["error"], dict) else {}
+                    raise RpcError(error.get("code"), N.redact(str(error.get("message", "")))[:300], method)
+                if not isinstance(value.get("result"), dict):
+                    raise N.UnrecognizedFormat()
+                return value["result"]
+            remaining = end - time.monotonic()
+            if remaining <= 0:
+                raise N.Failure(N.T["reason_reader"].format(detail=method))
+            if self.selector.select(remaining):
+                chunk = os.read(self.process.stdout.fileno(), 1 << 20)
+                if not chunk:
+                    raise N.Failure(N.T["reason_reader"].format(detail=method))
+                self.buffer.extend(chunk)
 
-    def paginas(self, metodo, params):
-        """Todas as páginas de um método com `nextCursor`. Um cursor repetido para a leitura."""
-        cursor, vistos = None, set()
+    def pages(self, method, params):
+        """All pages of a method with `nextCursor`. A repeated cursor stops the read."""
+        cursor, seen = None, set()
         while True:
-            pagina = self.chamar(metodo, dict(params, cursor=cursor) if cursor else params)
-            if not isinstance(pagina.get("data"), list):
-                raise N.FormatoNaoReconhecido()
-            yield pagina["data"]
-            cursor = pagina.get("nextCursor")
+            page = self.call_method(method, dict(params, cursor=cursor) if cursor else params)
+            if not isinstance(page.get("data"), list):
+                raise N.UnrecognizedFormat()
+            yield page["data"]
+            cursor = page.get("nextCursor")
             if not cursor:
                 return
-            chave = json.dumps(cursor, sort_keys=True)
-            if chave in vistos:
-                raise N.FormatoNaoReconhecido()
-            vistos.add(chave)
+            key = json.dumps(cursor, sort_keys=True)
+            if key in seen:
+                raise N.UnrecognizedFormat()
+            seen.add(key)
 
-    def fechar(self):
-        self.seletor.close()
+    def close(self):
+        self.selector.close()
         try:
-            if self.processo.poll() is None:
-                self.processo.terminate()
+            if self.process.poll() is None:
+                self.process.terminate()
                 try:
-                    self.processo.wait(timeout=PRAZO_DO_FIM)
+                    self.process.wait(timeout=END_DEADLINE)
                 except subprocess.TimeoutExpired:
-                    self.processo.kill()
-                    self.processo.wait()
+                    self.process.kill()
+                    self.process.wait()
         finally:
-            for canal in (self.processo.stdin, self.processo.stdout):
+            for stream in (self.process.stdin, self.process.stdout):
                 try:
-                    canal.close()
+                    stream.close()
                 except OSError:
                     pass
 
@@ -142,156 +173,160 @@ class AppServer:
         return self
 
     def __exit__(self, *_):
-        self.fechar()
+        self.close()
 
 
-def executavel_do_codex(config=None):
-    exe = N.executavel("codex", config if config is not None else N.configuracao()[0])
+def codex_executable(config=None):
+    exe = N.executable("codex", config if config is not None else N.configuration()[0])
     if not exe:
-        raise N.Falha(N.T["motivo_executavel"].format(nome="codex"))
+        raise N.Failure(N.T["reason_executable"].format(name="codex"))
     return exe
 
 
-def ler_conversa(servidor, conversa, turno_da_ancora=None):
-    """Dados da conversa e turnos em ordem, cada um com os itens. Com `turno_da_ancora`, a leitura volta do turno mais
-    novo até ele, como no openai 2.1.0; sem ele, lê a conversa inteira."""
+def read_conversation(server, conversation, anchor_turn=None):
+    """Conversation data and turns in order, each with its items. With `anchor_turn`, the read goes back from the newest
+    turn to it; without it, it reads the whole conversation."""
     try:
-        thread = servidor.chamar("thread/read", {"threadId": conversa, "includeTurns": False}).get("thread")
-    except ErroRpc:
-        raise N.HistoricoNaoEncontrado()
-    if not isinstance(thread, dict) or thread.get("id") != conversa:
-        raise N.FormatoNaoReconhecido()
-    modo = thread.get("historyMode", "legacy")
-    if modo not in ("paginated", "legacy"):
-        raise N.FormatoNaoReconhecido()
-    turnos, vistos, achou = [], set(), False
-    params = {"threadId": conversa, "sortDirection": "desc", "limit": 100,
-              "itemsView": "notLoaded" if modo == "paginated" else "full"}
-    for pagina in servidor.paginas("thread/turns/list", params):
-        for turno in pagina:
-            if not isinstance(turno, dict) or not turno.get("id"):
-                raise N.FormatoNaoReconhecido()
-            if turno["id"] in vistos:
+        thread = server.call_method("thread/read", {"threadId": conversation, "includeTurns": False}).get("thread")
+    except RpcError:
+        raise N.HistoryNotFound()
+    if not isinstance(thread, dict) or thread.get("id") != conversation:
+        raise N.UnrecognizedFormat()
+    mode = thread.get("historyMode", "legacy")
+    if mode not in ("paginated", "legacy"):
+        raise N.UnrecognizedFormat()
+    turns, seen, found_it = [], set(), False
+    params = {
+        "threadId": conversation,
+        "sortDirection": "desc",
+        "limit": 100,
+        "itemsView": "notLoaded" if mode == "paginated" else "full",
+    }
+    for page in server.pages("thread/turns/list", params):
+        for turn in page:
+            if not isinstance(turn, dict) or not turn.get("id"):
+                raise N.UnrecognizedFormat()
+            if turn["id"] in seen:
                 continue
-            vistos.add(turno["id"])
-            turnos.append(turno)
-            if turno_da_ancora and turno["id"] == turno_da_ancora:
-                achou = True
+            seen.add(turn["id"])
+            turns.append(turn)
+            if anchor_turn and turn["id"] == anchor_turn:
+                found_it = True
                 break
-        if achou:
+        if found_it:
             break
-    turnos.reverse()
-    for turno in turnos:
-        if modo == "paginated":
-            itens = []
-            params = {"threadId": conversa, "turnId": turno["id"], "sortDirection": "asc"}
-            for pagina in servidor.paginas("thread/items/list", params):
-                for entrada in pagina:
-                    if not isinstance(entrada, dict) or entrada.get("turnId", turno["id"]) != turno["id"]:
-                        raise N.FormatoNaoReconhecido()
-                    itens.append(entrada.get("item"))
+    turns.reverse()
+    for turn in turns:
+        if mode == "paginated":
+            items = []
+            params = {"threadId": conversation, "turnId": turn["id"], "sortDirection": "asc"}
+            for page in server.pages("thread/items/list", params):
+                for hook_input in page:
+                    if not isinstance(hook_input, dict) or hook_input.get("turnId", turn["id"]) != turn["id"]:
+                        raise N.UnrecognizedFormat()
+                    items.append(hook_input.get("item"))
         else:
-            itens = turno.get("items")
-        if not isinstance(itens, list):
-            raise N.FormatoNaoReconhecido()
-        unicos, ids = [], set()
-        for item in itens:
+            items = turn.get("items")
+        if not isinstance(items, list):
+            raise N.UnrecognizedFormat()
+        unique, ids = [], set()
+        for item in items:
             if not isinstance(item, dict) or not item.get("id"):
-                raise N.FormatoNaoReconhecido()
+                raise N.UnrecognizedFormat()
             if item["id"] not in ids:
                 ids.add(item["id"])
-                unicos.append(item)
-        turno["items"] = unicos
-    return thread, turnos
+                unique.append(item)
+        turn["items"] = unique
+    return thread, turns
 
 
 # ---------------------------------------------------------------------------------------------------------------------
-# Verificação: parte nova, volume (B6, linha de S2) e pedido (R17).
+# Check: new part, volume and request (R17).
 # ---------------------------------------------------------------------------------------------------------------------
-def lista(valor):
-    return valor if isinstance(valor, list) else []
+def listing(value):
+    return value if isinstance(value, list) else []
 
 
-def contar(p, c):
-    """Volume de 1 `response_item` do rollout, igual a dev/aceite/volume.py."""
-    tipo = p.get("type")
-    if tipo == "message":
-        for item in lista(p.get("content")):
+def count_volume(p, c):
+    """Volume of 1 rollout `response_item`, the same as dev/acceptance/volume.py."""
+    kind = p.get("type")
+    if kind == "message":
+        for item in listing(p.get("content")):
             if not isinstance(item, dict):
                 continue
             if item.get("type") in ("input_text", "output_text"):
-                c.texto(item.get("text"))
+                c.text(item.get("text"))
             elif item.get("type") == "input_image":
-                c.imagens += 1
+                c.images += 1
             else:
-                # Item de tipo desconhecido: os textos dele contam como texto, nunca como imagem (caso de borda de R09).
-                c.desconhecido(item)
-    elif tipo == "reasoning":
-        for item in lista(p.get("summary")) + lista(p.get("content")):
+                # Item of unknown type: its texts count as text, never as an image (R09 edge case).
+                c.unknown(item)
+    elif kind == "reasoning":
+        for item in listing(p.get("summary")) + listing(p.get("content")):
             if isinstance(item, dict):
-                c.texto(item.get("text"))
-    elif tipo == "function_call":
-        c.chamada(p.get("name"), p.get("arguments"))
-    elif tipo == "custom_tool_call":
-        c.chamada(p.get("name"), p.get("input"))
-    elif tipo in ("function_call_output", "custom_tool_call_output"):
-        c.resultado(p.get("output"))
+                c.text(item.get("text"))
+    elif kind == "function_call":
+        c.call(p.get("name"), p.get("arguments"))
+    elif kind == "custom_tool_call":
+        c.call(p.get("name"), p.get("input"))
+    elif kind in ("function_call_output", "custom_tool_call_output"):
+        c.result(p.get("output"))
 
 
-def texto_do_comando(valor):
-    if isinstance(valor, list):
-        return " ".join(str(v) for v in valor)
-    return valor if isinstance(valor, str) else ""
+def command_text(value):
+    if isinstance(value, list):
+        return " ".join(str(v) for v in value)
+    return value if isinstance(value, str) else ""
 
 
-def comando_para_o_pedido(valor):
-    """O comando como o pedido o lê (C09): a lista de argumentos fica lista; o texto fica texto."""
-    return valor if isinstance(valor, list) else texto_do_comando(valor)
+def command_for_request(value):
+    """The command as the request reads it (C09): an argument list stays a list; text stays text."""
+    return value if isinstance(value, list) else command_text(value)
 
 
-# No código JavaScript do `exec`: a chave `cmd` ou `command` de um objeto, sem aspas, e os dois-pontos depois de uma chave.
-CHAVE_DE_COMANDO = re.compile(r"(?<![\w$.])(?:cmd|command)\s*:\s*")
-DOIS_PONTOS = re.compile(r"\s*:\s*")
+# In the JavaScript code of `exec`: an object's `cmd` or `command` key, unquoted, and the colon after a key.
+COMMAND_KEY = re.compile(r"(?<![\w$.])(?:cmd|command)\s*:\s*")
+COLON = re.compile(r"\s*:\s*")
 
 
-def texto_do_codigo(codigo):
-    """Os comandos do código JavaScript do `exec`: o valor de cada chave `cmd` ou `command`, com ou sem aspas na chave,
-    sem os escapes do JavaScript, 1 por linha (C09). O código é lido com as cadeias e os comentários dele: a chave
-    dentro de um comentário ou de outra cadeia que cita o comando não conta."""
-    if not isinstance(codigo, str):
+def code_text(code):
+    """The commands in the JavaScript code of `exec`: the value of each `cmd` or `command` key, with or without quotes
+    on the key, without JavaScript escapes, 1 per line (C09). The code is read with its strings and comments, so a
+    key inside a comment or another string that quotes the command does not count."""
+    if not isinstance(code, str):
         return ""
-    comandos, i, n, espera_valor = [], 0, len(codigo), False
+    commands, i, n, expects_value = [], 0, len(code), False
     while i < n:
-        c = codigo[i]
-        if codigo.startswith("//", i):
-            fim = codigo.find("\n", i)
-            i = n if fim < 0 else fim
-        elif codigo.startswith("/*", i):
-            fim = codigo.find("*/", i + 2)
-            i = n if fim < 0 else fim + 2
+        c = code[i]
+        if code.startswith("//", i):
+            end = code.find("\n", i)
+            i = n if end < 0 else end
+        elif code.startswith("/*", i):
+            end = code.find("*/", i + 2)
+            i = n if end < 0 else end + 2
         elif c in "'\"`":
-            fim = i + 1
-            while fim < n and codigo[fim] != c:
-                fim += 2 if codigo[fim] == "\\" else 1
-            literal, i = codigo[i:fim + 1], fim + 1
-            depois = DOIS_PONTOS.match(codigo, i)
-            if espera_valor:
-                espera_valor = False
-                comandos.append(valor_do_literal(literal))
-            elif depois and literal[1:-1] in ("cmd", "command"):
-                espera_valor, i = True, depois.end()
+            end = i + 1
+            while end < n and code[end] != c:
+                end += 2 if code[end] == "\\" else 1
+            literal, i = code[i : end + 1], end + 1
+            after = COLON.match(code, i)
+            if expects_value:
+                expects_value = False
+                commands.append(literal_value(literal))
+            elif after and literal[1:-1] in ("cmd", "command"):
+                expects_value, i = True, after.end()
         else:
-            chave = CHAVE_DE_COMANDO.match(codigo, i)
-            if chave:
-                espera_valor, i = True, chave.end()
+            key = COMMAND_KEY.match(code, i)
+            if key:
+                expects_value, i = True, key.end()
             else:
-                espera_valor = espera_valor and c.isspace()
+                expects_value = expects_value and c.isspace()
                 i += 1
-    return "\n".join(comandos)
+    return "\n".join(commands)
 
 
-def valor_do_literal(literal):
-    """O texto de uma cadeia do JavaScript, sem as aspas e sem os escapes."""
+def literal_value(literal):
+    """The text of a JavaScript string, without the quotes and escapes."""
     if literal[:1] == '"':
         try:
             return json.loads(literal)
@@ -300,483 +335,567 @@ def valor_do_literal(literal):
     return ESCAPE.sub(r"\1", literal[1:-1])
 
 
-def comando_dos_argumentos(nome, argumentos):
-    """Texto do comando de uma `function_call`: `cmd` ou `command` dos argumentos em JSON; no `js`, o código. Outra
-    chamada não é de comando (R17)."""
-    if not isinstance(argumentos, str):
+def command_from_arguments(name, arguments):
+    """Command text of a `function_call`: `cmd` or `command` of the JSON arguments; for `js`, the code. Any other call
+    is not a shell call (R17)."""
+    if not isinstance(arguments, str):
         return ""
     try:
-        valor = json.loads(argumentos)
+        value = json.loads(arguments)
     except ValueError:
         return ""
-    if not isinstance(valor, dict):
+    if not isinstance(value, dict):
         return ""
-    for chave in ("cmd", "command"):
-        if chave in valor:
-            return comando_para_o_pedido(valor[chave])
-    return texto_do_codigo(valor.get("code")) if nome in FERRAMENTAS_DE_CODIGO else ""
+    for key in ("cmd", "command"):
+        if key in value:
+            return command_for_request(value[key])
+    return code_text(value.get("code")) if name in CODE_TOOLS else ""
 
 
-def texto_da_saida(valor):
-    if isinstance(valor, str):
-        return valor
-    if isinstance(valor, list):
-        return " ".join(texto_da_saida(v) for v in valor)
-    if isinstance(valor, dict):
-        return " ".join(texto_da_saida(valor.get(k)) for k in ("text", "content", "output") if k in valor)
+def output_text(value):
+    if isinstance(value, str):
+        return value
+    if isinstance(value, list):
+        return " ".join(output_text(v) for v in value)
+    if isinstance(value, dict):
+        return " ".join(output_text(value.get(k)) for k in ("text", "content", "output") if k in value)
     return ""
 
 
-def pedidos_do_item(p, pedidos, recusados):
-    tipo = p.get("type")
-    if tipo in ("function_call_output", "custom_tool_call_output"):
-        saida = texto_da_saida(p.get("output")).lower()
-        if any(recusa in saida for recusa in RECUSAS):
-            recusados.add(N.impressao_da_chamada(p.get("call_id")))
+def item_requests(p, requests, refused_ones):
+    kind = p.get("type")
+    if kind in ("function_call_output", "custom_tool_call_output"):
+        output = output_text(p.get("output")).lower()
+        if any(refusal in output for refusal in REFUSALS):
+            refused_ones.add(N.call_fingerprint(p.get("call_id")))
         return
-    if tipo == "function_call":
-        comando = comando_dos_argumentos(p.get("name"), p.get("arguments"))
-    elif tipo == "custom_tool_call" and p.get("name") in FERRAMENTAS_DE_CODIGO:
-        comando = texto_do_codigo(p.get("input"))
-    elif tipo == "local_shell_call":
-        acao = p.get("action") if isinstance(p.get("action"), dict) else {}
-        comando = comando_para_o_pedido(acao.get("command"))
+    if kind == "function_call":
+        command = command_from_arguments(p.get("name"), p.get("arguments"))
+    elif kind == "custom_tool_call" and p.get("name") in CODE_TOOLS:
+        command = code_text(p.get("input"))
+    elif kind == "local_shell_call":
+        step_action = p.get("action") if isinstance(p.get("action"), dict) else {}
+        command = command_for_request(step_action.get("command"))
     else:
         return
-    codigo = N.codigo_do_pedido(comando)
-    if codigo is not None:
-        pedidos.append((N.impressao_da_chamada(p.get("call_id")), codigo))
+    code = N.request_code(command)
+    if code is not None:
+        requests.append((N.call_fingerprint(p.get("call_id")), code))
 
 
-def jsonl_simples(inicio):
-    """O começo do arquivo é de um JSONL simples: a 1ª linha completa é um objeto JSON. Uma 1ª linha ainda sem
-    quebra conta como JSONL, porque o arquivo pode estar sendo gravado."""
-    if inicio.startswith(ZSTD) or inicio.startswith(GZIP):
+def simple_jsonl(start):
+    """The start of the file is plain JSONL: the 1st complete line is a JSON object. A 1st line without a line break yet
+    counts as JSONL, because the file may still be being written."""
+    if start.startswith(ZSTD) or start.startswith(GZIP):
         return False
-    linha, quebra, _ = inicio.partition(b"\n")
-    if not quebra:
+    line, newline_at, _ = start.partition(b"\n")
+    if not newline_at:
         return True
     try:
-        return isinstance(json.loads(linha.decode("utf-8")), dict)
+        return isinstance(json.loads(line.decode("utf-8")), dict)
     except (UnicodeDecodeError, ValueError):
         return False
 
 
-def ler(ident, posicao, estado):
-    """Parte nova do rollout depois da posição em bytes (C06). Um arquivo que não é JSONL simples, como o comprimido,
-    é lido pelo app-server (C13)."""
-    historico = ident.get("historico") or ""
-    # Depois da 1ª leitura do JSONL, bastam os 4 primeiros bytes para notar a troca para um arquivo comprimido.
-    ja_lido = estado.get("leitura_codex") == "jsonl" and isinstance(posicao, int) and posicao > 0
+def read(ident, position, state):
+    """New part of the rollout after the byte position (C06). A file that is not plain JSONL, like a compressed one, is
+    read through the app-server (C13)."""
+    history = ident.get("history") or ""
+    # After the 1st JSONL read, the first 4 bytes are enough to notice a switch to a compressed file.
+    already_read = state.get("codex_reading") == "jsonl" and isinstance(position, int) and position > 0
     try:
-        with open(historico, "rb") as arquivo:
-            inicio = arquivo.read(4 if ja_lido else 1 << 20)
+        with open(history, "rb") as file:
+            start = file.read(4 if already_read else 1 << 20)
     except OSError:
-        raise N.HistoricoNaoEncontrado()
-    if not jsonl_simples(inicio):
-        return ler_pelo_app_server(ident, posicao, estado)
-    leitor = N.LeitorJsonl(historico, posicao if estado.get("leitura_codex", "jsonl") == "jsonl" else 0,
-                           estado.get("impressao"))
-    c = N.Contagem()
-    pedidos, recusados = [], set()
-    projeto = ""
-    primeiro = True
-    for registro in leitor.registros():
-        if not isinstance(registro, dict) or (primeiro and ("type" not in registro or "payload" not in registro)):
-            raise N.FormatoNaoReconhecido()
-        primeiro = False
-        p = registro.get("payload") if isinstance(registro.get("payload"), dict) else {}
-        if registro.get("type") == "session_meta" and not projeto and isinstance(p.get("cwd"), str):
-            projeto = p["cwd"]
-        if registro.get("type") == "response_item":
-            contar(p, c)
-            pedidos_do_item(p, pedidos, recusados)
-    if leitor.sem_json():
-        raise N.FormatoNaoReconhecido()
-    return {"posicao": leitor.posicao, "linhas": leitor.linhas, "caracteres": c.caracteres, "imagens": c.imagens,
-            "pedidos": [codigo for chamada, codigo in pedidos if chamada is None or chamada not in recusados],
-            "chamadas": [[chamada, codigo] for chamada, codigo in pedidos if chamada is None or chamada not in recusados],
-            "recusados": sorted(r for r in recusados if r), "projeto": projeto, "motivo": leitor.aviso(),
-            "extra": {"leitura_codex": "jsonl", "impressao": leitor.impressao()}}
+        raise N.HistoryNotFound()
+    if not simple_jsonl(start):
+        return read_via_app_server(ident, position, state)
+    reader = N.JsonlReader(
+        history, position if state.get("codex_reading", "jsonl") == "jsonl" else 0, state.get("fingerprint")
+    )
+    c = N.Tally()
+    requests, refused_ones = [], set()
+    project = ""
+    first_one = True
+    for record in reader.records():
+        if not isinstance(record, dict) or (first_one and ("type" not in record or "payload" not in record)):
+            raise N.UnrecognizedFormat()
+        first_one = False
+        p = record.get("payload") if isinstance(record.get("payload"), dict) else {}
+        if record.get("type") == "session_meta" and not project and isinstance(p.get("cwd"), str):
+            project = p["cwd"]
+        if record.get("type") == "response_item":
+            count_volume(p, c)
+            item_requests(p, requests, refused_ones)
+    if reader.without_json():
+        raise N.UnrecognizedFormat()
+    return {
+        "position": reader.position,
+        "lines": reader.lines,
+        "characters": c.characters,
+        "images": c.images,
+        "requests": [code for call, code in requests if call is None or call not in refused_ones],
+        "calls": [[call, code] for call, code in requests if call is None or call not in refused_ones],
+        "refused": sorted(r for r in refused_ones if r),
+        "project": project,
+        "reason": reader.warning(),
+        "extra": {"codex_reading": "jsonl", "fingerprint": reader.fingerprint()},
+    }
 
 
-def contar_item(item, c):
-    """Volume de 1 item do app-server, para o rollout comprimido (caso de borda de R09)."""
-    tipo = item.get("type")
-    if tipo == "userMessage":
-        for bloco in lista(item.get("content")):
-            if not isinstance(bloco, dict):
+def count_item(item, c):
+    """Volume of 1 app-server item, for a compressed rollout (R09 edge case)."""
+    kind = item.get("type")
+    if kind == "userMessage":
+        for block in listing(item.get("content")):
+            if not isinstance(block, dict):
                 continue
-            if bloco.get("type") == "text":
-                c.texto(bloco.get("text"))
-            elif bloco.get("type") in ("image", "localImage"):
-                c.imagens += 1
-    elif tipo in ("agentMessage", "plan"):
-        c.texto(item.get("text"))
+            if block.get("type") == "text":
+                c.text(block.get("text"))
+            elif block.get("type") in ("image", "localImage"):
+                c.images += 1
+    elif kind in ("agentMessage", "plan"):
+        c.text(item.get("text"))
     else:
-        c.desconhecido({k: v for k, v in item.items() if k not in ("id", "type", "status")})
+        c.unknown({k: v for k, v in item.items() if k not in ("id", "type", "status")})
 
 
-def ler_pelo_app_server(ident, posicao, estado):
-    """A posição é o número de itens já lidos da conversa, na ordem dos turnos (C13)."""
+def read_via_app_server(ident, position, state):
+    """The position is the number of the conversation's items already read, in turn order (C13)."""
     try:
-        with AppServer(executavel_do_codex(), LEITURA, str(N.dados())) as servidor:
-            thread, turnos = ler_conversa(servidor, ident["conversa"])
-    except ErroRpc:
-        raise N.FormatoNaoReconhecido()
-    itens = [item for turno in turnos for item in turno["items"]]
-    ultimo = next((f"{turno['id']}/{turno['items'][-1]['id']}" for turno in reversed(turnos) if turno["items"]), "")
-    inicio = posicao if (estado.get("leitura_codex") == "app-server" and isinstance(posicao, int)
-                         and 0 <= posicao <= len(itens)) else 0
-    c = N.Contagem()
-    pedidos, recusados = [], []
-    for item in itens[inicio:]:
-        contar_item(item, c)
+        with AppServer(codex_executable(), READ_FLAGS, str(N.data())) as server:
+            thread, turns = read_conversation(server, ident["conversation"])
+    except RpcError:
+        raise N.UnrecognizedFormat()
+    items = [item for turn in turns for item in turn["items"]]
+    last_one = next((f"{turn['id']}/{turn['items'][-1]['id']}" for turn in reversed(turns) if turn["items"]), "")
+    start = (
+        position
+        if (state.get("codex_reading") == "app-server" and isinstance(position, int) and 0 <= position <= len(items))
+        else 0
+    )
+    c = N.Tally()
+    requests, refused_ones = [], []
+    for item in items[start:]:
+        count_item(item, c)
         if item.get("type") == "commandExecution":
-            chamada = N.impressao_da_chamada(item.get("id"))
+            call = N.call_fingerprint(item.get("id"))
             if item.get("status") == "declined":
-                recusados.append(chamada)
+                refused_ones.append(call)
                 continue
-            codigo = N.codigo_do_pedido(comando_para_o_pedido(item.get("command")))
-            if codigo is not None:
-                pedidos.append([chamada, codigo])
-    projeto = thread.get("cwd") if isinstance(thread.get("cwd"), str) else ""
-    return {"posicao": len(itens), "linhas": len(itens) - inicio, "caracteres": c.caracteres, "imagens": c.imagens,
-            "pedidos": [codigo for _, codigo in pedidos], "chamadas": pedidos, "recusados": [r for r in recusados if r],
-            "projeto": projeto, "extra": {"leitura_codex": "app-server", "ultimo_item": ultimo}}
+            code = N.request_code(command_for_request(item.get("command")))
+            if code is not None:
+                requests.append([call, code])
+    project = thread.get("cwd") if isinstance(thread.get("cwd"), str) else ""
+    return {
+        "position": len(items),
+        "lines": len(items) - start,
+        "characters": c.characters,
+        "images": c.images,
+        "requests": [code for _, code in requests],
+        "calls": requests,
+        "refused": [r for r in refused_ones if r],
+        "project": project,
+        "extra": {"codex_reading": "app-server", "last_item": last_one},
+    }
 
 
 # ---------------------------------------------------------------------------------------------------------------------
-# Cópia: registros e mensagens da conversa pelo app-server (R20 a R26).
+# Copy: the conversation's records and messages through the app-server (R20 to R26).
 # ---------------------------------------------------------------------------------------------------------------------
-def turno_da_ancora(ctx):
-    pasta = N.pasta_da_conversa(ctx.pasta_doc, ctx.codigo)
-    gravadas = N.Documento2(pasta / N.T["d2"]).mensagens() if pasta else []
-    return gravadas[-1]["ultimo"].split("/", 1)[0] if gravadas else None
+def anchor_turn(ctx):
+    folder = N.conversation_folder(ctx.doc_folder, ctx.code)
+    written = N.Document2(folder / N.T["d2"]).messages() if folder else []
+    return written[-1]["last"].split("/", 1)[0] if written else None
 
 
-def registros_da_copia(ctx):
-    """1 registro por item, com o identificador `<turno>/<item>`, e 1 registro `<turno>/status` para o turno
-    interrompido ou que falhou, quando ele já terminou (openai 2.1.0)."""
+def copy_records(ctx):
+    """1 record per item, with the id `<turn>/<item>`, and 1 `<turn>/status` record for a turn that was interrupted or
+    failed, once it has ended."""
     try:
-        with AppServer(executavel_do_codex(ctx.config), LEITURA, str(N.dados())) as servidor:
-            _, turnos = ler_conversa(servidor, ctx.conversa, turno_da_ancora(ctx))
-    except ErroRpc as erro:
-        raise N.Falha(erro.motivo())
-    registros = []
-    for i, turno in enumerate(turnos):
-        hora = turno.get("startedAt")
-        for item in turno["items"]:
-            registros.append({"_id": f"{turno['id']}/{item['id']}", "_hora": hora, "_turno": turno["id"], "item": item})
-        situacao = turno.get("status")
-        erro = turno.get("error") if isinstance(turno.get("error"), dict) else {}
-        terminado = (i < len(turnos) - 1 or type(turno.get("completedAt")) is int
-                     or (situacao == "failed" and bool(erro.get("message"))))
-        if situacao in ("interrupted", "failed") and terminado:
-            registros.append({"_id": f"{turno['id']}/status", "_hora": hora, "_turno": turno["id"],
-                              "situacao": situacao, "erro": str(erro.get("message") or "")})
-    return ate_o_item_medido(ctx, registros)
+        with AppServer(codex_executable(ctx.config), READ_FLAGS, str(N.data())) as server:
+            _, turns = read_conversation(server, ctx.conversation, anchor_turn(ctx))
+    except RpcError as error:
+        raise N.Failure(error.reason())
+    records = []
+    for i, turn in enumerate(turns):
+        timestamp = turn.get("startedAt")
+        for item in turn["items"]:
+            records.append(
+                {"_id": f"{turn['id']}/{item['id']}", "_hora": timestamp, "_turno": turn["id"], "item": item}
+            )
+        status = turn.get("status")
+        error = turn.get("error") if isinstance(turn.get("error"), dict) else {}
+        finished_at = (
+            i < len(turns) - 1
+            or type(turn.get("completedAt")) is int
+            or (status == "failed" and bool(error.get("message")))
+        )
+        if status in ("interrupted", "failed") and finished_at:
+            records.append(
+                {
+                    "_id": f"{turn['id']}/status",
+                    "_hora": timestamp,
+                    "_turno": turn["id"],
+                    "status": status,
+                    "error": str(error.get("message") or ""),
+                }
+            )
+    return up_to_measured_item(ctx, records)
 
 
-def ate_o_item_medido(ctx, registros):
-    """A cópia de uma rodada para no último item que a leitura da própria rodada mediu, quando ela leu pelo app-server
-    e por isso mede na mesma escala (C06). Os registros de fim de turno que vêm logo depois desse item, de
-    interrupção ou de falha, vão junto (R24). Se a leitura não mediu nenhum item, a cópia leva só os registros de fim
-    de turno do começo. Com a leitura pelo JSONL, as 2 fontes não têm um ponto comum, e a cópia leva tudo."""
-    extra = getattr(ctx, "extra_da_leitura", None) or {}
-    if N.limite_da_copia(ctx) is None or extra.get("leitura_codex") != "app-server":
-        return registros
-    ultimo = extra.get("ultimo_item")
-    fim = next((i + 1 for i, registro in enumerate(registros) if registro["_id"] == ultimo), None) if ultimo else 0
-    if fim is None:
-        return registros
-    # Os registros de fim de turno que vêm logo depois, de interrupção ou de falha, não têm volume e vão junto,
-    # também os dos turnos sem nenhum item.
-    while fim < len(registros) and "situacao" in registros[fim]:
-        fim += 1
-    return registros[:fim]
+def up_to_measured_item(ctx, records):
+    """A run's copy stops at the last item the run's own read measured, when that read went through the app-server and
+    so measures on the same scale (C06). End-of-turn records right after that item, for an interruption or a failure,
+    go with it (R24). If the read measured no item, the copy takes only the end-of-turn records at the start. When
+    reading the JSONL, the 2 sources share no common point, and the copy takes everything."""
+    extra = getattr(ctx, "read_extra", None) or {}
+    if N.copy_limit(ctx) is None or extra.get("codex_reading") != "app-server":
+        return records
+    last_one = extra.get("last_item")
+    end = next((i + 1 for i, record in enumerate(records) if record["_id"] == last_one), None) if last_one else 0
+    if end is None:
+        return records
+    # End-of-turn records right after it, for an interruption or a failure, have no volume and go with it, including
+    # those of turns without any item.
+    while end < len(records) and "status" in records[end]:
+        end += 1
+    return records[:end]
 
 
-def uma_linha(valor):
-    return " ".join(str(valor or "").split())
+def one_line(value):
+    return " ".join(str(value or "").split())
 
 
-def linha_de_ferramenta(item):
-    tipo = item.get("type")
-    nomes = N.T["ferramentas_codex"]
-    alvo = ""
-    if tipo == "commandExecution":
-        nome, alvo = nomes[tipo], texto_do_comando(item.get("command"))
-    elif tipo == "fileChange":
-        nome = nomes[tipo]
-        alvo = ", ".join(str(m.get("path")) for m in lista(item.get("changes")) if isinstance(m, dict) and m.get("path"))
-    elif tipo in ("mcpToolCall", "dynamicToolCall"):
-        espaco = item.get("server" if tipo == "mcpToolCall" else "namespace")
-        nome = (f"{espaco}." if espaco else "") + str(item.get("tool") or "")
-    elif tipo in ("collabAgentToolCall", "webSearch", "imageView"):
-        campo = {"collabAgentToolCall": "tool", "webSearch": "query", "imageView": "path"}[tipo]
-        nome, alvo = nomes[tipo], item.get(campo)
-    elif tipo == "imageGeneration":
-        nome = nomes[tipo]
+def tool_line_text(item):
+    kind = item.get("type")
+    names = N.T["codex_tools"]
+    target = ""
+    if kind == "commandExecution":
+        name, target = names[kind], command_text(item.get("command"))
+    elif kind == "fileChange":
+        name = names[kind]
+        target = ", ".join(
+            str(m.get("path")) for m in listing(item.get("changes")) if isinstance(m, dict) and m.get("path")
+        )
+    elif kind in ("mcpToolCall", "dynamicToolCall"):
+        space = item.get("server" if kind == "mcpToolCall" else "namespace")
+        name = (f"{space}." if space else "") + str(item.get("tool") or "")
+    elif kind in ("collabAgentToolCall", "webSearch", "imageView"):
+        field = {"collabAgentToolCall": "tool", "webSearch": "query", "imageView": "path"}[kind]
+        name, target = names[kind], item.get(field)
+    elif kind == "imageGeneration":
+        name = names[kind]
     else:
         return None
-    alvo = N.ocultar(uma_linha(alvo))[:N.LIMITE_DO_ALVO]
-    return N.T["ferramenta"] + N.ocultar(uma_linha(nome)) + (" · " + alvo if alvo else "")
+    target = N.redact(one_line(target))[: N.TARGET_LIMIT]
+    return N.T["tool"] + N.redact(one_line(name)) + (" · " + target if target else "")
 
 
-def texto_do_usuario(item):
-    partes = []
-    for bloco in lista(item.get("content")):
-        if not isinstance(bloco, dict):
+def user_text(item):
+    parts = []
+    for block in listing(item.get("content")):
+        if not isinstance(block, dict):
             continue
-        tipo = bloco.get("type")
-        if tipo == "text":
-            texto = bloco.get("text") if isinstance(bloco.get("text"), str) else ""
-            if texto.strip() and not texto.lstrip().startswith(INJETADOS):
-                partes.append(texto)
-        elif tipo in ("image", "localImage"):
-            partes.append(N.T["imagem"])
-        elif tipo in ("audio", "localAudio"):
-            partes.append(N.T["audio"])
-        elif tipo in ("mention", "skill"):
-            nome = bloco.get("name") or os.path.basename(str(bloco.get("path") or "")) or "?"
-            partes.append(N.T["arquivo" if tipo == "mention" else "skill"].format(nome=uma_linha(nome)))
-    return "\n\n".join(partes)
+        kind = block.get("type")
+        if kind == "text":
+            text = block.get("text") if isinstance(block.get("text"), str) else ""
+            if text.strip() and not text.lstrip().startswith(INJECTED):
+                parts.append(text)
+        elif kind in ("image", "localImage"):
+            parts.append(N.T["image"])
+        elif kind in ("audio", "localAudio"):
+            parts.append(N.T["audio"])
+        elif kind in ("mention", "skill"):
+            name = block.get("name") or os.path.basename(str(block.get("path") or "")) or "?"
+            parts.append(N.T["file" if kind == "mention" else "skill"].format(name=one_line(name)))
+    return "\n\n".join(parts)
 
 
-def autor_e_texto(item, ctx):
-    """(autor, texto) de 1 item, ou (None, "") quando ele não entra no documento 2 (R25)."""
-    tipo = item.get("type")
-    autores = N.T["autores"]
-    if tipo == "userMessage":
-        return autores["usuario"], texto_do_usuario(item)
-    if tipo == "agentMessage":
-        return ctx.autor, item.get("text") if isinstance(item.get("text"), str) else ""
-    if tipo == "plan":
-        return autores["plano"], item.get("text") if isinstance(item.get("text"), str) else ""
-    if tipo in EXCLUIDOS:
+def author_and_text(item, ctx):
+    """(author, text) of 1 item, or (None, "") when it is left out of document 2 (R25)."""
+    kind = item.get("type")
+    authors = N.T["authors"]
+    if kind == "userMessage":
+        return authors["user"], user_text(item)
+    if kind == "agentMessage":
+        return ctx.author, item.get("text") if isinstance(item.get("text"), str) else ""
+    if kind == "plan":
+        return authors["plan"], item.get("text") if isinstance(item.get("text"), str) else ""
+    if kind in EXCLUDED:
         return None, ""
-    linha = linha_de_ferramenta(item)
-    return (ctx.autor, linha) if linha else (None, "")
+    line = tool_line_text(item)
+    return (ctx.author, line) if line else (None, "")
 
 
-def texto_da_situacao(registro):
-    if registro["situacao"] == "interrupted":
-        return N.T["interrupcao"]
-    erro = N.ocultar(uma_linha(registro["erro"]))[:200]
-    return N.T["falha_de_turno"].format(motivo=erro) + "." if erro else \
-        N.T["falha_de_turno"].format(motivo="").rstrip(": ") + "."
+def status_text(record):
+    if record["status"] == "interrupted":
+        return N.T["interruption"]
+    error = N.redact(one_line(record["error"]))[:200]
+    return (
+        N.T["turn_failure"].format(reason=error) + "."
+        if error
+        else N.T["turn_failure"].format(reason="").rstrip(": ") + "."
+    )
 
 
-def mensagens_da_copia(registros, ctx):
-    """Itens seguidos do Codex no mesmo turno formam 1 mensagem; cada item do usuário e cada plano é 1 mensagem."""
-    mensagens = []
-    atual = None
+def copy_messages_list(records, ctx):
+    """Consecutive Codex items in the same turn make up 1 message; each user item and each plan is 1 message."""
+    messages = []
+    current = None
 
-    def fecha():
-        nonlocal atual
-        if atual:
-            mensagens.append({"autor": atual["autor"], "texto": N.ocultar("\n\n".join(atual["partes"]).strip("\n")),
-                              "hora": atual["hora"], "primeiro": atual["primeiro"], "ultimo": atual["ultimo"]})
-        atual = None
+    def closes():
+        nonlocal current
+        if current:
+            messages.append(
+                {
+                    "author": current["author"],
+                    "text": N.redact("\n\n".join(current["parts"]).strip("\n")),
+                    "time": current["time"],
+                    "first": current["first"],
+                    "last": current["last"],
+                }
+            )
+        current = None
 
-    for r in registros:
-        if "situacao" in r:
-            fecha()
-            mensagens.append({"autor": N.T["autores"]["evento"], "texto": texto_da_situacao(r), "hora": r["_hora"],
-                              "primeiro": r["_id"], "ultimo": r["_id"]})
+    for r in records:
+        if "status" in r:
+            closes()
+            messages.append(
+                {
+                    "author": N.T["authors"]["event"],
+                    "text": status_text(r),
+                    "time": r["_hora"],
+                    "first": r["_id"],
+                    "last": r["_id"],
+                }
+            )
             continue
-        autor, texto = autor_e_texto(r["item"], ctx)
-        if autor is None or not texto.strip():
+        author, text = author_and_text(r["item"], ctx)
+        if author is None or not text.strip():
             continue
-        if atual and (autor != ctx.autor or atual["autor"] != ctx.autor or atual["turno"] != r["_turno"]):
-            fecha()
-        if atual is None:
-            atual = {"autor": autor, "partes": [], "hora": r["_hora"], "primeiro": r["_id"], "turno": r["_turno"]}
-        atual["partes"].append(texto)
-        atual["ultimo"] = r["_id"]
-    fecha()
-    return mensagens
+        if current and (author != ctx.author or current["author"] != ctx.author or current["turn"] != r["_turno"]):
+            closes()
+        if current is None:
+            current = {"author": author, "parts": [], "time": r["_hora"], "first": r["_id"], "turn": r["_turno"]}
+        current["parts"].append(text)
+        current["last"] = r["_id"]
+    closes()
+    return messages
 
 
 # ---------------------------------------------------------------------------------------------------------------------
-# Redator `codex exec` (Anexo D, R30, decisão C03 do openai 2.1.0).
+# `codex exec` writer (R30).
 # ---------------------------------------------------------------------------------------------------------------------
-def opcoes_do_redator():
-    opcoes = ["-c", 'web_search="disabled"',
-              "-c", "project_doc_max_bytes=0", "-c", "memories.use_memories=false",
-              "-c", "memories.generate_memories=false"]
-    for recurso in DESLIGADOS:
-        opcoes += ["--disable", recurso]
-    return opcoes
+def writer_options():
+    options = [
+        "-c",
+        'web_search="disabled"',
+        "-c",
+        "project_doc_max_bytes=0",
+        "-c",
+        "memories.use_memories=false",
+        "-c",
+        "memories.generate_memories=false",
+    ]
+    for feature in DISABLED:
+        options += ["--disable", feature]
+    return options
 
 
-def catalogo(exe, temporaria, pasta, extra):
-    """Skills, configuração com camadas e servidores MCP que o redator veria, pelo app-server com as mesmas opções.
-    O app-server não aceita `--ignore-rules` (openai 2.1.0) e roda fora da pasta temporária, que fica vazia."""
+def marketplace(exe, temporary, folder, extra):
+    """Skills, layered configuration and MCP servers the writer would see, through the app-server with the same options.
+    The app-server does not accept `--ignore-rules` and runs outside the temporary folder, which stays empty."""
     try:
-        with AppServer(exe, opcoes_do_redator() + extra, pasta) as servidor:
-            skills = servidor.chamar("skills/list", {"cwds": [temporaria], "forceReload": True})
-            config = servidor.chamar("config/read", {"cwd": temporaria, "includeLayers": True})
-            situacoes = [s for pagina in servidor.paginas("mcpServerStatus/list", {}) for s in pagina]
-    except ErroRpc as erro:
-        raise N.Falha(N.T["motivo_catalogo"] + ": " + erro.motivo())
-    except N.FormatoNaoReconhecido:
-        raise N.Falha(N.T["motivo_catalogo"])
-    linhas = skills.get("data")
-    if not isinstance(linhas, list) or not linhas:
-        raise N.Falha(N.T["motivo_catalogo"])
-    lista_de_skills = []
-    for linha in linhas:
-        if not isinstance(linha, dict) or linha.get("errors") or not isinstance(linha.get("skills"), list):
-            raise N.Falha(N.T["motivo_catalogo"])
-        for skill in linha["skills"]:
-            if not isinstance(skill, dict) or not isinstance(skill.get("path"), str) or \
-                    type(skill.get("enabled")) is not bool:
-                raise N.Falha(N.T["motivo_catalogo"])
-            lista_de_skills.append(skill)
+        with AppServer(exe, writer_options() + extra, folder) as server:
+            skills = server.call_method("skills/list", {"cwds": [temporary], "forceReload": True})
+            config = server.call_method("config/read", {"cwd": temporary, "includeLayers": True})
+            statuses = [s for page in server.pages("mcpServerStatus/list", {}) for s in page]
+    except RpcError as error:
+        raise N.Failure(N.T["reason_catalog"] + ": " + error.reason())
+    except N.UnrecognizedFormat:
+        raise N.Failure(N.T["reason_catalog"])
+    lines = skills.get("data")
+    if not isinstance(lines, list) or not lines:
+        raise N.Failure(N.T["reason_catalog"])
+    skill_list = []
+    for line in lines:
+        if not isinstance(line, dict) or line.get("errors") or not isinstance(line.get("skills"), list):
+            raise N.Failure(N.T["reason_catalog"])
+        for skill in line["skills"]:
+            if (
+                not isinstance(skill, dict)
+                or not isinstance(skill.get("path"), str)
+                or type(skill.get("enabled")) is not bool
+            ):
+                raise N.Failure(N.T["reason_catalog"])
+            skill_list.append(skill)
     if not isinstance(config.get("layers"), list) or not isinstance(config.get("config"), dict):
-        raise N.Falha(N.T["motivo_catalogo"])
-    return lista_de_skills, config, situacoes
+        raise N.Failure(N.T["reason_catalog"])
+    return skill_list, config, statuses
 
 
-def servidores_fora_do_usuario(config):
-    """Servidores MCP das camadas que `--ignore-user-config` não tira."""
-    nomes = set()
-    for camada in config["layers"]:
-        origem = camada.get("name") if isinstance(camada, dict) and isinstance(camada.get("name"), dict) else {}
-        if origem.get("type") not in CAMADAS_DO_USUARIO:
-            servidores = (camada.get("config") or {}).get("mcp_servers") if isinstance(camada, dict) else None
-            nomes.update(servidores if isinstance(servidores, dict) else {})
-    return nomes
+def non_user_servers(config):
+    """MCP servers from the layers that `--ignore-user-config` does not remove."""
+    names = set()
+    for layer in config["layers"]:
+        source = layer.get("name") if isinstance(layer, dict) and isinstance(layer.get("name"), dict) else {}
+        if source.get("type") not in USER_LAYERS:
+            servers = (layer.get("config") or {}).get("mcp_servers") if isinstance(layer, dict) else None
+            names.update(servers if isinstance(servers, dict) else {})
+    return names
 
 
-def desligar_skills_e_mcp(exe, temporaria, pasta):
-    """Opções `-c` que desligam cada skill e cada servidor MCP fora da camada do usuário, conferidas em uma 2ª
-    leitura do catálogo. Se alguma continua ligada, a rodada falha sem chamar o modelo (C03 do openai 2.1.0)."""
-    skills, config, _ = catalogo(exe, temporaria, pasta, [])
-    caminhos = sorted({s["path"] for s in skills})
-    servidores = servidores_fora_do_usuario(config)
-    extra = ["-c", "skills.config=[" + ",".join("{path=" + json.dumps(c) + ",enabled=false}" for c in caminhos) + "]"]
-    for nome in sorted(servidores):
-        trecho = nome if re.fullmatch(r"[A-Za-z0-9_-]+", nome) else json.dumps(nome)
-        extra += ["-c", f"mcp_servers.{trecho}.enabled=false"]
-    skills, config, situacoes = catalogo(exe, temporaria, pasta, extra)
+def disable_skills_and_mcp(exe, temporary, folder):
+    """`-c` options that turn off each skill and MCP server outside the user layer, checked in a 2nd read of the
+    catalog. If any stays on, the run fails without calling the model."""
+    skills, config, _ = marketplace(exe, temporary, folder, [])
+    paths = sorted({s["path"] for s in skills})
+    servers = non_user_servers(config)
+    extra = ["-c", "skills.config=[" + ",".join("{path=" + json.dumps(c) + ",enabled=false}" for c in paths) + "]"]
+    for name in sorted(servers):
+        excerpt = name if re.fullmatch(r"[A-Za-z0-9_-]+", name) else json.dumps(name)
+        extra += ["-c", f"mcp_servers.{excerpt}.enabled=false"]
+    skills, config, statuses = marketplace(exe, temporary, folder, extra)
     if any(s["enabled"] for s in skills):
-        raise N.Falha(N.T["motivo_skill_ativa"])
-    servidores |= servidores_fora_do_usuario(config)
-    efetivos = config["config"].get("mcp_servers") if isinstance(config["config"].get("mcp_servers"), dict) else {}
-    ativos = [n for n in servidores if not isinstance(efetivos.get(n), dict) or efetivos[n].get("enabled") is not False]
-    ativos += [s.get("name") for s in situacoes if isinstance(s, dict) and s.get("name") in servidores and
-               (s.get("runtimeStatus") is not None or s.get("tools") or s.get("resources"))]
-    if ativos:
-        raise N.Falha(N.T["motivo_mcp_ativo"])
+        raise N.Failure(N.T["reason_skill_active"])
+    servers |= non_user_servers(config)
+    effective = config["config"].get("mcp_servers") if isinstance(config["config"].get("mcp_servers"), dict) else {}
+    active_ones = [
+        n for n in servers if not isinstance(effective.get(n), dict) or effective[n].get("enabled") is not False
+    ]
+    active_ones += [
+        s.get("name")
+        for s in statuses
+        if isinstance(s, dict)
+        and s.get("name") in servers
+        and (s.get("runtimeStatus") is not None or s.get("tools") or s.get("resources"))
+    ]
+    if active_ones:
+        raise N.Failure(N.T["reason_mcp_active"])
     return extra
 
 
-def comando_do_redator(exe, modelo, esforco, instrucao, esquema, arquivos, temporaria):
-    """O esquema e a resposta ficam fora da pasta temporária, que fica vazia (R31)."""
-    temporaria = os.path.realpath(temporaria)
-    extra = desligar_skills_e_mcp(exe, temporaria, arquivos)
-    caminho_do_esquema = os.path.join(arquivos, "esquema.json")
-    with open(caminho_do_esquema, "w", encoding="utf-8") as arquivo:
-        json.dump(esquema, arquivo, ensure_ascii=False)
-    return ([exe, "exec", "--ephemeral", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check",
-             "-s", "read-only", "-C", temporaria, "-m", modelo, "-c", f'model_reasoning_effort="{esforco}"'] +
-            opcoes_do_redator() + extra +
-            ["--json", "--output-schema", caminho_do_esquema, "-o", os.path.join(arquivos, "resposta.json"), "-"])
+def writer_command(exe, model, effort, instruction, schema, files, temporary):
+    """The schema and the response stay outside the temporary folder, which stays empty (R31)."""
+    temporary = os.path.realpath(temporary)
+    extra = disable_skills_and_mcp(exe, temporary, files)
+    schema_path = os.path.join(files, "esquema.json")
+    with open(schema_path, "w", encoding="utf-8") as file:
+        json.dump(schema, file, ensure_ascii=False)
+    return (
+        [
+            exe,
+            "exec",
+            "--ephemeral",
+            "--ignore-user-config",
+            "--ignore-rules",
+            "--skip-git-repo-check",
+            "-s",
+            "read-only",
+            "-C",
+            temporary,
+            "-m",
+            model,
+            "-c",
+            f'model_reasoning_effort="{effort}"',
+        ]
+        + writer_options()
+        + extra
+        + ["--json", "--output-schema", schema_path, "-o", os.path.join(files, "resposta.json"), "-"]
+    )
 
 
-def ambiente_do_redator(ambiente):
-    return dict(ambiente)
+def writer_environment(environment):
+    return dict(environment)
 
 
-# A entrada vai ao redator como texto, e o tamanho dela e de cada trecho é o número de caracteres.
-tamanho_da_entrada = tamanho_no_texto = len
+# The input goes to the writer as text, and its size and the size of each segment is the number of characters.
+input_size = size_in_text = len
 
 
-def entrada_completa(entrada, instrucao, esquema):
-    """`codex exec` não tem opção de instrução de sistema; ela vai no início da entrada, entre marcas."""
-    return f"<instrucao>{instrucao}</instrucao>\n\n{entrada}"
+def full_input(hook_input, instruction, schema):
+    """`codex exec` has no system instruction option; the instruction goes at the start of the input, between markers."""
+    return f"<instruction>{instruction}</instruction>\n\n{hook_input}"
 
 
-def eventos_da_saida(saida):
-    """1 evento JSON por linha. Só a quebra de linha separa os eventos: `splitlines` também quebraria em U+2028 e outros
-    caracteres que o JSON deixa crus dentro de um texto."""
-    eventos = []
-    for linha in saida.split("\n"):
+def output_events(output):
+    """1 JSON event per line. Only a line feed separates events: `splitlines` would also split on U+2028 and other
+    characters JSON leaves raw inside a string."""
+    events = []
+    for line in output.split("\n"):
         try:
-            valor = json.loads(linha)
+            value = json.loads(line)
         except ValueError:
             continue
-        if isinstance(valor, dict):
-            eventos.append(valor)
-    return eventos
+        if isinstance(value, dict):
+            events.append(value)
+    return events
 
 
-def mensagem_de_erro(eventos):
-    """Mensagem do evento `turn.failed`, senão a do último evento `error`."""
-    for evento in reversed(eventos):
-        if evento.get("type") == "turn.failed" and isinstance(evento.get("error"), dict):
-            if evento["error"].get("message"):
-                return str(evento["error"]["message"])
-    for evento in reversed(eventos):
-        if evento.get("type") == "error" and evento.get("message"):
-            return str(evento["message"])
+def error_message(events):
+    """Message of the `turn.failed` event, otherwise the one of the last `error` event."""
+    for event in reversed(events):
+        if event.get("type") == "turn.failed" and isinstance(event.get("error"), dict):
+            if event["error"].get("message"):
+                return str(event["error"]["message"])
+    for event in reversed(events):
+        if event.get("type") == "error" and event.get("message"):
+            return str(event["message"])
     return ""
 
 
-def tentativas_de_ferramenta(eventos):
-    """Itens de ferramenta que os eventos de `--json` informam, contados 1 vez por identificador (Anexo E)."""
-    vistos = set()
-    for evento in eventos:
-        item = evento.get("item") if isinstance(evento.get("item"), dict) else {}
-        if str(evento.get("type", "")).startswith("item.") and item.get("type") in TIPOS_DE_FERRAMENTA_DO_REDATOR:
-            vistos.add(item.get("id") or len(vistos))
-    return len(vistos)
+def tool_attempts(events):
+    """Tool items reported by the `--json` events, counted once per id."""
+    seen = set()
+    for event in events:
+        item = event.get("item") if isinstance(event.get("item"), dict) else {}
+        if str(event.get("type", "")).startswith("item.") and item.get("type") in WRITER_TOOL_TYPES:
+            seen.add(item.get("id") or len(seen))
+    return len(seen)
 
 
-def modelos_dos_eventos(eventos, modelo):
-    """Modelo e tokens de saída pelos eventos de `--json` (Anexo D). Os eventos conhecidos não trazem o modelo
-    (revisões de 2026-12-08 e 2026-12-12): um evento com o campo `model` vale; sem ele, fica o modelo pedido, não
-    informado. Os tokens de saída vêm do `usage` dos eventos `turn.completed`."""
-    if not any(isinstance(e.get("model"), str) and e["model"] for e in eventos):
-        return {modelo: N.T["nao_informado"]}
-    # Os tokens de cada turno vão para o modelo informado antes do fim desse turno; o turno sem modelo informado fica
-    # com o modelo pedido, não informado.
-    modelos, atual, ultimo = {}, "", ""
-    for evento in eventos:
-        if isinstance(evento.get("model"), str) and evento["model"]:
-            atual = evento["model"]
-        if evento.get("type") != "turn.completed":
+def event_models(events, model):
+    """Model and output tokens from the `--json` events. The known events do not carry the model: an event with a
+    `model` field counts; without it, the requested model stays, not reported. The output tokens come from the
+    `usage` of the `turn.completed` events."""
+    if not any(isinstance(e.get("model"), str) and e["model"] for e in events):
+        return {model: N.T["not_reported"]}
+    # Each turn's tokens go to the model reported before the end of that turn; a turn without a reported model gets the
+    # requested model, not reported.
+    models, current, last_one = {}, "", ""
+    for event in events:
+        if isinstance(event.get("model"), str) and event["model"]:
+            current = event["model"]
+        if event.get("type") != "turn.completed":
             continue
-        uso = evento.get("usage") if isinstance(evento.get("usage"), dict) else {}
+        uso = event.get("usage") if isinstance(event.get("usage"), dict) else {}
         tokens = uso.get("output_tokens")
         tokens = tokens if isinstance(tokens, int) and not isinstance(tokens, bool) else None
-        if atual:
-            N.somar_modelos(modelos, {atual: tokens})
+        if current:
+            N.add_models(models, {current: tokens})
         else:
-            N.somar_modelos(modelos, {modelo: N.T["nao_informado"]})
-        # O modelo vale para o turno em que foi informado: o turno seguinte sem modelo fica não informado.
-        ultimo, atual = atual, ""
-    return modelos or {atual or ultimo: None}
+            N.add_models(models, {model: N.T["not_reported"]})
+        # The model applies to the turn in which it was reported: the next turn without a model is not reported.
+        last_one, current = current, ""
+    return models or {current or last_one: None}
 
 
-def interpretar_saida(codigo, saida, erro, arquivos, modelo):
-    """A resposta vem do arquivo de `-o`, e o modelo, dos eventos de `--json`, quando algum o informa."""
-    eventos = eventos_da_saida(saida)
-    if codigo != 0 or any(e.get("type") == "turn.failed" for e in eventos):
-        detalhes = [d for d in (mensagem_de_erro(eventos), N.cauda(erro)) if d]
-        motivo = N.T["motivo_erro_redator"].format(codigo=codigo)
-        if detalhes:
-            motivo += ": " + N.detalhe_da_falha(" · ".join(detalhes))
-        raise N.Falha(motivo)
+def parse_output(code, output, error, files, model):
+    """The response comes from the `-o` file, and the model from the `--json` events, when one of them reports it."""
+    events = output_events(output)
+    if code != 0 or any(e.get("type") == "turn.failed" for e in events):
+        details = [d for d in (error_message(events), N.tail(error)) if d]
+        reason = N.T["reason_writer_error"].format(code=code)
+        if details:
+            reason += ": " + N.failure_detail(" · ".join(details))
+        raise N.Failure(reason)
     try:
-        with open(os.path.join(arquivos, "resposta.json"), encoding="utf-8") as arquivo:
-            resposta = json.loads(arquivo.read())
+        with open(os.path.join(files, "resposta.json"), encoding="utf-8") as file:
+            response = json.loads(file.read())
     except (OSError, ValueError):
-        raise N.Falha(N.T["motivo_esquema"])
-    if not isinstance(resposta, dict):
-        raise N.Falha(N.T["motivo_esquema"])
-    tentativas = tentativas_de_ferramenta(eventos) if any(e.get("type") == "turn.completed" for e in eventos) else ""
-    return resposta, modelos_dos_eventos(eventos, modelo), tentativas
+        raise N.Failure(N.T["reason_schema"])
+    if not isinstance(response, dict):
+        raise N.Failure(N.T["reason_schema"])
+    attempts = tool_attempts(events) if any(e.get("type") == "turn.completed" for e in events) else ""
+    return response, event_models(events, model), attempts
