@@ -1,15 +1,23 @@
 # hopper-documentation
 
+**Automatic handoff docs for Claude Code, Codex, Grok Build and Antigravity: no API key, and no session context spent on writing them.**
+
 [![ci](https://github.com/jonathanpah/hopper-documentation/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/jonathanpah/hopper-documentation/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 **English** | [Português (Brasil)](docs/README.pt-br.md)
 
-hopper-documentation is a plugin that turns AI coding conversations into 7 Markdown documents inside your project, so that you, a colleague or another AI session can pick up the work without rereading the conversation. It runs in Claude Code, Codex, Grok Build (terminal and editor) and Antigravity, on macOS and Linux, with Python 3.9+ and no third-party dependencies.
+![A Claude Code session asks for a handoff, and a new session picks up the work from it](docs/demo.gif)
+
+```sh
+curl -fsSL https://github.com/jonathanpah/hopper-documentation/releases/latest/download/install.sh | sh
+```
+
+hopper-documentation turns each AI coding conversation into 7 Markdown documents inside your project, so that you, a colleague or another AI session can pick up the work without rereading the conversation. It runs in Claude Code, Codex, Grok Build (terminal and editor) and Antigravity, on macOS and Linux, with Python 3.9+ and no third-party dependencies.
 
 - The full conversation is copied without any model, with secrets hidden.
-- Summaries, decisions, finished work, pending items and a handoff are written by the model of the same vendor as your tool, through your own account.
-- It runs on its own from each tool's end-of-turn hook, and on request through the skill.
+- Summaries, decisions, finished work, pending items and a handoff are written by the model of the same vendor as your tool, through the account you are already signed in to, so there is no API key to set up. The writing happens in a separate process, outside your session, so it spends none of the session's context.
+- It runs on its own from each tool's end-of-turn hook, and on request through the skill: say "document this conversation" to write the handoff now, and "where did we stop?" in a new session to pick up from it.
 - Documents can be in English (default) or Portuguese (Brazil).
 
 ## What gets written
@@ -84,12 +92,39 @@ Failures are recorded in document 1 and in the data folder. When the project fol
 
 ## Installation
 
-Clone a release under `~/.local/share/hopper-documentation/` and point the `current` link at it. Keep this exact location: the Codex hook runs the program through `~/.local/share/hopper-documentation/current`. The example installs `v3.5.1`.
+```sh
+curl -fsSL https://github.com/jonathanpah/hopper-documentation/releases/latest/download/install.sh | sh
+```
+
+The [install script](hopper-documentation/install.sh) downloads the latest release to `~/.local/share/hopper-documentation/<version>`, points the `current` link at it and installs the plugin in each tool it finds: Claude Code, Codex and Antigravity. The Grok Build terminal and editor load the plugins installed in Claude Code, so they need Claude Code installed too. The script needs git and Python 3.9 or newer, prints what it did in each tool, and shows the failing command and its error when a step fails. To install a specific version, end the command with `| sh -s -- v3.6.0`.
+
+In Codex, approve the hook once: open Codex, go to `/hooks` and approve it. The script says when this is needed.
+
+**Why the Codex hook lives in your account.** Codex ties the approval of a plugin's hook to the plugin's files, so every new version would ask for approval again ([Codex hooks](https://learn.chatgpt.com/codex/hooks.md)). The script, through the program's `codex-hook` command, adds the hook to `~/.codex/hooks.json` (or `$CODEX_HOME/hooks.json`) instead, with a command that goes through the `current` link and therefore never changes. It keeps a backup of the previous file and leaves your other hooks alone. The trade-off: Codex no longer asks you to review the program when a new version changes it.
+
+Open a new session in each tool, then check the setup:
+
+```sh
+python3 ~/.local/share/hopper-documentation/current/hopper-documentation/skills/hopper-documentation/scripts/hopper_documentation.py config
+```
+
+It prints the data folder, the language, the limit, the executables and writers it will use, and the time of each tool's last hook. Each tool also shows the plugin.
+
+| Tool | Verify |
+| --- | --- |
+| Claude Code | `claude plugin details hopper-documentation@hopper-documentation` shows the skill and the `Stop` hook. |
+| Codex | `/hooks` shows the approved hook, and the skills list shows `hopper-documentation`. |
+| Grok Build (terminal and editor) | In the terminal, `grok inspect` lists the `Stop` hook. In both, the skills list shows `hopper-documentation`. In the editor, this relies on **Include Third-Party Plugins, Skills, and Other Configs** (Settings → Agents → Third-Party Imports), which is on by default ([third-party hooks](https://docs.grok.com/build/agents-window/reference/third-party-hooks)). |
+| Antigravity | `agy plugin list` shows the plugin. |
+
+### Manual installation
+
+These are the steps the script runs. Clone a release under `~/.local/share/hopper-documentation/` and point the `current` link at it. Keep this exact location: the Codex hook runs the program through `~/.local/share/hopper-documentation/current`. The example installs `v3.6.0`.
 
 ```sh
 BASE="$HOME/.local/share/hopper-documentation"
-DEST="$BASE/v3.5.1"
-git -c advice.detachedHead=false clone -q --depth 1 --branch v3.5.1 \
+DEST="$BASE/v3.6.0"
+git -c advice.detachedHead=false clone -q --depth 1 --branch v3.6.0 \
   https://github.com/jonathanpah/hopper-documentation.git "$DEST"
 ln -sfn "$DEST" "$BASE/current"
 PACKAGE="$BASE/current/hopper-documentation"
@@ -97,43 +132,36 @@ PACKAGE="$BASE/current/hopper-documentation"
 
 Then install it in each tool you use.
 
-| Tool | Install | Verify |
-| --- | --- | --- |
-| Claude Code | `claude plugin marketplace add "$PACKAGE"`, then `claude plugin install hopper-documentation@hopper-documentation` | `claude plugin details hopper-documentation@hopper-documentation` shows the skill and the `Stop` hook. |
-| Codex | `codex plugin marketplace add "$PACKAGE"`, `codex plugin add hopper-documentation@hopper-documentation`, then `python3 "$PACKAGE/skills/hopper-documentation/scripts/hopper_documentation.py" codex-hook`. Open Codex, go to `/hooks` and approve the hook once. | `/hooks` shows the approved hook, and the skills list shows `hopper-documentation`. |
-| Grok Build (terminal and editor) | The Claude Code commands. In the editor, this relies on **Include Third-Party Plugins, Skills, and Other Configs** (Settings → Agents → Third-Party Imports), which is on by default ([third-party hooks](https://docs.grok.com/build/agents-window/reference/third-party-hooks)). | In the terminal, `grok inspect` lists the `Stop` hook. In both, the skills list shows `hopper-documentation`. |
-| Antigravity | `agy plugin validate "$PACKAGE"`, then `agy plugin install "$PACKAGE"` | `agy plugin list` shows the plugin. |
-
-**Why the Codex hook lives in your account.** Codex ties the approval of a plugin's hook to the plugin's files, so every new version would ask for approval again ([Codex hooks](https://learn.chatgpt.com/codex/hooks.md)). `codex-hook` adds the hook to `~/.codex/hooks.json` (or `$CODEX_HOME/hooks.json`) instead, with a command that goes through the `current` link and therefore never changes. It keeps a backup of the previous file and leaves your other hooks alone. The trade-off: Codex no longer asks you to review the program when a new version changes it.
-
-Open a new session in each tool, then check the setup:
-
-```sh
-python3 "$PACKAGE/skills/hopper-documentation/scripts/hopper_documentation.py" config
-```
-
-It prints the data folder, the language, the limit, the executables and writers it will use, and the time of each tool's last hook.
+| Tool | Install |
+| --- | --- |
+| Claude Code, also for Grok Build | `claude plugin marketplace add "$PACKAGE"`, then `claude plugin install hopper-documentation@hopper-documentation` |
+| Codex | `codex plugin marketplace add "$PACKAGE"`, `codex plugin add hopper-documentation@hopper-documentation`, then `python3 "$PACKAGE/skills/hopper-documentation/scripts/hopper_documentation.py" codex-hook`. Open Codex, go to `/hooks` and approve the hook once. |
+| Antigravity | `agy plugin validate "$PACKAGE"`, then `agy plugin install "$PACKAGE"` |
 
 ### Upgrading
 
-1. Wait until no run or check is in progress in any tool, so that two versions never run at the same time.
-2. Clone the new version as above and point `current` at it.
+Run the install command again. The script downloads the new release next to the installed one, waits until no documentation run is in progress, so that two versions never run at the same time, moves `current` and installs the plugin again in each tool. The Codex hook in your account follows `current` and does not ask for approval again.
+
+To upgrade by hand:
+
+1. Wait until no run or check is in progress in any tool.
+2. Clone the new version as in [Manual installation](#manual-installation) and point `current` at it.
 3. Update each tool.
    - Claude Code and Grok Build: `claude plugin marketplace update hopper-documentation`, then `claude plugin update hopper-documentation@hopper-documentation`. If it says the version is already the latest, uninstall and install again.
-   - Codex: `codex plugin remove hopper-documentation@hopper-documentation` and `codex plugin marketplace remove hopper-documentation`, then the first two install commands again. The hook in your account follows `current` and does not ask for approval again.
+   - Codex: `codex plugin remove hopper-documentation@hopper-documentation` and `codex plugin marketplace remove hopper-documentation`, then the first two install commands again.
    - Antigravity: run the two install commands again; `install` replaces the previous installation.
 
-**From 3.3.7 or older.** Those versions used an `atual` link. Point it at the new version too (`ln -sfn "$DEST" "$BASE/atual"`): the Codex hook you already approved runs through it and keeps working without a new approval. If you would rather drop `atual`, run `codex-hook` once and approve the hook in `/hooks` one last time. From 3.3.6 or older, run `codex-hook` and approve it once in any case. The data folder and `config.json` are upgraded in place, and the old command and option names keep working.
+**From 3.3.7 or older.** Those versions used an `atual` link, and the script moves it together with `current`. To upgrade by hand, point it at the new version too (`ln -sfn "$DEST" "$BASE/atual"`): the Codex hook you already approved runs through it and keeps working without a new approval. If you would rather drop `atual`, run `codex-hook` once and approve the hook in `/hooks` one last time. From 3.3.6 or older, run `codex-hook` and approve it once in any case. The data folder and `config.json` are upgraded in place, and the old command and option names keep working.
 
 **English folders from 3.4.0 or older.** On its next write, the program renames document 5 from `5-functions.md` to `5-completed-work.md`, and new text writes ranges with `to` and the records comment with `records`. Text already written keeps the old forms, and the program reads both. Update any link of your own that points to `5-functions.md`.
 
 ### Uninstalling
 
 - Claude Code and Grok Build: `claude plugin uninstall hopper-documentation@hopper-documentation`.
-- Codex: `codex plugin remove hopper-documentation@hopper-documentation`, then `python3 "$PACKAGE/skills/hopper-documentation/scripts/hopper_documentation.py" codex-hook --remove`, which removes only this plugin's hook from `hooks.json`.
+- Codex: `codex plugin remove hopper-documentation@hopper-documentation`, then `python3 ~/.local/share/hopper-documentation/current/hopper-documentation/skills/hopper-documentation/scripts/hopper_documentation.py codex-hook --remove`, which removes only this plugin's hook from `hooks.json`.
 - Antigravity: `agy plugin uninstall` with the name that `agy plugin list` shows.
 
-The documents in your projects and the data folder are kept.
+The documents in your projects and the data folder are kept. To remove the downloaded releases too, delete `~/.local/share/hopper-documentation/`.
 
 **Coming from 2.x.** Uninstall the 2.x plugins first. In Claude Code, pass `--keep-data`, or Claude Code deletes the plugin's data folder: `claude plugin uninstall --keep-data hopper-documentation-anth@hopper-documentation-anth` and `claude plugin marketplace remove hopper-documentation-anth`. In Codex: `codex plugin remove hopper-documentation-openai@hopper-documentation-openai` and `codex plugin marketplace remove hopper-documentation-openai`. Existing 2.x documentation folders are kept.
 

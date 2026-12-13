@@ -4,6 +4,8 @@
 
 - [README](../README.md) ([Português](README.pt-br.md)): what the plugin writes, how it runs, installation, configuration, privacy and limits.
 - [CHANGELOG](../CHANGELOG.md): release notes.
+- [Install script](../hopper-documentation/install.sh): installs or upgrades the plugin in every supported tool with 1 command.
+- [Demo](demo.gif) shown at the top of the README, recorded with [VHS](https://github.com/charmbracelet/vhs) from [demo.tape](demo.tape).
 - [Skill](../hopper-documentation/skills/hopper-documentation/SKILL.md): when the skill triggers and the `request` and `resume` commands it runs.
 - What the writer model receives for documents 3 to 7: [writing rules](../hopper-documentation/skills/hopper-documentation/writing-rules.md) and [templates](../hopper-documentation/skills/hopper-documentation/templates.md), and their Portuguese versions, [writing-rules.pt-br.md](../hopper-documentation/skills/hopper-documentation/writing-rules.pt-br.md) and [templates.pt-br.md](../hopper-documentation/skills/hopper-documentation/templates.pt-br.md).
 
