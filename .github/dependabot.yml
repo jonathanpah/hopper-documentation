@@ -1,0 +1,13 @@
+# Keeps the commit hashes of the GitHub Actions in ci.yml current. The plugin has no package dependencies.
+# A Dependabot pull request changes ci.yml, a pinned file, so it needs the manifest regenerated before CI passes
+# (dev/SPEC.md, section 11).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns:
+          - "*"

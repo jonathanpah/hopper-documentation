@@ -3,7 +3,7 @@
 #
 #   curl -fsSL https://github.com/jonathanpah/hopper-documentation/releases/latest/download/install.sh | sh
 #
-# Without an argument it installs the latest release; `sh -s -- v3.6.1` installs that version. It clones the
+# Without an argument it installs the latest release; `sh -s -- v3.6.2` installs that version. It clones the
 # release into ~/.local/share/hopper-documentation/<version>, points the `current` link at it, and installs the
 # plugin in Claude Code (which the Grok Build terminal and editor load), Codex and Antigravity, the same steps as
 # the manual installation in the README (SPEC, R64). Running it again upgrades. Requires git and Python 3.9+.
@@ -29,7 +29,7 @@ main() {
             [ -z "$version" ] || fail "give at most 1 version."
             version="$argument"
             ;;
-        *) fail "unknown argument: $argument (expected a version such as v3.6.1)." ;;
+        *) fail "unknown argument: $argument (expected a version such as v3.6.2)." ;;
         esac
     done
 

@@ -58,7 +58,7 @@ jobs:
           python-version: "3.15"
       - name: Install ruff
         run: python3 -m pip install ruff==0.17.7
-      - name: Check formatting and lint (settings in pyproject.toml)
+      - name: Check formatting and lint (settings in ruff.toml)
         run: |
           python3 -m ruff format --check hopper-documentation dev
           python3 -m ruff check hopper-documentation dev
