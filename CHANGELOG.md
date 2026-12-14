@@ -9,6 +9,7 @@ Listing fixes: documentation runs work as in 3.6.1.
 ### Added
 
 - The Codex manifest has the listing fields OpenAI's plugin submission asks for: an icon and logo, a screenshot, and the website, privacy policy and terms URLs. Its short description now fits the 30-character limit (SPEC, R50 and C38).
+- The Antigravity manifest names the same icon, so Antigravity no longer shows a generic one.
 - The package folder has a short `README.md`, a copy of the security policy and `.codexignore`, which plugin lists look for there.
 - Dependabot proposes new hashes for the pinned GitHub Actions once a month.
 

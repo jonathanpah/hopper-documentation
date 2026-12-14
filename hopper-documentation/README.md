@@ -12,6 +12,13 @@ curl -fsSL https://github.com/jonathanpah/hopper-documentation/releases/latest/d
 
 `install.sh` downloads the latest release to `~/.local/share/hopper-documentation/<version>` and adds the plugin to every supported tool it finds. It needs git and Python 3.9 or newer. Running it again upgrades. The manual steps are in the [repository README](https://github.com/jonathanpah/hopper-documentation#manual-installation).
 
+To add it by hand in Claude Code, with `PACKAGE` set to this folder of a cloned release:
+
+```sh
+claude plugin marketplace add "$PACKAGE"
+claude plugin install hopper-documentation@hopper-documentation
+```
+
 ## Use
 
 - At the end of each AI turn, the hook checks the conversation and, past a token limit, a model writes the documents in the background.

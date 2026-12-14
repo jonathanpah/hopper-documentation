@@ -360,8 +360,8 @@ class Package(unittest.TestCase):
         self.check_marketplace(ROOT / ".agents" / "plugins" / "marketplace.json", "./hopper-documentation")
 
     def test_R50_codex_listing_fields_and_package_files(self):
-        """The listing fields of the Codex manifest, the images they name, and the README, security policy and
-        .codexignore that plugin lists look for in the package (C38)."""
+        """The listing fields of the Codex manifest, the images they name, the Antigravity logo, and the README,
+        security policy and .codexignore that plugin lists look for in the package (C38)."""
         base = ROOT / PACKAGE.name
         interface = json_of(base / ".codex-plugin" / "plugin.json").get("interface") or {}
         for field in ("displayName", "shortDescription"):
@@ -379,6 +379,8 @@ class Package(unittest.TestCase):
             if path != interface["screenshots"][0]:
                 self.assertEqual(width, height, "R50: " + path + " is square")
                 self.assertGreaterEqual(width, 48, "R50: " + path + " is at least 48 pixels wide")
+        logo = json_of(base / ".antigravity-plugin" / "plugin.json").get("logo")
+        self.assertEqual("./" + str(logo), interface.get("logo"), "R50: the Antigravity logo is the Codex icon")
         for name in ("README.md", "SECURITY.md", ".codexignore", "LICENSE"):
             self.assertTrue((base / name).is_file(), "R50: " + PACKAGE.name + "/" + name)
         self.assertEqual(

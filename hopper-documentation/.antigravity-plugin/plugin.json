@@ -16,6 +16,7 @@
     "conversation"
   ],
   "displayName": "hopper-documentation",
+  "logo": "assets/icon.png",
   "suggestedPrompts": [
     "Use hopper-documentation to document this conversation."
   ]
