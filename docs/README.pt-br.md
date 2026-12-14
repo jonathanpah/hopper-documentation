@@ -93,7 +93,7 @@ As falhas ficam registradas no documento 1 e na pasta de dados. Quando não dá 
 curl -fsSL https://github.com/jonathanpah/hopper-documentation/releases/latest/download/install.sh | sh
 ```
 
-O [script de instalação](../hopper-documentation/install.sh) baixa a versão mais recente em `~/.local/share/hopper-documentation/<versão>`, aponta o link `current` para ela e instala o plugin em cada ferramenta que encontra (Claude Code, Codex e Antigravity). O terminal e o editor do Grok Build carregam os plugins instalados no Claude Code e por isso também precisam do Claude Code instalado. O script precisa do git e do Python 3.9 ou mais novo. Ele mostra o que fez em cada ferramenta e, quando uma etapa falha, mostra o comando e o erro. Para instalar uma versão específica, termine o comando com `| sh -s -- v3.6.1`.
+O [script de instalação](../hopper-documentation/install.sh) baixa a versão mais recente em `~/.local/share/hopper-documentation/<versão>`, aponta o link `current` para ela e instala o plugin em cada ferramenta que encontra (Claude Code, Codex e Antigravity). O terminal e o editor do Grok Build carregam os plugins instalados no Claude Code e por isso também precisam do Claude Code instalado. O script precisa do git e do Python 3.9 ou mais novo. Ele mostra o que fez em cada ferramenta e, quando uma etapa falha, mostra o comando e o erro. Para instalar uma versão específica, termine o comando com `| sh -s -- v3.6.2`.
 
 No Codex, aprove o gatilho 1 vez. Abra o Codex, vá em `/hooks` e aprove. O script avisa quando isso é necessário.
 
@@ -116,18 +116,18 @@ O comando mostra a pasta de dados, o idioma, o limite, os executáveis e os reda
 
 ### Instalação manual
 
-Estes são os passos que o script roda. Clone uma versão dentro de `~/.local/share/hopper-documentation/` e aponte o link `current` para ela. Mantenha exatamente esse local, porque o gatilho do Codex roda o programa por `~/.local/share/hopper-documentation/current`. O exemplo instala a `v3.6.1`.
+Estes são os passos que o script roda. Clone uma versão dentro de `~/.local/share/hopper-documentation/` e aponte o link `current` para ela. Mantenha exatamente esse local, porque o gatilho do Codex roda o programa por `~/.local/share/hopper-documentation/current`. O exemplo instala a `v3.6.2`.
 
 ```sh
 BASE="$HOME/.local/share/hopper-documentation"
-DEST="$BASE/v3.6.1"
-git -c advice.detachedHead=false clone -q --depth 1 --branch v3.6.1 \
+DEST="$BASE/v3.6.2"
+git -c advice.detachedHead=false clone -q --depth 1 --branch v3.6.2 \
   https://github.com/jonathanpah/hopper-documentation.git "$DEST"
 ln -sfn "$DEST" "$BASE/current"
 PACKAGE="$BASE/current/hopper-documentation"
 ```
 
-Com o git 2.49 ou mais novo, o clone mostra `warning: refs/tags/v3.6.1 <hash> is not a commit!`. As tags de versão são anotadas, o que faz o git mostrar esse aviso, e o clone fica certo.
+Com o git 2.49 ou mais novo, o clone mostra `warning: refs/tags/v3.6.2 <hash> is not a commit!`. As tags de versão são anotadas, o que faz o git mostrar esse aviso, e o clone fica certo.
 
 Depois, instale em cada ferramenta que você usa.
 

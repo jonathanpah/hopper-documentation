@@ -11,7 +11,7 @@
 
 ## Code
 
-- [Plugin package](../hopper-documentation/): the 4 manifests, the 2 marketplaces, the end-of-turn hooks and the skill.
+- [Plugin package](../hopper-documentation/): the 4 manifests, the 2 marketplaces, the end-of-turn hooks, the skill, the [package README](../hopper-documentation/README.md) and the Codex listing images.
 - [Core](../hopper-documentation/skills/hopper-documentation/scripts/hopper_documentation.py) and one adapter per tool: [Claude Code](../hopper-documentation/skills/hopper-documentation/scripts/claude_code.py), [Codex](../hopper-documentation/skills/hopper-documentation/scripts/codex.py), [Grok Build](../hopper-documentation/skills/hopper-documentation/scripts/grok_build.py) and [Antigravity](../hopper-documentation/skills/hopper-documentation/scripts/antigravity.py).
 
 ## Specification and tests
@@ -26,7 +26,7 @@
 ## Project
 
 - [AGENTS.md](../AGENTS.md): layout and rules for anyone, person or AI assistant, who changes the repository.
-- [CI workflow](../.github/workflows/ci.yml).
+- [CI workflow](../.github/workflows/ci.yml) and [Dependabot settings](../.github/dependabot.yml).
 - [Contributing](../.github/CONTRIBUTING.md), [security policy](../.github/SECURITY.md), [code of conduct](../.github/CODE_OF_CONDUCT.md) and [MIT license](../LICENSE).
 - [Bug report](../.github/ISSUE_TEMPLATE/bug-report.yml), [change proposal](../.github/ISSUE_TEMPLATE/change-proposal.yml) and [pull request](../.github/pull_request_template.md) templates.
 

@@ -2,6 +2,24 @@
 
 Notable changes to this project. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The full notes of every release up to 3.3.7 are in [dev/HISTORY.md](dev/HISTORY.md).
 
+## [3.6.2] - 2026-12-14
+
+Listing fixes: documentation runs work as in 3.6.1.
+
+### Added
+
+- The Codex manifest has the listing fields OpenAI's plugin submission asks for: an icon and logo, a screenshot, and the website, privacy policy and terms URLs. Its short description now fits the 30-character limit (SPEC, R50 and C38).
+- The package folder has a short `README.md`, a copy of the security policy and `.codexignore`, which plugin lists look for there.
+- Dependabot proposes new hashes for the pinned GitHub Actions once a month.
+
+### Changed
+
+- The ruff settings moved from `pyproject.toml` to `ruff.toml`. The repository never was a Python package and has no dependencies, and a `pyproject.toml` without a lockfile counted against it in the scanner of the awesome-codex-plugins list.
+
+### Upgrade notes
+
+- Nothing to do. To upgrade, run the install command again.
+
 ## [3.6.1] - 2026-12-13
 
 Installer fix: documentation runs work as in 3.6.0.
@@ -142,6 +160,7 @@ Versions 2.x were released from [hopper-documentation-anth](https://github.com/j
 
 First release: handoffs in `docs-by-hopper-documentation/`, from the `PreCompact` hook shared by Claude Code and Codex.
 
+[3.6.2]: https://github.com/jonathanpah/hopper-documentation/compare/v3.6.1...v3.6.2
 [3.6.1]: https://github.com/jonathanpah/hopper-documentation/compare/v3.6.0...v3.6.1
 [3.6.0]: https://github.com/jonathanpah/hopper-documentation/compare/v3.5.1...v3.6.0
 [3.5.1]: https://github.com/jonathanpah/hopper-documentation/compare/v3.5.0...v3.5.1

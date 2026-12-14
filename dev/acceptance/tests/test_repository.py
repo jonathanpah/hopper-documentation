@@ -37,6 +37,7 @@ ROOT_INVENTORY = """
 .github/ISSUE_TEMPLATE/bug-report.yml
 .github/ISSUE_TEMPLATE/change-proposal.yml
 .github/SECURITY.md
+.github/dependabot.yml
 .github/pull_request_template.md
 .github/workflows/ci.yml
 .gitignore
@@ -60,10 +61,11 @@ docs/README.pt-br.md
 docs/demo.gif
 docs/demo.tape
 docs/index.md
-pyproject.toml
+ruff.toml
 """.split()
 PACKAGE_INVENTORY = """
 .agents/plugins/marketplace.json
+.codexignore
 .antigravity-plugin/plugin.json
 .claude-plugin/marketplace.json
 .claude-plugin/plugin.json
@@ -75,6 +77,10 @@ hooks/codex.json
 hooks/grok-build-editor.json
 install.sh
 LICENSE
+README.md
+SECURITY.md
+assets/icon.png
+assets/screenshot.png
 skills/hopper-documentation/LICENSE
 skills/hopper-documentation/SKILL.md
 skills/hopper-documentation/agents/openai.yaml

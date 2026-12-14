@@ -340,7 +340,7 @@ class Package(unittest.TestCase):
                 manifests[name] = json_of(base / name / "plugin.json")
             for name, m in manifests.items():
                 self.assertEqual(m.get("name"), "hopper-documentation", "R50: " + package + "/" + name)
-                self.assertEqual(m.get("version"), "3.6.1", "R50: " + package + "/" + name)
+                self.assertEqual(m.get("version"), "3.6.2", "R50: " + package + "/" + name)
             self.assertEqual(manifests[".claude-plugin"].get("hooks"), "./hooks/claude-code.json", "R50")
             self.assertNotIn(
                 "hooks",
@@ -358,6 +358,34 @@ class Package(unittest.TestCase):
             ):
                 self.check_marketplace(base / marketplace, destination)
         self.check_marketplace(ROOT / ".agents" / "plugins" / "marketplace.json", "./hopper-documentation")
+
+    def test_R50_codex_listing_fields_and_package_files(self):
+        """The listing fields of the Codex manifest, the images they name, and the README, security policy and
+        .codexignore that plugin lists look for in the package (C38)."""
+        base = ROOT / PACKAGE.name
+        interface = json_of(base / ".codex-plugin" / "plugin.json").get("interface") or {}
+        for field in ("displayName", "shortDescription"):
+            value = interface.get(field) or ""
+            self.assertTrue(0 < len(value) <= 30, "R50: interface." + field + " has 1 to 30 characters")
+        for field in ("websiteURL", "privacyPolicyURL", "termsOfServiceURL"):
+            self.assertRegex(interface.get(field) or "", r"^https://[^\s@]+$", "R50: interface." + field)
+        images = [interface.get("composerIcon"), interface.get("logo")] + list(interface.get("screenshots") or [])
+        self.assertEqual(len(images), 3, "R50: composerIcon, logo and 1 screenshot")
+        for path in images:
+            self.assertRegex(path or "", r"^\./assets/[a-z0-9-]+\.png$", "R50: image path " + str(path))
+            data = (base / path).read_bytes()
+            self.assertEqual(data[:8], b"\x89PNG\r\n\x1a\n", "R50: " + path + " is a PNG file")
+            width, height = int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
+            if path != interface["screenshots"][0]:
+                self.assertEqual(width, height, "R50: " + path + " is square")
+                self.assertGreaterEqual(width, 48, "R50: " + path + " is at least 48 pixels wide")
+        for name in ("README.md", "SECURITY.md", ".codexignore", "LICENSE"):
+            self.assertTrue((base / name).is_file(), "R50: " + PACKAGE.name + "/" + name)
+        self.assertEqual(
+            (base / "SECURITY.md").read_bytes(),
+            (ROOT / ".github" / "SECURITY.md").read_bytes(),
+            "R50: the package's SECURITY.md is a copy of .github/SECURITY.md",
+        )
 
     def check_marketplace(self, path, destination):
         self.assertTrue(path.is_file(), "R50: " + str(path.relative_to(ROOT)))
