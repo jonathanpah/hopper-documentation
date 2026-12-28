@@ -8,7 +8,7 @@ Listing fixes: documentation runs work as in 3.6.1.
 
 ### Added
 
-- The Codex manifest has the listing fields OpenAI's plugin submission asks for: an icon and logo, a screenshot, and the website, privacy policy and terms URLs. Its short description now fits the 30-character limit (SPEC, R50 and C38).
+- The Codex manifest has the listing fields OpenAI's plugin submission asks for: an icon and logo, a screenshot, and the website, privacy policy and terms URLs. Its short description now fits the 30-character limit.
 - The Antigravity manifest names the same icon, so Antigravity no longer shows a generic one.
 - The package folder has a short `README.md`, a copy of the security policy and `.codexignore`, which plugin lists look for there.
 - Dependabot proposes new hashes for the pinned GitHub Actions once a month.
@@ -27,7 +27,7 @@ Installer fix: documentation runs work as in 3.6.0.
 
 ### Fixed
 
-- `install.sh` no longer prints `warning: refs/tags/v3.6.0 <hash> is not a commit!` with git 2.49 or newer. git prints it when it clones an annotated tag, as every release tag is, and the installation was right. git's messages now show only when the download fails (SPEC, R64).
+- `install.sh` no longer prints `warning: refs/tags/v3.6.0 <hash> is not a commit!` with git 2.49 or newer. git prints it when it clones an annotated tag, as every release tag is, and the installation was right. git's messages now show only when the download fails.
 
 ### Upgrade notes
 
@@ -39,7 +39,7 @@ Installing and upgrading now take 1 command. Documentation runs work as in 3.5.1
 
 ### Added
 
-- `install.sh` installs the latest release, or the version given, and adds the plugin to every supported tool it finds: Claude Code (also loaded by the Grok Build terminal and editor), Codex and Antigravity. Running it again upgrades: it downloads the new release next to the installed one, waits while a documentation run is in progress, moves the `current` link (and `atual`, from 3.3.7 installations) and installs the plugin again in each tool. The Codex hook in your account stays as it is, so Codex asks for no new approval (SPEC, R64).
+- `install.sh` installs the latest release, or the version given, and adds the plugin to every supported tool it finds: Claude Code (also loaded by the Grok Build terminal and editor), Codex and Antigravity. Running it again upgrades: it downloads the new release next to the installed one, waits while a documentation run is in progress, moves the `current` link (and `atual`, from 3.3.7 installations) and installs the plugin again in each tool. The Codex hook in your account stays as it is, so Codex asks for no new approval.
   ```sh
   curl -fsSL https://github.com/jonathanpah/hopper-documentation/releases/latest/download/install.sh | sh
   ```
@@ -60,7 +60,7 @@ Test-only release: the program behaves as in 3.5.0.
 
 ### Changed
 
-- The hook time test (R06) and the `resume` time test (R61) now check the median of repeated runs against their limits, 300 ms and 1 second, instead of the slowest run. Every run must still finish within 5 seconds. Short pauses of the shared macOS CI machines made single runs miss the limit, and CI failed although the program was fine (SPEC, C37).
+- The hook time test and the `resume` time test now check the median of repeated runs against their limits, 300 ms and 1 second, instead of the slowest run. Every run must still finish within 5 seconds. Short pauses of the shared macOS CI machines made single runs miss the limit, and CI failed although the program was fine.
 
 ## [3.5.0] - 2026-12-13
 
